@@ -936,3 +936,16 @@ target_include_directories(object_entry_condition_tests PRIVATE
   ${CMAKE_SOURCE_DIR}/src/server/game/Conditions
 )
 add_test(NAME object_entry_condition_tests COMMAND object_entry_condition_tests)
+
+add_executable(scenario_progress_tests
+  ${CMAKE_SOURCE_DIR}/src/server/game/Scenarios/ScenarioProgress.cpp
+  ScenarioProgressTests.cpp
+)
+
+target_include_directories(scenario_progress_tests PRIVATE
+  ${CMAKE_BINARY_DIR}
+  ${CMAKE_SOURCE_DIR}/src/server/shared
+  ${CMAKE_SOURCE_DIR}/src/server/game/Scenarios
+)
+
+add_test(NAME scenario_progress_tests COMMAND scenario_progress_tests)
