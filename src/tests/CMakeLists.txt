@@ -976,3 +976,16 @@ if(TARGET worldserver)
     skyfire_copy_windows_runtime_dependencies(auction_replication_tests)
   endif()
 endif()
+
+add_executable(scenario_progress_tests
+  ${CMAKE_SOURCE_DIR}/src/server/game/Scenarios/ScenarioProgress.cpp
+  ScenarioProgressTests.cpp
+)
+
+target_include_directories(scenario_progress_tests PRIVATE
+  ${CMAKE_BINARY_DIR}
+  ${CMAKE_SOURCE_DIR}/src/server/shared
+  ${CMAKE_SOURCE_DIR}/src/server/game/Scenarios
+)
+
+add_test(NAME scenario_progress_tests COMMAND scenario_progress_tests)
