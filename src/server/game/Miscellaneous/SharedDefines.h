@@ -3807,7 +3807,8 @@ enum class DiminishingGroup
     DIMINISHING_SLEEP = 17,
     DIMINISHING_TAUNT = 18,
     DIMINISHING_LIMITONLY = 19,
-    DIMINISHING_DRAGONS_BREATH = 20 // The disorients: dragon's breath, scatter shot, blinding light and the like
+    DIMINISHING_DRAGONS_BREATH = 20, // The disorients: dragon's breath, scatter shot, blinding light and the like
+    DIMINISHING_KNOCKBACK = 21
 };
 
 enum SummonCategory
