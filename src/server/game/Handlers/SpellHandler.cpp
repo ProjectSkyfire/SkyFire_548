@@ -1614,6 +1614,34 @@ void WorldSession::HandleCastSpellOpcode(WorldPacket& recvPacket)
         }
     }
 
+    // Grimoire of Supremacy teaches the greater summons, but the client keeps sending the lesser spell
+    static uint32 const GreaterSummons[][2] =
+    {
+        { 688,   112866 },  // Summon Imp -> Summon Fel Imp
+        { 697,   112867 },  // Summon Voidwalker -> Summon Voidlord
+        { 712,   112868 },  // Summon Succubus -> Summon Shivarra
+        { 691,   112869 },  // Summon Felhunter -> Summon Observer
+        { 30146, 112870 },  // Summon Felguard -> Summon Wrathguard
+        { 1122,  112921 },  // Summon Infernal -> Summon Abyssal
+        { 18540, 112927 }   // Summon Doomguard -> Summon Terrorguard
+    };
+
+    if (casterPlayer)
+    {
+        for (uint8 i = 0; i < sizeof(GreaterSummons) / sizeof(GreaterSummons[0]); ++i)
+        {
+            if (GreaterSummons[i][0] != spellId || !casterPlayer->HasSpell(GreaterSummons[i][1]))
+                continue;
+
+            if (SpellInfo const* newInfo = sSpellMgr->GetSpellInfo(GreaterSummons[i][1]))
+            {
+                spellInfo = newInfo;
+                spellId = newInfo->Id;
+            }
+            break;
+        }
+    }
+
     // Aura Overriden Spells, applied to the spell the specialization and talents resolved: the client sends the
     // replaced spell (Shadow Bolt for a Destruction Incinerate), and Fire and Brimstone overrides Incinerate.
     Unit::AuraEffectList swaps = mover->GetAuraEffectsByType(SPELL_AURA_OVERRIDE_ACTIONBAR_SPELLS);
