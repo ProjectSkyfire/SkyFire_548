@@ -638,6 +638,7 @@ void AddSC_stormstout_brewery();
 // Valley of the four Winds
 void AddSC_valley_of_the_four_winds();
 // World bosses
+void AddSC_boss_ordos();
 void AddSC_boss_oondasta();
 void AddSC_boss_sha_of_anger();
 void AddSC_boss_galleon();
@@ -1363,6 +1364,7 @@ void AddPandariaScripts()
     // Valley of the four Winds
     AddSC_valley_of_the_four_winds();
     // World bosses
+    AddSC_boss_ordos();
     AddSC_boss_oondasta();
     AddSC_boss_sha_of_anger();
     AddSC_boss_galleon();
