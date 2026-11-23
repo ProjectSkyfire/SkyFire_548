@@ -700,6 +700,16 @@ target_include_directories(gossip_schema_tests PRIVATE
 
 add_test(NAME gossip_schema_tests COMMAND gossip_schema_tests)
 
+add_executable(npc_text_locale_columns_tests
+  NpcTextLocaleColumnsTests.cpp
+)
+
+target_include_directories(npc_text_locale_columns_tests PRIVATE
+  ${CMAKE_SOURCE_DIR}/src/server/game/Globals
+)
+
+add_test(NAME npc_text_locale_columns_tests COMMAND npc_text_locale_columns_tests)
+
 add_executable(legacy_transport_support_tests
   ${CMAKE_SOURCE_DIR}/src/server/game/Maps/LegacyTransportSupport.cpp
   LegacyTransportSupportTests.cpp
