@@ -3464,6 +3464,10 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                     }
                     case SPELLFAMILY_PALADIN:
                     {
+                        // Holy Shock has an additional 25% chance to be a critical strike
+                        if (spellProto->Id == 25912 || spellProto->Id == 25914)
+                            crit_chance += 25.0f;
+
                         // Flash of light
                         if (spellProto->SpellFamilyFlags[0] & 0x40000000)
                         {
