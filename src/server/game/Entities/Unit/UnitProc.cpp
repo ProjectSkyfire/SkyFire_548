@@ -912,6 +912,10 @@ bool Unit::HandleDummyAuraProc(Unit* victim, uint32 damage, AuraEffect* triggere
                     CastSpell(victim, 42463, true);
                     break;
                 }
+                case 105361:
+                    if (effIndex == 0)
+                        triggered_spell_id = 118215;
+                    break;
                 // Paladin Tier 6 Trinket (Ashtongue Talisman of Zeal)
                 case 40470:
                 {
