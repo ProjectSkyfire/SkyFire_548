@@ -21458,7 +21458,7 @@ uint32 Player::GetRuneTypeBaseCooldown(RuneType runeType) const
     AuraEffectList const& regenAura = GetAuraEffectsByType(SPELL_AURA_MOD_POWER_REGEN_PERCENT);
     for (AuraEffectList::const_iterator i = regenAura.begin(); i != regenAura.end(); ++i)
         if ((*i)->GetMiscValue() == POWER_RUNES && (*i)->GetMiscValueB() == int32(runeType))
-            cooldown *= 1.0f - (*i)->GetAmount() / 100.0f;
+            cooldown /= 1.0f + (*i)->GetAmount() / 100.0f;
 
     // Runes cooldown are now affected by player's haste from equipment ...
     hastePct = GetRatingBonusValue(CombatRating::CR_HASTE_MELEE);
