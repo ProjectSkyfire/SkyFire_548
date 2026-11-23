@@ -21507,17 +21507,11 @@ void Player::RestoreBaseRune(uint8 index)
     // If rune was converted by a non-pasive aura that still active we should keep it converted
     if (aura && !(aura->GetSpellInfo()->Attributes & SPELL_ATTR0_PASSIVE))
         return;
+    // Blood of the North converts its runes for good
+    if (aura && aura->GetAuraType() == SPELL_AURA_CONVERT_RUNE)
+        return;
     ConvertRune(index, GetBaseRune(index));
     SetRuneConvertAura(index, NULL);
-    // Don't drop passive talents providing rune convertion
-    if (!aura || aura->GetAuraType() != SPELL_AURA_CONVERT_RUNE)
-        return;
-    for (uint8 i = 0; i < MAX_RUNES; ++i)
-    {
-        if (aura == m_runes->runes[i].ConvertAura)
-            return;
-    }
-    aura->GetBase()->Remove();
 }
 
 void Player::ConvertRune(uint8 index, RuneType newType)
