@@ -119,6 +119,16 @@ typedef std::pair<DoorInfoMap::const_iterator, DoorInfoMap::const_iterator> Door
 
 typedef std::map<uint32 /*entry*/, MinionInfo> MinionInfoMap;
 
+// Creature or gameobject entry mapped to a data type, so GetCreature(type) and GetGameObject(type) find the spawn.
+struct ObjectData
+{
+    uint32 entry;
+    uint32 type;
+};
+
+typedef std::map<uint32 /*entry*/, uint32 /*type*/> ObjectInfoMap;
+typedef std::map<uint32 /*type*/, uint64 /*guid*/> ObjectGuidMap;
+
 class InstanceScript : public ZoneScript
 {
 public:
@@ -218,10 +228,22 @@ public:
     // ReCheck PhaseTemplate related conditions
     void UpdatePhasing();
 
+    // Record spawns listed with LoadObjectData and register doors and minions; scripts that override these call them.
+    void OnCreatureCreate(Creature* creature) OVERRIDE;
+    void OnCreatureRemove(Creature* creature) OVERRIDE;
+    void OnGameObjectCreate(GameObject* go) OVERRIDE;
+    void OnGameObjectRemove(GameObject* go) OVERRIDE;
+
+    uint64 GetObjectGuid(uint32 type) const;
+    uint64 GetData64(uint32 type) const OVERRIDE { return GetObjectGuid(type); }
+    Creature* GetCreature(uint32 type);
+    GameObject* GetGameObject(uint32 type);
+
 protected:
     void SetBossNumber(uint32 number) { bosses.resize(number); }
     void LoadDoorData(DoorData const* data);
     void LoadMinionData(MinionData const* data);
+    void LoadObjectData(ObjectData const* creatureData, ObjectData const* gameObjectData);
 
     void AddDoor(GameObject* door, bool add);
     void AddMinion(Creature* minion, bool add);
@@ -232,7 +254,15 @@ protected:
     void LoadBossState(char const* data);
     std::string GetBossSaveData();
 private:
+    void LoadObjectData(ObjectData const* data, ObjectInfoMap& objectInfo);
+    void AddObject(Creature* obj, bool add);
+    void AddObject(GameObject* obj, bool add);
+    void AddObject(WorldObject* obj, uint32 type, bool add);
+
     std::vector<BossInfo> bosses;
+    ObjectInfoMap _creatureInfo;
+    ObjectInfoMap _gameObjectInfo;
+    ObjectGuidMap _objectGuids;
     DoorInfoMap doors;
     MinionInfoMap minions;
     uint32 completedEncounters; // completed encounter mask, bit indexes are DungeonEncounter.dbc boss numbers, used for packets
