@@ -3,6 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
+#include "AreaBoundary.h"
 #include "Creature.h"
 #include "CreatureAI.h"
 #include "DatabaseEnv.h"
@@ -59,6 +60,19 @@ void InstanceScript::LoadMinionData(const MinionData* data)
         ++data;
     }
     SF_LOG_DEBUG("scripts", "InstanceScript::LoadMinionData: " UI64FMTD " minions loaded.", uint64(minions.size()));
+}
+
+BossBoundaryData::~BossBoundaryData()
+{
+    for (const_iterator it = begin(); it != end(); ++it)
+        delete it->Boundary;
+}
+
+void InstanceScript::LoadBossBoundaries(BossBoundaryData const& data)
+{
+    for (BossBoundaryData::const_iterator it = data.begin(); it != data.end(); ++it)
+        if (it->BossId < bosses.size())
+            bosses[it->BossId].areaBoundary.push_back(it->Boundary);
 }
 
 void InstanceScript::OnCreatureCreate(Creature* creature)

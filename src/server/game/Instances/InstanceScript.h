@@ -10,6 +10,7 @@
 #include "World.h"
 #include "WorldStateBuilder.h"
 #include "ZoneScript.h"
+#include <initializer_list>
 
 #define OUT_SAVE_INST_DATA             SF_LOG_DEBUG("scripts", "Saving Instance Data for Instance %s (Map %d, Instance Id %d)", instance->GetMapName(), instance->GetId(), instance->GetInstanceId())
 #define OUT_SAVE_INST_DATA_COMPLETE    SF_LOG_DEBUG("scripts", "Saving Instance Data for Instance %s (Map %d, Instance Id %d) completed.", instance->GetMapName(), instance->GetId(), instance->GetInstanceId())
@@ -78,6 +79,31 @@ enum BoundaryType
 
 typedef std::map<BoundaryType, float> BossBoundaryMap;
 
+// TrinityCore style area boundaries for the bosses (AreaBoundary), next to the older BossBoundaryMap.
+class AreaBoundary;
+typedef std::vector<AreaBoundary const*> CreatureBoundary;
+
+struct BossBoundaryEntry
+{
+    uint32 BossId;
+    AreaBoundary const* Boundary;
+};
+
+// Owns its boundaries and deletes them; instance scripts keep one as a static table.
+struct BossBoundaryData
+{
+    typedef std::vector<BossBoundaryEntry> StorageType;
+    typedef StorageType::const_iterator const_iterator;
+
+    BossBoundaryData(std::initializer_list<BossBoundaryEntry> data) : _data(data) { }
+    ~BossBoundaryData();
+    const_iterator begin() const { return _data.begin(); }
+    const_iterator end() const { return _data.end(); }
+
+private:
+    StorageType _data;
+};
+
 struct DoorData
 {
     uint32 entry, bossId;
@@ -97,6 +123,7 @@ struct BossInfo
     DoorSet door[MAX_DOOR_TYPES];
     MinionSet minion;
     BossBoundaryMap boundary;
+    CreatureBoundary areaBoundary;
 };
 
 struct DoorInfo
@@ -204,6 +231,7 @@ public:
     virtual bool SetBossState(uint32 id, EncounterState state);
     EncounterState GetBossState(uint32 id) const { return id < bosses.size() ? bosses[id].state : TO_BE_DECIDED; }
     BossBoundaryMap const* GetBossBoundary(uint32 id) const { return id < bosses.size() ? &bosses[id].boundary : NULL; }
+    CreatureBoundary const* GetBossAreaBoundary(uint32 id) const { return id < bosses.size() ? &bosses[id].areaBoundary : NULL; }
 
     // Achievement criteria additional requirements check
     // NOTE: not use this if same can be checked existed requirement types from AchievementCriteriaRequirementType
@@ -244,6 +272,7 @@ protected:
     void LoadDoorData(DoorData const* data);
     void LoadMinionData(MinionData const* data);
     void LoadObjectData(ObjectData const* creatureData, ObjectData const* gameObjectData);
+    void LoadBossBoundaries(BossBoundaryData const& data);
 
     void AddDoor(GameObject* door, bool add);
     void AddMinion(Creature* minion, bool add);
