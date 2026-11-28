@@ -589,8 +589,23 @@ void BossAI::UpdateAI(uint32 diff)
 
 void BossAI::_DespawnAtEvade(uint32 delayToRespawn, Creature* who)
 {
+    // The respawn delay is set to delayToRespawn - 1, so anything below 2 seconds would wrap around or respawn at once.
+    if (delayToRespawn < 2)
+    {
+        SF_LOG_ERROR("scripts", "BossAI::_DespawnAtEvade called with a respawn delay of %u seconds, using 2 seconds.", delayToRespawn);
+        delayToRespawn = 2;
+    }
+
     if (!who)
         who = me;
+
+    // A temporary summon has no respawn, so it is only removed.
+    if (TempSummon* whoSummon = who->ToTempSummon())
+    {
+        SF_LOG_WARN("scripts", "BossAI::_DespawnAtEvade called on temporary summon (entry %u), unsummoning it instead.", who->GetEntry());
+        whoSummon->UnSummon();
+        return;
+    }
 
     uint32 corpseDelay = who->GetCorpseDelay();
     uint32 respawnDelay = who->GetRespawnDelay();
