@@ -1,0 +1,430 @@
+-- Restore Kirthaven rescue, caravan supplies, wedding preparations, and ceremony.
+-- Keep rare/event pools and locale tables unchanged.
+INSERT INTO `creature` (`guid`,`id`,`map`,`spawnMask`,`phaseId`,`phaseGroup`,`modelid`,`equipment_id`,`position_x`,`position_y`,`position_z`,`orientation`,`spawntimesecs`,`spawndist`,`MovementType`) VALUES
+(1129000,48760,0,1,0,0,36272,0,-2951.169922,-5840.240234,136.225998,1.72788,300,3.0,1),
+(1129001,48758,0,1,0,0,36267,0,-2949.409912,-5832.839844,137.802994,2.54818,300,0.0,0),
+(1129002,48760,0,1,0,0,36271,0,-2944.949951,-5843.930176,136.871002,5.51524,300,3.0,1),
+(1129003,48759,0,1,0,0,36269,0,-2954.48999,-5618.649902,171.567993,0.843342,300,3.0,1),
+(1129004,48759,0,1,0,0,36269,0,-2940.050049,-5621.160156,171.565002,0.728801,300,3.0,1),
+(1129005,48917,0,1,0,0,36272,0,-2939.199951,-5613.930176,170.873001,0.788089,300,0.0,2),
+(1129006,48476,0,1,0,0,35548,0,-3079.699951,-4432.609863,232.419998,2.4095,300,0.0,2),
+(1129007,48476,0,1,0,0,35548,0,-3224.389893,-4585.430176,224.061996,2.96191,300,0.0,2),
+(1129008,48476,0,1,0,0,35548,0,-2971.100098,-4415.060059,237.085999,3.77339,300,0.0,2),
+(1129009,48476,0,1,0,0,35548,0,-3225.590088,-4449.109863,276.112,2.21209,300,0.0,2),
+(1129010,48476,0,1,0,0,35548,0,-3429.27002,-4484.160156,242.789993,0.916557,300,0.0,2),
+(1129011,48476,0,1,0,0,35548,0,-3093.030029,-4572.459961,207.235992,0.134681,300,0.0,2),
+(1129012,48476,0,1,0,0,35548,0,-3257.879883,-4512.970215,212.628006,1.6297,300,0.0,2),
+(1129013,48476,0,1,0,0,35548,0,-3240.370117,-4581.109863,228.410004,2.93523,300,0.0,2),
+(1129014,48476,0,1,0,0,35548,0,-3407.25,-4449.029785,230.069,1.74427,300,0.0,2),
+(1129015,48476,0,1,0,0,35548,0,-2980.860107,-4429.120117,248.880005,1.31438,300,0.0,2),
+(1129016,48472,0,1,0,0,35159,0,-3368.340088,-4446.600098,171.350006,5.02655,300,0.0,0),
+(1129017,48476,0,1,0,0,35548,0,-3112.030029,-4440.22998,245.686996,0.182203,300,0.0,2),
+(1129018,48476,0,1,0,0,35548,0,-3393.699951,-4459.319824,223.227005,5.94765,300,0.0,2),
+(1129019,48476,0,1,0,0,35548,0,-3047.159912,-4446.180176,223.936005,3.28676,300,0.0,2),
+(1129020,48476,0,1,0,0,35548,0,-3270.189941,-4597.209961,233.658005,1.83396,300,0.0,2),
+(1129021,48499,0,1,294,0,0,0,-3250.189941,-4305.669922,162.054001,1.43936,120,0.0,0)
+ON DUPLICATE KEY UPDATE `id`=VALUES(`id`),`map`=VALUES(`map`),`spawnMask`=VALUES(`spawnMask`),`phaseId`=VALUES(`phaseId`),`phaseGroup`=VALUES(`phaseGroup`),`modelid`=VALUES(`modelid`),`equipment_id`=VALUES(`equipment_id`),`position_x`=VALUES(`position_x`),`position_y`=VALUES(`position_y`),`position_z`=VALUES(`position_z`),`orientation`=VALUES(`orientation`),`spawntimesecs`=VALUES(`spawntimesecs`),`spawndist`=VALUES(`spawndist`),`MovementType`=VALUES(`MovementType`);
+INSERT INTO `creature_addon` (`guid`,`path_id`,`mount`,`bytes1`,`bytes2`,`emote`,`auras`) VALUES
+(1129000,0,0,0,1,0,NULL),
+(1129001,0,0,0,1,0,NULL),
+(1129002,0,0,0,1,0,NULL),
+(1129003,0,0,0,1,0,NULL),
+(1129004,0,0,0,1,0,NULL),
+(1129005,11290050,0,0,0,0,NULL),
+(1129006,11290060,0,0,0,0,NULL),
+(1129007,11290070,0,0,0,0,NULL),
+(1129008,11290080,0,0,0,0,NULL),
+(1129009,11290090,0,0,0,0,NULL),
+(1129010,11290100,0,0,0,0,NULL),
+(1129011,11290110,0,0,0,0,NULL),
+(1129012,11290120,0,0,0,0,NULL),
+(1129013,11290130,0,0,0,0,NULL),
+(1129014,11290140,0,0,0,0,NULL),
+(1129015,11290150,0,0,0,0,NULL),
+(1129016,0,0,0,1,0,NULL),
+(1129017,11290170,0,0,0,0,NULL),
+(1129018,11290180,0,0,0,0,NULL),
+(1129019,11290190,0,0,0,0,NULL),
+(1129020,11290200,0,0,0,0,NULL),
+(1129021,0,0,0,1,0,NULL)
+ON DUPLICATE KEY UPDATE `path_id`=VALUES(`path_id`),`mount`=VALUES(`mount`),`bytes1`=VALUES(`bytes1`),`bytes2`=VALUES(`bytes2`),`emote`=VALUES(`emote`),`auras`=VALUES(`auras`);
+INSERT INTO `waypoint_data` (`id`,`point`,`position_x`,`position_y`,`position_z`,`orientation`,`delay`,`move_flag`,`action`,`action_chance`,`wpguid`) VALUES
+(11290050,1,-2949.570068,-5626.419922,171.395004,0.0,0,0,0,100,0),
+(11290050,2,-2949.080078,-5625.540039,171.395004,0.0,0,0,0,100,0),
+(11290050,3,-2947.040039,-5621.819824,171.453003,0.0,0,0,0,100,0),
+(11290050,4,-2938.580078,-5613.310059,170.828003,0.0,0,0,0,100,0),
+(11290050,5,-2935.800049,-5610.5,170.828003,0.0,0,0,0,100,0),
+(11290050,6,-2935.800049,-5610.5,170.828003,0.0,0,0,0,100,0),
+(11290060,1,-3088.360107,-4403.080078,232.419998,0.0,0,65,0,100,0),
+(11290060,2,-3074.379883,-4384.859863,232.419998,0.0,0,65,0,100,0),
+(11290060,3,-3051.620117,-4381.870117,232.419998,0.0,0,65,0,100,0),
+(11290060,4,-3033.399902,-4395.850098,232.419998,0.0,0,65,0,100,0),
+(11290060,5,-3030.409912,-4418.609863,232.419998,0.0,0,65,0,100,0),
+(11290060,6,-3044.379883,-4436.830078,232.419998,0.0,0,65,0,100,0),
+(11290060,7,-3067.149902,-4439.819824,232.419998,0.0,0,65,0,100,0),
+(11290060,8,-3085.360107,-4425.850098,232.419998,0.0,0,65,0,100,0),
+(11290060,9,-3088.360107,-4403.080078,232.419998,0.0,0,65,0,100,0),
+(11290060,10,-3074.379883,-4384.859863,232.419998,0.0,0,65,0,100,0),
+(11290060,11,-3051.620117,-4381.870117,232.419998,0.0,0,65,0,100,0),
+(11290070,1,-3206.870117,-4594.580078,224.061996,0.0,0,65,0,100,0),
+(11290070,2,-3227.76001,-4585.060059,224.061996,0.0,0,65,0,100,0),
+(11290070,3,-3249.27002,-4593.100098,224.061996,0.0,0,65,0,100,0),
+(11290070,4,-3258.790039,-4613.990234,224.061996,0.0,0,65,0,100,0),
+(11290070,5,-3250.75,-4635.5,224.061996,0.0,0,65,0,100,0),
+(11290070,6,-3229.860107,-4645.02002,224.061996,0.0,0,65,0,100,0),
+(11290070,7,-3208.350098,-4636.97998,224.061996,0.0,0,65,0,100,0),
+(11290070,8,-3198.830078,-4616.089844,224.061996,0.0,0,65,0,100,0),
+(11290070,9,-3206.870117,-4594.580078,224.061996,0.0,0,65,0,100,0),
+(11290070,10,-3227.76001,-4585.060059,224.061996,0.0,0,65,0,100,0),
+(11290070,11,-3249.27002,-4593.100098,224.061996,0.0,0,65,0,100,0),
+(11290080,1,-2982.649902,-4446.930176,237.085999,0.0,0,65,0,100,0),
+(11290080,2,-2968.669922,-4465.149902,237.085999,0.0,0,65,0,100,0),
+(11290080,3,-2945.909912,-4468.140137,237.085999,0.0,0,65,0,100,0),
+(11290080,4,-2927.689941,-4454.169922,237.085999,0.0,0,65,0,100,0),
+(11290080,5,-2924.689941,-4431.399902,237.085999,0.0,0,65,0,100,0),
+(11290080,6,-2938.669922,-4413.189941,237.085999,0.0,0,65,0,100,0),
+(11290080,7,-2961.439941,-4410.189941,237.085999,0.0,0,65,0,100,0),
+(11290080,8,-2979.649902,-4424.169922,237.085999,0.0,0,65,0,100,0),
+(11290080,9,-2982.649902,-4446.930176,237.085999,0.0,0,65,0,100,0),
+(11290080,10,-2968.669922,-4465.149902,237.085999,0.0,0,65,0,100,0),
+(11290080,11,-2945.909912,-4468.140137,237.085999,0.0,0,65,0,100,0),
+(11290090,1,-3227.0,-4488.25,276.112,0.0,0,65,0,100,0),
+(11290090,2,-3218.959961,-4466.740234,276.112,0.0,0,65,0,100,0),
+(11290090,3,-3228.47998,-4445.850098,276.112,0.0,0,65,0,100,0),
+(11290090,4,-3249.98999,-4437.810059,276.112,0.0,0,65,0,100,0),
+(11290090,5,-3270.879883,-4447.330078,276.112,0.0,0,65,0,100,0),
+(11290090,6,-3278.919922,-4468.839844,276.112,0.0,0,65,0,100,0),
+(11290090,7,-3269.399902,-4489.72998,276.112,0.0,0,65,0,100,0),
+(11290090,8,-3247.889893,-4497.77002,276.112,0.0,0,65,0,100,0),
+(11290090,9,-3227.0,-4488.25,276.112,0.0,0,65,0,100,0),
+(11290090,10,-3218.959961,-4466.740234,276.112,0.0,0,65,0,100,0),
+(11290090,11,-3228.47998,-4445.850098,276.112,0.0,0,65,0,100,0),
+(11290100,1,-3432.149902,-4515.580078,242.789993,0.0,0,65,0,100,0),
+(11290100,2,-3433.949951,-4492.689941,242.789993,0.0,0,65,0,100,0),
+(11290100,3,-3419.040039,-4475.22998,242.789993,0.0,0,65,0,100,0),
+(11290100,4,-3396.149902,-4473.430176,242.789993,0.0,0,65,0,100,0),
+(11290100,5,-3378.689941,-4488.339844,242.789993,0.0,0,65,0,100,0),
+(11290100,6,-3376.889893,-4511.22998,242.789993,0.0,0,65,0,100,0),
+(11290100,7,-3391.800049,-4528.689941,242.789993,0.0,0,65,0,100,0),
+(11290100,8,-3414.689941,-4530.490234,242.789993,0.0,0,65,0,100,0),
+(11290100,9,-3432.149902,-4515.580078,242.789993,0.0,0,65,0,100,0),
+(11290100,10,-3433.949951,-4492.689941,242.789993,0.0,0,65,0,100,0),
+(11290100,11,-3419.040039,-4475.22998,242.789993,0.0,0,65,0,100,0),
+(11290110,1,-3067.639893,-4538.069824,207.235992,0.0,0,65,0,100,0),
+(11290110,2,-3079.639893,-4518.490234,207.235992,0.0,0,65,0,100,0),
+(11290110,3,-3101.959961,-4513.129883,207.235992,0.0,0,65,0,100,0),
+(11290110,4,-3121.540039,-4525.129883,207.235992,0.0,0,65,0,100,0),
+(11290110,5,-3126.899902,-4547.459961,207.235992,0.0,0,65,0,100,0),
+(11290110,6,-3114.899902,-4567.029785,207.235992,0.0,0,65,0,100,0),
+(11290110,7,-3092.580078,-4572.390137,207.235992,0.0,0,65,0,100,0),
+(11290110,8,-3073.0,-4560.399902,207.235992,0.0,0,65,0,100,0),
+(11290110,9,-3067.639893,-4538.069824,207.235992,0.0,0,65,0,100,0),
+(11290110,10,-3079.639893,-4518.490234,207.235992,0.0,0,65,0,100,0),
+(11290110,11,-3101.959961,-4513.129883,207.235992,0.0,0,65,0,100,0),
+(11290120,1,-3256.550049,-4520.189941,212.628006,0.0,0,65,0,100,0),
+(11290120,2,-3255.149902,-4497.27002,212.628006,0.0,0,65,0,100,0),
+(11290120,3,-3237.949951,-4482.060059,212.628006,0.0,0,65,0,100,0),
+(11290120,4,-3215.030029,-4483.459961,212.628006,0.0,0,65,0,100,0),
+(11290120,5,-3199.820068,-4500.660156,212.628006,0.0,0,65,0,100,0),
+(11290120,6,-3201.219971,-4523.569824,212.628006,0.0,0,65,0,100,0),
+(11290120,7,-3218.419922,-4538.790039,212.628006,0.0,0,65,0,100,0),
+(11290120,8,-3241.340088,-4537.390137,212.628006,0.0,0,65,0,100,0),
+(11290120,9,-3256.550049,-4520.189941,212.628006,0.0,0,65,0,100,0),
+(11290120,10,-3255.149902,-4497.27002,212.628006,0.0,0,65,0,100,0),
+(11290120,11,-3237.949951,-4482.060059,212.628006,0.0,0,65,0,100,0),
+(11290130,1,-3265.280029,-4587.950195,228.410004,0.0,0,65,0,100,0),
+(11290130,2,-3275.52002,-4608.5,228.410004,0.0,0,65,0,100,0),
+(11290130,3,-3268.23999,-4630.27002,228.410004,0.0,0,65,0,100,0),
+(11290130,4,-3247.689941,-4640.52002,228.410004,0.0,0,65,0,100,0),
+(11290130,5,-3225.919922,-4633.22998,228.410004,0.0,0,65,0,100,0),
+(11290130,6,-3215.669922,-4612.680176,228.410004,0.0,0,65,0,100,0),
+(11290130,7,-3222.959961,-4590.910156,228.410004,0.0,0,65,0,100,0),
+(11290130,8,-3243.51001,-4580.669922,228.410004,0.0,0,65,0,100,0),
+(11290130,9,-3265.280029,-4587.950195,228.410004,0.0,0,65,0,100,0),
+(11290130,10,-3275.52002,-4608.5,228.410004,0.0,0,65,0,100,0),
+(11290130,11,-3268.23999,-4630.27002,228.410004,0.0,0,65,0,100,0),
+(11290140,1,-3407.090088,-4436.450195,230.069,0.0,0,65,0,100,0),
+(11290140,2,-3393.429932,-4417.990234,230.069,0.0,0,65,0,100,0),
+(11290140,3,-3370.719971,-4414.600098,230.069,0.0,0,65,0,100,0),
+(11290140,4,-3352.27002,-4428.259766,230.069,0.0,0,65,0,100,0),
+(11290140,5,-3348.870117,-4450.959961,230.069,0.0,0,65,0,100,0),
+(11290140,6,-3362.530029,-4469.419922,230.069,0.0,0,65,0,100,0),
+(11290140,7,-3385.23999,-4472.819824,230.069,0.0,0,65,0,100,0),
+(11290140,8,-3403.699951,-4459.160156,230.069,0.0,0,65,0,100,0),
+(11290140,9,-3407.090088,-4436.450195,230.069,0.0,0,65,0,100,0),
+(11290140,10,-3393.429932,-4417.990234,230.069,0.0,0,65,0,100,0),
+(11290140,11,-3370.719971,-4414.600098,230.069,0.0,0,65,0,100,0),
+(11290150,1,-2960.51001,-4408.700195,248.880005,0.0,0,65,0,100,0),
+(11290150,2,-2937.699951,-4411.299805,248.880005,0.0,0,65,0,100,0),
+(11290150,3,-2923.399902,-4429.27002,248.880005,0.0,0,65,0,100,0),
+(11290150,4,-2926.0,-4452.080078,248.880005,0.0,0,65,0,100,0),
+(11290150,5,-2943.969971,-4466.379883,248.880005,0.0,0,65,0,100,0),
+(11290150,6,-2966.780029,-4463.779785,248.880005,0.0,0,65,0,100,0),
+(11290150,7,-2981.080078,-4445.810059,248.880005,0.0,0,65,0,100,0),
+(11290150,8,-2978.47998,-4422.990234,248.880005,0.0,0,65,0,100,0),
+(11290150,9,-2960.51001,-4408.700195,248.880005,0.0,0,65,0,100,0),
+(11290150,10,-2937.699951,-4411.299805,248.880005,0.0,0,65,0,100,0),
+(11290150,11,-2923.399902,-4429.27002,248.880005,0.0,0,65,0,100,0),
+(11290170,1,-3124.659912,-4445.290039,245.686996,0.0,0,65,0,100,0),
+(11290170,2,-3102.330078,-4439.930176,245.686996,0.0,0,65,0,100,0),
+(11290170,3,-3082.76001,-4451.930176,245.686996,0.0,0,65,0,100,0),
+(11290170,4,-3077.399902,-4474.25,245.686996,0.0,0,65,0,100,0),
+(11290170,5,-3089.389893,-4493.830078,245.686996,0.0,0,65,0,100,0),
+(11290170,6,-3111.719971,-4499.189941,245.686996,0.0,0,65,0,100,0),
+(11290170,7,-3131.300049,-4487.189941,245.686996,0.0,0,65,0,100,0),
+(11290170,8,-3136.659912,-4464.870117,245.686996,0.0,0,65,0,100,0),
+(11290170,9,-3124.659912,-4445.290039,245.686996,0.0,0,65,0,100,0),
+(11290170,10,-3102.330078,-4439.930176,245.686996,0.0,0,65,0,100,0),
+(11290170,11,-3082.76001,-4451.930176,245.686996,0.0,0,65,0,100,0),
+(11290180,1,-3380.939941,-4507.060059,223.227005,0.0,0,65,0,100,0),
+(11290180,2,-3401.48999,-4517.310059,223.227005,0.0,0,65,0,100,0),
+(11290180,3,-3423.26001,-4510.02002,223.227005,0.0,0,65,0,100,0),
+(11290180,4,-3433.51001,-4489.470215,223.227005,0.0,0,65,0,100,0),
+(11290180,5,-3426.219971,-4467.700195,223.227005,0.0,0,65,0,100,0),
+(11290180,6,-3405.669922,-4457.450195,223.227005,0.0,0,65,0,100,0),
+(11290180,7,-3383.899902,-4464.740234,223.227005,0.0,0,65,0,100,0),
+(11290180,8,-3373.649902,-4485.290039,223.227005,0.0,0,65,0,100,0),
+(11290180,9,-3380.939941,-4507.060059,223.227005,0.0,0,65,0,100,0),
+(11290180,10,-3401.48999,-4517.310059,223.227005,0.0,0,65,0,100,0),
+(11290180,11,-3423.26001,-4510.02002,223.227005,0.0,0,65,0,100,0),
+(11290190,1,-3016.01001,-4490.689941,223.936005,0.0,0,65,0,100,0),
+(11290190,2,-3013.01001,-4467.919922,223.936005,0.0,0,65,0,100,0),
+(11290190,3,-3026.98999,-4449.709961,223.936005,0.0,0,65,0,100,0),
+(11290190,4,-3049.75,-4446.709961,223.936005,0.0,0,65,0,100,0),
+(11290190,5,-3067.969971,-4460.689941,223.936005,0.0,0,65,0,100,0),
+(11290190,6,-3070.969971,-4483.459961,223.936005,0.0,0,65,0,100,0),
+(11290190,7,-3056.98999,-4501.669922,223.936005,0.0,0,65,0,100,0),
+(11290190,8,-3034.22998,-4504.669922,223.936005,0.0,0,65,0,100,0),
+(11290190,9,-3016.01001,-4490.689941,223.936005,0.0,0,65,0,100,0),
+(11290190,10,-3013.01001,-4467.919922,223.936005,0.0,0,65,0,100,0),
+(11290190,11,-3026.98999,-4449.709961,223.936005,0.0,0,65,0,100,0),
+(11290200,1,-3240.219971,-4560.120117,233.658005,0.0,0,65,0,100,0),
+(11290200,2,-3219.330078,-4569.640137,233.658005,0.0,0,65,0,100,0),
+(11290200,3,-3211.280029,-4591.149902,233.658005,0.0,0,65,0,100,0),
+(11290200,4,-3220.810059,-4612.040039,233.658005,0.0,0,65,0,100,0),
+(11290200,5,-3242.310059,-4620.080078,233.658005,0.0,0,65,0,100,0),
+(11290200,6,-3263.209961,-4610.560059,233.658005,0.0,0,65,0,100,0),
+(11290200,7,-3271.25,-4589.060059,233.658005,0.0,0,65,0,100,0),
+(11290200,8,-3261.72998,-4568.160156,233.658005,0.0,0,65,0,100,0),
+(11290200,9,-3240.219971,-4560.120117,233.658005,0.0,0,65,0,100,0),
+(11290200,10,-3219.330078,-4569.640137,233.658005,0.0,0,65,0,100,0),
+(11290200,11,-3211.280029,-4591.149902,233.658005,0.0,0,65,0,100,0)
+ON DUPLICATE KEY UPDATE `point`=VALUES(`point`),`position_x`=VALUES(`position_x`),`position_y`=VALUES(`position_y`),`position_z`=VALUES(`position_z`),`orientation`=VALUES(`orientation`),`delay`=VALUES(`delay`),`move_flag`=VALUES(`move_flag`),`action`=VALUES(`action`),`action_chance`=VALUES(`action_chance`),`wpguid`=VALUES(`wpguid`);
+UPDATE `creature` SET phaseId=293 WHERE id=48530 AND guid BETWEEN 1108100 AND 1108199;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_brower' WHERE entry=48366;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_fanny' WHERE entry=48499;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_keegan' WHERE entry=48500;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_caravan' WHERE entry=48758;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_caravan_helper' WHERE entry=48759;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_caravan_raider' WHERE entry=46310;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_air_patrol' WHERE entry=48476;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding' WHERE entry=48368;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding' WHERE entry=49163;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_enemy' WHERE entry=49234;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_enemy' WHERE entry=49259;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_actor' WHERE entry=49026;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_actor' WHERE entry=49027;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_actor' WHERE entry=49032;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_actor' WHERE entry=49034;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_actor' WHERE entry=49016;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_actor' WHERE entry=48530;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_actor' WHERE entry=49358;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_actor' WHERE entry=49360;
+UPDATE `creature_template` SET AIName='',ScriptName='npc_kirthaven_wedding_actor' WHERE entry=49374;
+UPDATE `creature_template` SET npcflag=npcflag | 3 WHERE entry=48472;
+UPDATE `creature_template` SET npcflag=npcflag | 3 WHERE entry=48499;
+UPDATE `creature_template` SET npcflag=npcflag | 3 WHERE entry=48758;
+UPDATE `creature_template` SET npcflag=npcflag | 3 WHERE entry=48368;
+UPDATE `creature_template` SET VehicleId=1330,InhabitType=7,unit_flags=768,npcflag=0 WHERE entry=48476;
+UPDATE `creature_template` SET InhabitType=7,unit_flags=33587968,npcflag=0 WHERE entry=48477;
+INSERT INTO `vehicle_template_accessory` (`entry`,`accessory_entry`,`seat_id`,`minion`,`description`,`summontype`,`summontimer`) VALUES
+(48476,48477,0,1,'Firebeard gryphon rider',6,0)
+ON DUPLICATE KEY UPDATE `accessory_entry`=VALUES(`accessory_entry`),`seat_id`=VALUES(`seat_id`),`minion`=VALUES(`minion`),`description`=VALUES(`description`),`summontype`=VALUES(`summontype`),`summontimer`=VALUES(`summontimer`);
+UPDATE `creature_template` SET unit_flags=768,npcflag=0,faction_A=35,faction_H=35 WHERE entry=48500;
+UPDATE `creature_template` SET unit_flags=33555200,npcflag=0,VehicleId=0 WHERE entry=49163;
+UPDATE `creature_template` SET Health_mod=15.0,Mana_mod=3.0 WHERE entry=49234;
+UPDATE `creature_template` SET Health_mod=1.100000023841858,Mana_mod=1.0 WHERE entry=49259;
+UPDATE `creature_template` SET Health_mod=8.0,Mana_mod=1.0 WHERE entry=48500;
+UPDATE `creature_template` SET AIName='CombatAI',ScriptName='',spell1=32064,spell2=22120 WHERE entry=48760;
+UPDATE `creature_template` SET AIName='CombatAI',ScriptName='',spell1=32064,spell2=22120 WHERE entry=48917;
+UPDATE `creature_template` SET `spell1`=32064,`spell2`=57846,`spell3`=86722,`spell4`=0,`spell5`=0,`spell6`=0,`spell7`=0,`spell8`=0 WHERE entry=46310;
+INSERT INTO `creature_text` (`entry`,`groupid`,`id`,`text`,`type`,`language`,`probability`,`emote`,`duration`,`sound`,`comment`) VALUES
+(48366,0,0,'In Thundermar the tales proclaimed',12,0,100.0,0,0,0,'Russell Brower to Russell Brower'),
+(48366,1,0,'Of a bold lass destined for fame',12,0,100.0,0,0,0,'Russell Brower to Russell Brower'),
+(48366,2,0,'With emerald green eyes and big man-crushing thighs',12,0,100.0,0,0,0,'Russell Brower to Russell Brower'),
+(48366,3,0,'And "Fanny," a most fitting name.',12,0,100.0,0,0,0,'Russell Brower to Russell Brower'),
+(48366,4,0,'Now let cheering dispel the twilight',12,0,100.0,0,0,0,'Russell Brower to Russell Brower'),
+(48366,5,0,'And let the Wildhammers unite!',12,0,100.0,0,0,0,'Russell Brower to Russell Brower'),
+(48366,6,0,'They''re short an'' they''re stout, but no man can doubt:',12,0,100.0,0,0,0,'Russell Brower to Russell Brower'),
+(48366,7,0,'Firebeard and his Fanny are tight.',12,0,100.0,11,0,0,'Russell Brower to Russell Brower'),
+(48499,0,0,'$n? What are you doing here? And is that Keegan Firebeard behind you?',12,0,100.0,6,0,0,'Fanny Thundermar to Player'),
+(48499,1,0,'Took yer sweet time, didn''tcha?',12,0,100.0,5,0,0,'Fanny Thundermar to Player'),
+(48499,2,0,'Aye, they was getting'' a wee handsy, so I took care of it. C''mon then, I''m done here.',12,0,100.0,1,0,0,'Fanny Thundermar to Player'),
+(48500,0,0,'Aye! We''re here to rescue you!',12,0,100.0,5,0,0,'Keegan Firebeard to Player'),
+(48500,1,0,'The ogres - ya kilt ''em!',12,0,100.0,274,0,0,'Keegan Firebeard to Player'),
+(48500,2,0,'Did you see that, $n? What a woman!',12,0,100.0,15,0,0,'Keegan Firebeard to Player'),
+(48758,0,0,'Keep yer eyes open, $n! That road is crawling with Dragonmaw.',12,0,100.0,5,0,0,'Hammelhand to Player'),
+(49026,0,0,'A big day, Firebeard. The Wildhammer united can never be stopped!',12,0,100.0,5,0,0,'Kurdran Wildhammer to Player'),
+(49026,1,0,'Never doubt it. Here, allow me to give you my wedding gift.',12,0,100.0,1,0,0,'Kurdran Wildhammer to Player'),
+(49026,2,0,'The only surviving egg of my late gryphon, Sky''ree.  Honor it and care for it; her child is yours.',12,0,100.0,273,0,0,'Kurdran Wildhammer to Player'),
+(49026,3,0,'I''ll not hear a word of it. The egg is yours. I want you to see how committed I am to this union.',12,0,100.0,25,0,0,'Kurdran Wildhammer to Player'),
+(49026,4,0,'And how committed the Alliance is to the Wildhammer cause!',12,0,100.0,5,0,0,'Kurdran Wildhammer to Player'),
+(49026,5,0,'Ah, look. Here comes $n, escorting your bride!',12,0,100.0,25,0,0,'Kurdran Wildhammer to Player'),
+(49027,0,0,'I hope you''re right, Kurdran old friend.',12,0,100.0,6,0,0,'Keegan Firebeard to Player'),
+(49027,1,0,'Kurdran - no, I couldn''t! Sky''ree was a legend, I can''t-',12,0,100.0,274,0,0,'Keegan Firebeard to Player'),
+(49027,2,0,'Aye. Thank you, Kurdran.',12,0,100.0,2,0,0,'Keegan Firebeard to Player'),
+(49027,3,0,'I do.',12,0,100.0,273,0,0,'Keegan Firebeard to Grundy MacGraff'),
+(49034,0,0,'Ladies and gentledwarves, we gather here in the shadow of Thunderstrike to honor the union of Fanny Thundermar and Keegan Firebeard.',12,0,100.0,1,0,0,'Grundy MacGraff to Player'),
+(49034,1,0,'May their bond be as eternal as the wind, waves, stone and fire. ',12,0,100.0,274,0,0,'Grundy MacGraff to Player'),
+(49034,2,0,'Do you, Keegan and Fanny, accept one another into your lives, that two become as one, in union everlasting?',12,0,100.0,6,0,0,'Grundy MacGraff to Player'),
+(49034,3,0,'Then, by the powers vested in me... the powers vested in me...',12,0,100.0,1,0,0,'Grundy MacGraff to Player'),
+(49034,4,0,'...BY BLOOD AND SHADOW!',12,0,100.0,15,0,0,'Grundy MacGraff to Player'),
+(49034,5,0,'I shall consume your lifeblood in the name of the master!!',12,0,100.0,5,0,0,'Grundy MacGraff to Player'),
+(49279,0,0,'For the Wildhammer!',14,0,100.0,0,0,14046,'Russell Brower to The Beast Unleashed'),
+(49234,0,0,'|TInterface\\Icons\\spell_holy_prayerofshadowprotection.blp:20|t The Beast Unleashed begins to emit an |cFFFF0000|Hspell:93717|h[Aura of Darkness]|h|r!',41,0,100.0,53,0,14046,'The Beast Unleashed'),
+(49234,1,0,'Uulwi gag erh''ongg w''ssh.',14,0,100.0,53,0,14046,'The Beast Unleashed'),
+(49032,0,0,'I do.',12,0,100,0,0,0,'Fanny - wedding vows')
+ON DUPLICATE KEY UPDATE `groupid`=VALUES(`groupid`),`id`=VALUES(`id`),`text`=VALUES(`text`),`type`=VALUES(`type`),`language`=VALUES(`language`),`probability`=VALUES(`probability`),`emote`=VALUES(`emote`),`duration`=VALUES(`duration`),`sound`=VALUES(`sound`),`comment`=VALUES(`comment`);
+INSERT INTO `npc_text` (`ID`,`text0_0`,`text0_1`,`lang0`,`prob0`) VALUES
+(17513,'Hallo, friend!$B$BRussell''s the name, and music is my business. All the great Wildhammer heroes from ages past are kept alive with song. Through the strings of my lute and the sound of my voice, our warriors gain immortality.$B$BStay a while, and listen!','',0,1.0),
+(17515,'My lute is all tuned up. Are we ready to compose something?','',0,1.0),
+(17516,'Let''s get started! The first verse is all about dear Fanny, but I just can''t quite put it together.$B$BWhat rhymes with "Eyes?"','',0,1.0),
+(17517,'Ah, I see what kind of $c you are, $n! Now then, the second verse is all about Fanny and Firebeard getting together.$B$BWhat rhymes with "Professed?"','',0,1.0),
+(17518,'...Hmmm, okay, I think I can make that work. Last verse! A rousing celebration of love calling the Wildhammer to action!$B$BAll I need is a rhyme for "Unite..."','',0,1.0)
+ON DUPLICATE KEY UPDATE `text0_0`=VALUES(`text0_0`),`text0_1`=VALUES(`text0_1`),`lang0`=VALUES(`lang0`),`prob0`=VALUES(`prob0`);
+DELETE FROM `creature_queststarter` WHERE quest IN(28346,28377,28378,28379,28407,28408,28409,28410,28411,28413,28655,28864);
+INSERT INTO `creature_queststarter` (`id`,`quest`) VALUES
+(48365,28346),
+(48364,28377),
+(48472,28378),
+(48472,28379),
+(48472,28407),
+(48367,28408),
+(48367,28409),
+(48367,28410),
+(48367,28411),
+(48366,28413),
+(48368,28655),
+(46591,28864)
+ON DUPLICATE KEY UPDATE `quest`=VALUES(`quest`);
+DELETE FROM `creature_questender` WHERE quest IN(28346,28377,28378,28379,28407,28408,28409,28410,28411,28413,28655,28864);
+INSERT INTO `creature_questender` (`id`,`quest`) VALUES
+(48364,28346),
+(48472,28377),
+(48472,28378),
+(48472,28379),
+(48530,28407),
+(48367,28408),
+(48367,28409),
+(48367,28410),
+(48367,28411),
+(48366,28413),
+(48365,28655),
+(49358,28655),
+(46591,28864)
+ON DUPLICATE KEY UPDATE `quest`=VALUES(`quest`);
+UPDATE `quest_template` SET PrevQuestId=28294,NextQuestId=0,OfferRewardText='What? Kurdran''s talkin'' marriage!? Didn''t he just see me an'' ol'' Thunderface tearing each other new ones? The only eligible Thundermar is Fanny. Now, I''ll give you this, she''s got the looks allright. All lumpy in the right places, if you hear me. But she''s not got that somethun'' somethun'' a Firebeard looks for in a woman, right? ',Details='We need to make this work, $n. The answer is in the blood! Family bonds have kept these Wildhammer clans apart from one another. It''ll take family bonds to glue ''em back together. It''s a long shot, but we''re going to have to play matchmaker!$B$BI''ll track down Colin Thundermar and talk with him. You''re a smooth one - you should talk to Keegan Firebeard inside. He''s sharp enough to understand a political marriage. Go find out if he fancies anyone!',Objectives='Discuss marriage prospects with Keegan Firebeard at Kirthaven in Twilight Highlands.' WHERE Id=28346;
+UPDATE `quest_template` SET PrevQuestId=28346,NextQuestId=0,OfferRewardText='Good to have you fighting at my side again, $n! And I see the Firebeards have come as well. I suppose they''ll provide a distraction while me and my boys do the heavy lifting. ',Details='Well speak of the devil in a blue dress. Fanny''s gone and gotten herself kidnapped by ogres!$B$BI don''t trust the Thundermars to be able to mount a rescue on their own. I''ll round up my gryphon riders and provide some air support.$B$BI''m sure they can use an extra $c down there, $n. Grab your gear and look for Colin Thundermar in the Glopgut ogre camp. It''s southwest of here, below the cliffs. Hurry now!',Objectives='Find Colin Thundermar at Glopgut''s Hollow in Twilight Highlands.' WHERE Id=28377;
+UPDATE `quest_template` SET PrevQuestId=28377,NextQuestId=0,OfferRewardText='Fanny is safe! I hear Firebeard was in there with you? Nice to hear he''s finally pulling his weight. Wait, why are you looking at me like that, $n? Do you know something I don''t? ',Details='We''ve started tearing this camp apart, $n, but there''s no sign of Fanny. Maybe you can find her.$B$BWe haven''t checked the cave just behind me, to the northwest. See if you can find Fanny in the cave!',Objectives='Find and rescue Fanny Thundermar.' WHERE Id=28378;
+UPDATE `quest_template` SET PrevQuestId=28377,NextQuestId=0,OfferRewardText='Har! My men could learn a lot by watching you work. Well done. ',Details='Glopgut ogres! I''d say they was dumb as a sack of hammers, but I have more respect for me hammers than that.$B$BWe''ve fought off their raids for years, but if they''re bold enough to steal one of our own, we''re gonna have to learn them a lesson.$B$BHelp us smack around some Glopgut ogres! Kill their pounders, hurlers, or bashers either out here or - better - inside the cave. That''ll show ''em. ',Objectives='Kill 10 Glopgut ogres (either Glopgut Pounders, Glopgut Hurlers, or Glopgut Bashers).' WHERE Id=28379;
+UPDATE `quest_template` SET PrevQuestId=0,NextQuestId=0,OfferRewardText=' You, Kurdran, Firebeard, and now my brother - everyone''s got wedding fever! Fine, fine, I''ll marry Keegan Firebeard. But only ''cuz he''s strong and handsome, with a jaw that can cut gravel and an arse like an anvil. Not for any political reasons. We''re going to need your help, though. We got a whole lotta wedding to put together, and not a lot of time to do it. ',Details='Firebeard? Marry my sister!? I swear the world''s gone mad, $n!$B$BStill, maybe Kurdran is right. A nice normal wedding would ease everyone''s mind... and maybe cool off Firebeard a little. It was great to actually work together here against the ogres.$B$BRight then! It''s all up to Fanny. Something tells me she won''t want to be tied down.$B$BFly back to Kirthaven and see if she''s game. I''ll finish up the nasty business with the ogres here.',Objectives='Talk to Fanny at Kirthaven in Twilight Highlands.' WHERE Id=28407;
+UPDATE `quest_template` SET PrevQuestId=28407,NextQuestId=0,OfferRewardText='Ah, you work fast. Bold feathers for a bold woman. Well done! ',Details='By tradition, Wildhammer brides wear white to show their purity. In addition, they wear a crown of black feathers - to show their CHUTZPAH.$B$BOwl feathers make the boldest statement, and Fanny deserves nothing less. Tawny owls are native to the Highlands. Look for them circling near trees that grow along the cliffs, and take their feathers.$B$BYou''ll probably want to kill ''em, first.',Objectives='Collect 12 Pristine Owl Feathers.' WHERE Id=28408;
+UPDATE `quest_template` SET PrevQuestId=28407,NextQuestId=0,OfferRewardText='Ahh, Russell the Bard is always raving about Thundermar Lager. I guess it doesn''t have the kick of a good Wildhammer brew, but he goes on and on about the "body" or "flavor." I guess we''ll find out, eh? ',Details='It would be an insult to celebrate a Wildhammer wedding without drink. Kurdran himself called for a few kegs of rare Thunderbrew Lager to be sent ashore from Highbank, but the caravan can''t get through the pass.$B$BFollow the road east of here, around the south side of Thunderstrike Mountain, and catch up with the caravan. Look for a fellow named Hammelhand, and help him get the booze through the pass!',Objectives='Speak with Hammelhand on the road East of Kirthaven, and escort a supply caravan back to town.' WHERE Id=28409;
+UPDATE `quest_template` SET PrevQuestId=28407,NextQuestId=0,OfferRewardText='Oh, aye! Kilts for the gents, gowns for the bridesmaids. Just don''t tell the ladies they''re wearing clothes fit for a blimp. ',Details='Everyone''s going to want to dress their best for this, and finery is in short supply in the Highlands.$B$BI understand that those goblin wretches off the coast use the finest silk for repairing their zeppelin air envelopes. A waste!$B$BFind a zeppelin flying back and forth between Dragonmaw Port and the Krazzworks, and liberate some silk from the cargo hold in the lower decks.',Objectives='Collect a bolt of Fine Dark Cloth.' WHERE Id=28410;
+UPDATE `quest_template` SET PrevQuestId=28407,NextQuestId=0,OfferRewardText='Lookat that! You''re practically bent double under the weight of all that meat. I''d better get my people cooking. ',Details='Finally, we''re going to need a feast. And none of that "finger food" stuff! This crowd wants meat, and lots of it.$B$BGather up venison from Highland elk and does. Highland worg are good eatin'' too - bring back some ribs. We''ll show you a feast like you''ve never had in all the Eastern Kingdoms, friend.',Objectives='Gather 8 slabs of Fresh Venison and 5 Worg Ribs.' WHERE Id=28411;
+UPDATE `quest_template` SET PrevQuestId=28407,NextQuestId=0,OfferRewardText='Well, it''s catchy, that''s for sure. But is it a classic? ',Details='I''ve written many an epic tune in my lifetime, $n, but this upcoming wedding deserves a very special ballad. And fast!$B$BShould I write a love song? A lighthearted ditty? A bawdy drinking song?$B$BI could use some help with the lyrics, if you fancy a go at it.$B$BTalk to me and we''ll write a song together!',Objectives='Talk to Russell Brower and help him write a song.' WHERE Id=28413;
+UPDATE `quest_template` SET PrevQuestId=0,NextQuestId=0,OfferRewardText='We did it, $n! Fighting that ... thing side-by-side really brought all the Wildhammers together. The heads of the families are more united than I''ve ever seen them. Drink up, $n, and celebrate!! Of course, our work is only beginning. I''ll rally our new Wildhammer reinforcements with the rest of the Alliance and prepare to storm the Twilight Bastion. I''m sure we''ll meet again soon. ',Details='We are ready to begin, $n!$B$BBut I have it on good authority that the Twilight''s Hammer may try to disrupt the ceremony, so as to demoralize and destroy the Wildhammer. Things could get dangerous!$B$BFor this reason, I will be performing the ceremony myself, so that I can keep the bride and groom close to me. Sound like a plan? Good!$B$BSince her father is dead and her brother the best man, Fanny has asked that you walk her down the aisle. What an honor! Talk to me when you''re ready to begin.',Objectives='Talk to Grundy MacGraff to begin the wedding ceremony. Kill any Twilight''s Hammer that try to stop it!' WHERE Id=28655;
+UPDATE `quest_template` SET PrevQuestId=28655,NextQuestId=0,OfferRewardText='Go figure. Never thought I''d develop a taste for imported draft. Thanks, $n! ',Details='After my sister''s wedding, I developed a taste for that Thunderbrew Lager that Kurdran had imported from Dun Morogh. More is on the way, but our caravan keeps getting jumped by the Dragonmaw!$B$BHead on up to the southeast side of Thunderstrike Mountain and catch up with the caravan. Look for a fellow named Hammelhand at the side of the road, and help him get the booze through the pass.$B$BJust get it as far as Kirthaven, and we''ll take it from there.',Objectives='Speak with Hammelhand on the road southeast of Thunderstrike Mountain and escort a supply caravan to Kirthaven.' WHERE Id=28864;
+INSERT INTO `phase_area` (`AreaId`,`PhaseId`,`Comment`) VALUES
+(5143,169,'Normal world'),
+(5143,293,'Fanny rescued before the wedding'),
+(5143,294,'Fanny awaiting rescue'),
+(5639,169,'Normal world'),
+(5639,293,'Fanny rescued before the wedding'),
+(5639,294,'Fanny awaiting rescue')
+ON DUPLICATE KEY UPDATE `PhaseId`=VALUES(`PhaseId`),`Comment`=VALUES(`Comment`);
+DELETE FROM `conditions` WHERE (SourceTypeOrReferenceId IN(19,20) AND SourceEntry IN(28346,28377,28378,28379,28407,28408,28409,28410,28411,28413,28655,28864)) OR (SourceTypeOrReferenceId=26 AND SourceGroup IN(293,294) AND SourceEntry IN(5143,5639));
+INSERT INTO `conditions` (`SourceTypeOrReferenceId`,`SourceGroup`,`SourceEntry`,`SourceId`,`ElseGroup`,`ConditionTypeOrReference`,`ConditionTarget`,`ConditionValue1`,`ConditionValue2`,`ConditionValue3`,`NegativeCondition`,`ErrorTextId`,`ScriptName`,`Comment`) VALUES
+(19,0,28346,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28346,0,0,8,0,28294,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28346,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28346,0,0,8,0,28294,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28377,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28377,0,0,8,0,28346,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28377,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28377,0,0,8,0,28346,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28378,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28378,0,0,8,0,28377,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28378,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28378,0,0,8,0,28377,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28379,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28379,0,0,8,0,28377,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28379,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28379,0,0,8,0,28377,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28407,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28407,0,0,8,0,28378,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28407,0,0,8,0,28379,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28407,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28407,0,0,8,0,28378,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28407,0,0,8,0,28379,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28408,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28408,0,0,8,0,28407,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28408,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28408,0,0,8,0,28407,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28409,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28409,0,0,8,0,28407,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28409,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28409,0,0,8,0,28407,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28410,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28410,0,0,8,0,28407,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28410,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28410,0,0,8,0,28407,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28411,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28411,0,0,8,0,28407,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28411,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28411,0,0,8,0,28407,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28413,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28413,0,0,8,0,28407,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28413,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28413,0,0,8,0,28407,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28655,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28655,0,0,8,0,28408,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28655,0,0,8,0,28409,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28655,0,0,8,0,28410,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28655,0,0,8,0,28411,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28655,0,0,8,0,28413,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28655,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28655,0,0,8,0,28408,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28655,0,0,8,0,28409,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28655,0,0,8,0,28410,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28655,0,0,8,0,28411,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28655,0,0,8,0,28413,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28864,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(19,0,28864,0,0,8,0,28655,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28864,0,0,6,0,469,0,0,0,0,'','Kirthaven quest stage'),
+(20,0,28864,0,0,8,0,28655,0,0,0,0,'','Kirthaven quest stage'),
+(26,293,5143,0,0,28,0,28378,0,0,0,0,'','Kirthaven quest stage'),
+(26,293,5143,0,0,28,0,28655,0,0,1,0,'','Kirthaven quest stage'),
+(26,293,5143,0,0,8,0,28655,0,0,1,0,'','Kirthaven quest stage'),
+(26,293,5143,0,1,8,0,28378,0,0,0,0,'','Kirthaven quest stage'),
+(26,293,5143,0,1,28,0,28655,0,0,1,0,'','Kirthaven quest stage'),
+(26,293,5143,0,1,8,0,28655,0,0,1,0,'','Kirthaven quest stage'),
+(26,294,5143,0,0,9,0,28378,0,0,0,0,'','Kirthaven quest stage'),
+(26,293,5639,0,0,28,0,28378,0,0,0,0,'','Kirthaven quest stage'),
+(26,293,5639,0,0,28,0,28655,0,0,1,0,'','Kirthaven quest stage'),
+(26,293,5639,0,0,8,0,28655,0,0,1,0,'','Kirthaven quest stage'),
+(26,293,5639,0,1,8,0,28378,0,0,0,0,'','Kirthaven quest stage'),
+(26,293,5639,0,1,28,0,28655,0,0,1,0,'','Kirthaven quest stage'),
+(26,293,5639,0,1,8,0,28655,0,0,1,0,'','Kirthaven quest stage'),
+(26,294,5639,0,0,9,0,28378,0,0,0,0,'','Kirthaven quest stage')
+ON DUPLICATE KEY UPDATE `SourceGroup`=VALUES(`SourceGroup`),`SourceEntry`=VALUES(`SourceEntry`),`SourceId`=VALUES(`SourceId`),`ElseGroup`=VALUES(`ElseGroup`),`ConditionTypeOrReference`=VALUES(`ConditionTypeOrReference`),`ConditionTarget`=VALUES(`ConditionTarget`),`ConditionValue1`=VALUES(`ConditionValue1`),`ConditionValue2`=VALUES(`ConditionValue2`),`ConditionValue3`=VALUES(`ConditionValue3`),`NegativeCondition`=VALUES(`NegativeCondition`),`ErrorTextId`=VALUES(`ErrorTextId`),`ScriptName`=VALUES(`ScriptName`),`Comment`=VALUES(`Comment`);
+INSERT INTO `spell_script_names` (`spell_id`,`ScriptName`) VALUES
+(93715,'spell_kirthaven_wedding_targets'),
+(93717,'spell_kirthaven_wedding_targets'),
+(93718,'spell_kirthaven_wedding_targets'),
+(9081,'spell_kirthaven_wedding_targets'),
+(75902,'spell_kirthaven_wedding_targets'),
+(91979,'spell_kirthaven_wedding_targets'),
+(91978,'spell_kirthaven_wedding_targets'),
+(93708,'spell_kirthaven_wedding_targets')
+ON DUPLICATE KEY UPDATE `ScriptName`=VALUES(`ScriptName`);

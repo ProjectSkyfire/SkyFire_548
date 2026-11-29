@@ -582,7 +582,10 @@ bool Transport::TeleportTransport(uint32 newMapid, float x, float y, float z)
             data.BuildPacket(&packet);
             for (Map::PlayerList::const_iterator itr = oldPlayers.begin(); itr != oldPlayers.end(); ++itr)
                 if (itr->GetSource()->GetTransport() != this)
+                {
                     itr->GetSource()->SendDirectMessage(&packet);
+                    itr->GetSource()->m_clientGUIDs.erase(GetGUID());
+                }
         }
 
         UnloadStaticPassengers();
@@ -594,13 +597,15 @@ bool Transport::TeleportTransport(uint32 newMapid, float x, float y, float z)
         {
             for (Map::PlayerList::const_iterator itr = newPlayers.begin(); itr != newPlayers.end(); ++itr)
             {
-                if (itr->GetSource()->GetTransport() != this)
+                if (itr->GetSource()->GetTransport() != this &&
+                    (GetPhases().empty() || IsPhased(itr->GetSource())))
                 {
                     UpdateData data(newMapid);
                     BuildCreateUpdateBlockForPlayer(&data, itr->GetSource());
                     WorldPacket packet;
                     data.BuildPacket(&packet);
                     itr->GetSource()->SendDirectMessage(&packet);
+                    itr->GetSource()->m_clientGUIDs.insert(GetGUID());
                 }
             }
         }

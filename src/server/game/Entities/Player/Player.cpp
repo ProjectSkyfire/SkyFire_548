@@ -8344,6 +8344,7 @@ void Player::UpdateArea(uint32 newArea)
 
     UpdateAreaDependentAuras(newArea);
     UpdateAreaPhase();
+    GetMap()->UpdateTransportVisibility(this);
 
     // previously this was in UpdateZone (but after UpdateArea) so nothing will break
     pvpInfo.IsInNoPvPArea = false;
@@ -8466,6 +8467,7 @@ void Player::UpdateZone(uint32 newZone, uint32 newArea)
 
     UpdateZoneDependentAuras(newZone);
     UpdateAreaPhase();
+    GetMap()->UpdateTransportVisibility(this);
 }
 
 //If players are too far away from the duel flag... they lose the duel
@@ -24975,6 +24977,8 @@ void Player::UpdatePhasing()
     RebuildTerrainSwaps(); // to set default map swaps
 
     GetSession()->SendSetPhaseShift(GetPhases(), GetTerrainSwaps(), GetWorldMapSwaps());
+
+    GetMap()->UpdateTransportVisibility(this);
 
     if (phaseChanged)
         UpdateObjectVisibility();

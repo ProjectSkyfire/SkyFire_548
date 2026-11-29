@@ -595,7 +595,8 @@ bool Map::AddToMap(Transport* obj)
         for (Map::PlayerList::const_iterator itr = GetPlayers().begin(); itr != GetPlayers().end(); ++itr)
         {
             Player* player = itr->GetSource();
-            if (player->GetTransport() == obj || !player->IsInWorld())
+            if (player->GetTransport() == obj || !player->IsInWorld() ||
+                (!obj->GetPhases().empty() && !obj->IsPhased(player)))
                 continue;
 
             UpdateData data(GetId());
@@ -2546,7 +2547,7 @@ void Map::SendInitTransports(Player* player)
     UpdateData transData(player->GetMapId());
     for (TransportsContainer::const_iterator i = _transports.begin(); i != _transports.end(); ++i)
     {
-        if (*i != player->GetTransport())
+        if (*i != player->GetTransport() && ((*i)->GetPhases().empty() || (*i)->IsPhased(player)))
         {
             (*i)->BuildCreateUpdateBlockForPlayer(&transData, player);
             player->m_clientGUIDs.insert((*i)->GetGUID());
@@ -2556,6 +2557,36 @@ void Map::SendInitTransports(Player* player)
     WorldPacket packet;
     transData.BuildPacket(&packet);
     player->GetSession()->SendPacket(&packet);
+}
+
+void Map::UpdateTransportVisibility(Player* player)
+{
+    if (!player->IsInWorld())
+        return;
+    UpdateData data(GetId());
+    for (Transport* transport : _transports)
+    {
+        if (transport == player->GetTransport() || transport->GetPhases().empty())
+            continue;
+        bool const visible = transport->IsPhased(player);
+        bool const known = player->HaveAtClient(transport);
+        if (visible && !known)
+        {
+            transport->BuildCreateUpdateBlockForPlayer(&data, player);
+            player->m_clientGUIDs.insert(transport->GetGUID());
+        }
+        else if (!visible && known)
+        {
+            transport->BuildOutOfRangeUpdateBlock(&data);
+            player->m_clientGUIDs.erase(transport->GetGUID());
+        }
+    }
+    if (data.HasData())
+    {
+        WorldPacket packet;
+        data.BuildPacket(&packet);
+        player->SendDirectMessage(&packet);
+    }
 }
 
 void Map::SendRemoveTransports(Player* player)

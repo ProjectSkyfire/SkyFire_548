@@ -14,6 +14,7 @@
 #include "TemporarySummon.h"
 #include "Vehicle.h"
 #include "Map.h"
+#include "QuestDef.h"
 #include <cmath>
 #include <vector>
 
@@ -666,8 +667,499 @@ public:
     CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
 };
 
+namespace Firebeard
+{
+    Player* Rider(Unit* unit)
+    {
+        if (!unit)
+            return nullptr;
+        Unit* mount = unit->GetVehicleBase() ? unit->GetVehicleBase() : unit;
+        if ((mount->GetEntry() != 47225 && mount->GetEntry() != 47315 && mount->GetEntry() != 50425) || !mount->GetVehicleKit())
+            return nullptr;
+        Unit* passenger = mount->GetVehicleKit()->GetPassenger(1);
+        return passenger ? passenger->ToPlayer() : nullptr;
+    }
+
+    void Return(Player* player)
+    {
+        player->ExitVehicle();
+        player->NearTeleportTo(-4194.79f, -5608.74f, 24.30f, 1.52f);
+    }
+}
+
+class npc_mullan_challenger : public CreatureScript
+{
+public:
+    npc_mullan_challenger() : CreatureScript("npc_mullan_challenger") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 challenger = 0;
+        bool defeated = false;
+        bool CanAIAttack(Unit const* target) const OVERRIDE
+        {
+            Player* player = target ? target->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
+            return !defeated && challenger && player && player->GetGUID() == challenger;
+        }
+        void Reset() OVERRIDE
+        {
+            challenger = 0;
+            defeated = false;
+            me->RestoreFaction();
+            me->SetReactState(REACT_DEFENSIVE);
+            me->SetFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+        }
+        void Start(Player* player)
+        {
+            if (challenger != 0 || me->IsInCombat() || !player->IsAlive() ||
+                player->GetQuestStatus(27810) != QUEST_STATUS_INCOMPLETE || !me->IsPhased(player))
+                return;
+            challenger = player->GetGUID();
+            me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+            me->setFaction(14);
+            AttackStart(player);
+        }
+        void DamageTaken(Unit* attacker, uint32& damage) OVERRIDE
+        {
+            Player* player = attacker ? attacker->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
+            if (defeated || !player || player->GetGUID() != challenger || player->GetQuestStatus(27810) != QUEST_STATUS_INCOMPLETE)
+            {
+                damage = 0;
+                return;
+            }
+            // Surrender before applying lethal damage, including a single high-level hit.
+            if (damage >= me->GetHealth() || me->GetHealth() - damage <= me->CountPctFromMaxHealth(10))
+            {
+                damage = 0;
+                defeated = true;
+                me->CombatStop(true);
+                me->DeleteThreatList();
+                me->RestoreFaction();
+                me->SetReactState(REACT_PASSIVE);
+                player->KilledMonsterCredit(46813);
+                me->DespawnOrUnsummon(5000);
+            }
+        }
+        void UpdateAI(uint32 /*diff*/) OVERRIDE
+        {
+            if (!challenger || defeated)
+                return;
+            Player* player = ObjectAccessor::GetPlayer(*me, challenger);
+            if (!player || !player->IsAlive() || player->GetQuestStatus(27810) != QUEST_STATUS_INCOMPLETE ||
+                !me->IsPhased(player) || !me->IsWithinDistInMap(player, 40.0f))
+            {
+                EnterEvadeMode();
+                return;
+            }
+            if (UpdateVictim())
+                DoMeleeAttackIfReady();
+        }
+    };
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        if (player->GetQuestStatus(27810) == QUEST_STATUS_INCOMPLETE)
+            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I challenge you!", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
+        player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+        return true;
+    }
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
+    {
+        player->PlayerTalkClass->ClearMenus();
+        player->CLOSE_GOSSIP_MENU();
+        if (sender == GOSSIP_SENDER_MAIN && action == GOSSIP_ACTION_INFO_DEF + 1)
+            if (AI* ai = CAST_AI(AI, creature->AI()))
+                ai->Start(player);
+        return true;
+    }
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_mullan_rescue_gryphon : public CreatureScript
+{
+public:
+    npc_mullan_rescue_gryphon() : CreatureScript("npc_mullan_rescue_gryphon") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        bool leaving = false;
+        void Reset() OVERRIDE
+        {
+            leaving = false;
+            me->SetReactState(REACT_PASSIVE);
+            me->SetCanFly(false);
+            me->SetDisableGravity(false);
+            if (me->GetEntry() == 46939)
+            {
+                me->setRegeneratingHealth(false);
+                me->SetHealth(me->CountPctFromMaxHealth(20));
+                me->SetStandState(UNIT_STAND_STATE_DEAD);
+            }
+        }
+        bool Eligible(Player* player) const
+        {
+            return player && player->IsAlive() && me->IsPhased(player) && me->IsWithinDistInMap(player, 30.0f) &&
+                player->GetQuestStatus(27811) == QUEST_STATUS_INCOMPLETE && player->HasItemCount(62592, 1);
+        }
+        bool Bound()
+        {
+            return me->FindNearestCreature(46975, 6.0f, true) != nullptr;
+        }
+        void Rescue(Player* player)
+        {
+            if (leaving || !Eligible(player) || (me->GetEntry() == 46969 && Bound()))
+                return;
+            leaving = true;
+            player->KilledMonsterCredit(46968);
+            me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+            me->SetStandState(UNIT_STAND_STATE_STAND);
+            me->SetCanFly(true);
+            me->SetDisableGravity(true);
+            me->SetAnimTier(ANIM_TIER_FLY);
+            me->GetMotionMaster()->MovePoint(1, me->GetPositionX() + 40.0f, me->GetPositionY() + 40.0f, me->GetPositionZ() + 45.0f);
+            me->DespawnOrUnsummon(6000);
+        }
+        void HealReceived(Unit* healer, uint32& heal) OVERRIDE
+        {
+            if (me->GetEntry() == 46939 && uint64(me->GetHealth()) + heal > me->CountPctFromMaxHealth(25))
+                Rescue(healer ? healer->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr);
+        }
+        void DamageTaken(Unit* /*attacker*/, uint32& damage) OVERRIDE { damage = 0; }
+        void UpdateAI(uint32 /*diff*/) OVERRIDE { }
+    };
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        if (AI* ai = CAST_AI(AI, creature->AI()))
+            if (ai->Eligible(player) && !ai->leaving && creature->GetEntry() != 46939 && !ai->Bound())
+                player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "Let the gryphon smell the charred highland birch.", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
+        player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+        return true;
+    }
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
+    {
+        player->PlayerTalkClass->ClearMenus();
+        player->CLOSE_GOSSIP_MENU();
+        if (sender == GOSSIP_SENDER_MAIN && action == GOSSIP_ACTION_INFO_DEF + 1 && creature->GetEntry() != 46939)
+            if (AI* ai = CAST_AI(AI, creature->AI()))
+                ai->Rescue(player);
+        return true;
+    }
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_mullan_trapper_binding : public CreatureScript
+{
+public:
+    npc_mullan_trapper_binding() : CreatureScript("npc_mullan_trapper_binding") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        void JustDied(Unit* killer) OVERRIDE
+        {
+            Player* player = killer ? killer->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
+            if (Creature* gryphon = me->FindNearestCreature(46969, 6.0f, true))
+                if (npc_mullan_rescue_gryphon::AI* ai = CAST_AI(npc_mullan_rescue_gryphon::AI, gryphon->AI()))
+                    ai->Rescue(player);
+        }
+        void UpdateAI(uint32 /*diff*/) OVERRIDE { }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_firebeard_injured_straggler : public CreatureScript
+{
+public:
+    npc_firebeard_injured_straggler() : CreatureScript("npc_firebeard_injured_straggler") { }
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        if (player->GetQuestStatus(27813) == QUEST_STATUS_INCOMPLETE)
+            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "Leave this camp while you still can!", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
+        player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+        return true;
+    }
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
+    {
+        player->PlayerTalkClass->ClearMenus();
+        player->CLOSE_GOSSIP_MENU();
+        if (sender == GOSSIP_SENDER_MAIN && action == GOSSIP_ACTION_INFO_DEF + 1 && creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP) &&
+            player->GetQuestStatus(27813) == QUEST_STATUS_INCOMPLETE)
+        {
+            creature->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+            player->KilledMonsterCredit(46851);
+            creature->DespawnOrUnsummon(1000);
+        }
+        return true;
+    }
+};
+
+class npc_firebeard_assault_launcher : public CreatureScript
+{
+public:
+    npc_firebeard_assault_launcher() : CreatureScript("npc_firebeard_assault_launcher") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        void Reset() OVERRIDE
+        {
+            me->SetReactState(REACT_PASSIVE);
+            if (me->GetPositionZ() > 80.0f)
+            {
+                me->SetCanFly(true);
+                me->SetDisableGravity(true);
+                me->SetAnimTier(ANIM_TIER_FLY);
+            }
+        }
+        void UpdateAI(uint32 /*diff*/) OVERRIDE { }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        if (player->GetQuestStatus(27817) == QUEST_STATUS_INCOMPLETE && creature->GetPositionZ() < 60.0f)
+            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I'm ready to join the attack.", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
+        player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+        return true;
+    }
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
+    {
+        player->PlayerTalkClass->ClearMenus();
+        player->CLOSE_GOSSIP_MENU();
+        if (sender != GOSSIP_SENDER_MAIN || action != GOSSIP_ACTION_INFO_DEF + 1 || !player->IsAlive() || player->GetVehicleBase() ||
+            player->GetQuestStatus(27817) != QUEST_STATUS_INCOMPLETE || creature->GetPositionZ() >= 60.0f)
+            return true;
+        uint32 entry = creature->GetEntry() == 47241 ? 47225 : creature->GetEntry() == 50426 ? 50425 : 47315;
+        if (Creature* mount = player->SummonCreature(entry, player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(),
+            player->GetOrientation(), TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 900000))
+            player->EnterVehicle(mount, 1);
+        return true;
+    }
+};
+
+class npc_firebeard_assault_mount : public CreatureScript
+{
+public:
+    npc_firebeard_assault_mount() : CreatureScript("npc_firebeard_assault_mount") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        ObjectGuid owner = 0;
+        uint32 check = 1000;
+        uint32 boarding = 0;
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Player* player = summoner ? summoner->ToPlayer() : nullptr;
+            if (!player || player->GetQuestStatus(27817) != QUEST_STATUS_INCOMPLETE)
+            {
+                me->DespawnOrUnsummon(1);
+                return;
+            }
+            owner = player->GetGUID();
+            me->SetReactState(REACT_PASSIVE);
+            me->SetCanFly(true);
+            me->SetDisableGravity(false);
+            me->CastSpell(me, 88110, true);
+        }
+        void PassengerBoarded(Unit* passenger, int8 seat, bool apply) OVERRIDE
+        {
+            if (Player* player = passenger->ToPlayer())
+            {
+                if (apply)
+                {
+                    if (player->GetGUID() != owner || seat != 1)
+                        player->ExitVehicle();
+                }
+                else
+                {
+                    if (player->IsAlive())
+                        player->CastSpell(player, 45472, true);
+                    me->DespawnOrUnsummon(1000);
+                }
+            }
+        }
+        void DamageTaken(Unit* /*attacker*/, uint32& damage) OVERRIDE
+        {
+            if (me->HasAura(88027))
+                damage /= 2;
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            me->SetAnimTier(me->HasUnitMovementFlag(MOVEMENTFLAG_FLYING) ? ANIM_TIER_FLY : ANIM_TIER_GROUND);
+            if (check > diff) { check -= diff; return; }
+            check = 1000;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (player && player->IsAlive() && player->GetQuestStatus(27817) == QUEST_STATUS_COMPLETE && Firebeard::Rider(me) == player)
+            {
+                Firebeard::Return(player);
+                me->DespawnOrUnsummon(1000);
+                return;
+            }
+            if (!player || !player->IsAlive() || player->GetZoneId() != 4922 || player->GetQuestStatus(27817) != QUEST_STATUS_INCOMPLETE)
+            {
+                if (player && Firebeard::Rider(me) == player)
+                    Firebeard::Return(player);
+                me->DespawnOrUnsummon(1000);
+                return;
+            }
+            if (Firebeard::Rider(me) != player && (boarding += 1000) >= 5000)
+                me->DespawnOrUnsummon();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_firebeard_assault_enemy : public CreatureScript
+{
+public:
+    npc_firebeard_assault_enemy() : CreatureScript("npc_firebeard_assault_enemy") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        uint32 cast = 3000;
+        uint64 challenger = 0;
+        bool grounded = false;
+        void Reset() OVERRIDE
+        {
+            cast = 3000;
+            challenger = 0;
+            grounded = false;
+            if (me->GetPositionZ() > 80.0f)
+            {
+                me->SetCanFly(true);
+                me->SetDisableGravity(true);
+            }
+        }
+        void AttackStart(Unit* target) OVERRIDE { AttackStartNoMove(target); }
+        void DamageTaken(Unit* attacker, uint32& damage) OVERRIDE
+        {
+            Player* player = Firebeard::Rider(attacker);
+            if (grounded && attacker)
+                player = attacker->GetCharmerOrOwnerPlayerOrPlayerItself();
+            if (!player || player->GetQuestStatus(27817) != QUEST_STATUS_INCOMPLETE ||
+                (me->GetEntry() == 46839 && (player->GetReqKillOrCastCurrentCount(27817, 47199) < 12 ||
+                (challenger != 0 && challenger != player->GetGUID()))))
+            {
+                damage = 0;
+                return;
+            }
+            if (me->GetEntry() == 46839)
+            {
+                challenger = player->GetGUID();
+                uint32 const threshold = me->CountPctFromMaxHealth(30);
+                if (!grounded && (damage >= me->GetHealth() || me->GetHealth() - damage <= threshold))
+                {
+                    damage = me->GetHealth() > threshold ? me->GetHealth() - threshold : 0;
+                    grounded = true;
+                    me->InterruptNonMeleeSpells(true);
+                    me->SetDisableGravity(false);
+                    me->SetCanFly(false);
+                    me->SetAnimTier(ANIM_TIER_GROUND);
+                    player->ExitVehicle();
+                    player->NearTeleportTo(me->GetPositionX() + 2.0f, me->GetPositionY(), me->GetPositionZ(), me->GetOrientation());
+                    me->CombatStop(true);
+                    me->DeleteThreatList();
+                    AttackStart(player);
+                }
+            }
+        }
+        void JustDied(Unit* /*killer*/) OVERRIDE
+        {
+            // Native controlled-vehicle/player kills award credit once, before JustDied.
+            if (me->GetEntry() == 46839)
+                if (Player* player = ObjectAccessor::GetPlayer(*me, challenger))
+                    if (player->GetQuestStatus(27817) == QUEST_STATUS_COMPLETE)
+                        Firebeard::Return(player);
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (!UpdateVictim())
+                return;
+            if (cast > diff) { cast -= diff; return; }
+            cast = 5000;
+            DoCastVictim(me->GetEntry() == 46839 ? (grounded ? 88255 : 88209) : 88106);
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class spell_firebeard_storm_hammer : public SpellScriptLoader
+{
+public:
+    spell_firebeard_storm_hammer() : SpellScriptLoader("spell_firebeard_storm_hammer") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        SpellCastResult Check()
+        {
+            Player* player = Firebeard::Rider(GetCaster());
+            Creature* target = GetExplTargetUnit() ? GetExplTargetUnit()->ToCreature() : nullptr;
+            if (!player || player->GetQuestStatus(27817) != QUEST_STATUS_INCOMPLETE || !target || !target->IsAlive() ||
+                (target->GetEntry() != 47199 && target->GetEntry() != 46839) || !target->IsPhased(player) ||
+                (target->GetEntry() == 46839 && player->GetReqKillOrCastCurrentCount(27817, 47199) < 12))
+                return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+        void Register() OVERRIDE { OnCheckCast += SpellCheckCastFn(Script::Check); }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+class spell_firebeard_storm_shield : public SpellScriptLoader
+{
+public:
+    spell_firebeard_storm_shield() : SpellScriptLoader("spell_firebeard_storm_shield") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        SpellCastResult Check()
+        {
+            Player* player = Firebeard::Rider(GetCaster());
+            return player && player->GetQuestStatus(27817) == QUEST_STATUS_INCOMPLETE ?
+                SpellCastResult::SPELL_CAST_OK : SpellCastResult::SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
+        }
+        void LimitDuration()
+        {
+            if (Aura* aura = GetHitAura())
+            {
+                aura->SetMaxDuration(6000);
+                aura->SetDuration(6000);
+            }
+        }
+        void ShieldTarget(WorldObject*& target)
+        {
+            if (Player* player = Firebeard::Rider(GetCaster()))
+                target = player->GetVehicleBase();
+        }
+        void Register() OVERRIDE
+        {
+            OnCheckCast += SpellCheckCastFn(Script::Check);
+            OnObjectTargetSelect += SpellObjectTargetSelectFn(Script::ShieldTarget, EFFECT_0, TARGET_UNIT_VEHICLE);
+            AfterHit += SpellHitFn(Script::LimitDuration);
+        }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+void AddSC_twilight_highlands_intro();
+void AddSC_twilight_highlands_highbank();
+void AddSC_twilight_highlands_dunwald();
+void AddSC_twilight_highlands_elementium();
+void AddSC_twilight_highlands_isorath();
+void AddSC_twilight_highlands_kirthaven();
+void AddSC_twilight_highlands_crucible();
+void AddSC_twilight_highlands_citadel();
+void AddSC_twilight_highlands_vision();
+void AddSC_twilight_highlands_assault();
+
 void AddSC_twilight_highlands()
 {
+    AddSC_twilight_highlands_intro();
+    AddSC_twilight_highlands_highbank();
+    AddSC_twilight_highlands_dunwald();
+    AddSC_twilight_highlands_elementium();
+    AddSC_twilight_highlands_isorath();
+    AddSC_twilight_highlands_kirthaven();
+    AddSC_twilight_highlands_crucible();
+    AddSC_twilight_highlands_citadel();
+    AddSC_twilight_highlands_vision();
+    AddSC_twilight_highlands_assault();
     new npc_vermillion_lirastrasza_intro();
     new npc_vermillion_wounded_dragon();
     new npc_vermillion_mender();
@@ -679,4 +1171,13 @@ void AddSC_twilight_highlands()
     new spell_thundermar_drake_dropper();
     new spell_firebeard_douse_fire();
     new npc_firebeard_bucket_supplier();
+    new npc_mullan_challenger();
+    new npc_mullan_rescue_gryphon();
+    new npc_mullan_trapper_binding();
+    new npc_firebeard_injured_straggler();
+    new npc_firebeard_assault_launcher();
+    new npc_firebeard_assault_mount();
+    new npc_firebeard_assault_enemy();
+    new spell_firebeard_storm_hammer();
+    new spell_firebeard_storm_shield();
 }

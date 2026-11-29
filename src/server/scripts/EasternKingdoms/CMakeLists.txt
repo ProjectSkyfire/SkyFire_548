@@ -178,6 +178,16 @@ set(scripts_STAT_SRCS
   EasternKingdoms/zone_blasted_lands.cpp
   EasternKingdoms/zone_burning_steppes.cpp
   EasternKingdoms/zone_twilight_highlands.cpp
+  EasternKingdoms/zone_twilight_highlands_intro.cpp
+  EasternKingdoms/zone_twilight_highlands_highbank.cpp
+  EasternKingdoms/zone_twilight_highlands_dunwald.cpp
+  EasternKingdoms/zone_twilight_highlands_elementium.cpp
+  EasternKingdoms/zone_twilight_highlands_isorath.cpp
+  EasternKingdoms/zone_twilight_highlands_kirthaven.cpp
+  EasternKingdoms/zone_twilight_highlands_crucible.cpp
+  EasternKingdoms/zone_twilight_highlands_citadel.cpp
+  EasternKingdoms/zone_twilight_highlands_vision.cpp
+  EasternKingdoms/zone_twilight_highlands_assault.cpp
   EasternKingdoms/zone_duskwood.cpp
   EasternKingdoms/zone_eastern_plaguelands.cpp
   EasternKingdoms/zone_elwynn_forest.cpp

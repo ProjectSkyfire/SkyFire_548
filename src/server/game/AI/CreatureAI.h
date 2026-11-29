@@ -77,6 +77,8 @@ public:
     void MoveInLineOfSight_Safe(Unit* who);
 
     bool CanSeeEvenInPassiveMode() const { return m_canSeeEvenInPassiveMode; }
+    // Optional player-specific restrictions for scripted quest actors.
+    virtual bool CanBeSeenBy(Player const* /*player*/) const { return true; }
     void SetCanSeeEvenInPassiveMode(bool canSeeEvenInPassiveMode) { m_canSeeEvenInPassiveMode = canSeeEvenInPassiveMode; }
 
     // Called in Creature::Update when deathstate = DEAD. Inherited classes may maniuplate the ability to respawn based on scripted events.
