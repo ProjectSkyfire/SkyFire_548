@@ -20,6 +20,7 @@
 #include "Group.h"
 #include "Chat.h"
 #include "SpellScript.h"
+#include "SpellMgr.h"
 #include <set>
 
 namespace Kirthaven
@@ -735,9 +736,12 @@ public:
         }
         void Register() OVERRIDE
         {
+            // Registration also runs during startup, before a live Spell exists.
+            SpellInfo const* spell = sSpellMgr->GetSpellInfo(m_scriptSpellId);
+            if (!spell) return;
             for (uint8 index = 0; index < MAX_SPELL_EFFECTS; ++index)
                 for (Targets target : {TARGET_UNIT_SRC_AREA_ENTRY, TARGET_UNIT_SRC_AREA_ENEMY, TARGET_UNIT_DEST_AREA_ENEMY})
-                    if (GetSpellInfo()->Effects[index].TargetA.GetTarget() == target || GetSpellInfo()->Effects[index].TargetB.GetTarget() == target)
+                    if (spell->Effects[index].TargetA.GetTarget() == target || spell->Effects[index].TargetB.GetTarget() == target)
                         OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(Script::Filter, SpellEffIndex(index), target);
         }
     };
