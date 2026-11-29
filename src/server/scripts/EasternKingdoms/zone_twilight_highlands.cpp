@@ -1147,6 +1147,12 @@ void AddSC_twilight_highlands_crucible();
 void AddSC_twilight_highlands_citadel();
 void AddSC_twilight_highlands_vision();
 void AddSC_twilight_highlands_assault();
+void AddSC_twilight_highlands_skullcrusher();
+void AddSC_twilight_highlands_grim_batol();
+void AddSC_twilight_highlands_obsidian();
+void AddSC_twilight_highlands_dragons();
+void AddSC_twilight_highlands_gullet();
+void AddSC_twilight_highlands_bait();
 
 void AddSC_twilight_highlands()
 {
@@ -1160,6 +1166,12 @@ void AddSC_twilight_highlands()
     AddSC_twilight_highlands_citadel();
     AddSC_twilight_highlands_vision();
     AddSC_twilight_highlands_assault();
+    AddSC_twilight_highlands_skullcrusher();
+    AddSC_twilight_highlands_grim_batol();
+    AddSC_twilight_highlands_obsidian();
+    AddSC_twilight_highlands_dragons();
+    AddSC_twilight_highlands_gullet();
+    AddSC_twilight_highlands_bait();
     new npc_vermillion_lirastrasza_intro();
     new npc_vermillion_wounded_dragon();
     new npc_vermillion_mender();

@@ -4102,7 +4102,12 @@ bool Unit::_IsValidAttackTarget(Unit const* target, SpellInfo const* bySpell, Wo
 
     // can't attack own vehicle or passenger
     if (m_vehicle)
-        if (IsOnVehicle(target) || m_vehicle->GetBase()->IsOnVehicle(target))
+        // Wyrmhunter Hooks put the player in an attack-capable passenger seat on
+        // a hostile Pyrewing. The quest requires fighting that same dragon.
+        if ((IsOnVehicle(target) || m_vehicle->GetBase()->IsOnVehicle(target)) &&
+            !(GetTypeId() == TypeID::TYPEID_PLAYER && target == m_vehicle->GetBase() &&
+                target->GetEntry() == 46141 && target->HasAura(88914, GetGUID()) &&
+                ToPlayer()->GetQuestStatus(28173) == QUEST_STATUS_INCOMPLETE))
             return false;
 
     // can't attack invisible (ignore stealth for aoe spells) also if the area being looked at is from a spell use the dynamic object created instead of the casting unit.

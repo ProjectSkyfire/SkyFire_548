@@ -174,20 +174,27 @@ set(scripts_STAT_SRCS
   EasternKingdoms/TheStockade/boss_randolph_moloch.cpp
   EasternKingdoms/TheStockade/instance_the_stockade.cpp
   
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_assault.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_bait.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_citadel.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_crucible.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_dragons.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_dunwald.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_elementium.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_grim_batol.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_gullet.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_highbank.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_intro.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_isorath.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_kirthaven.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_obsidian.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_skullcrusher.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_vision.cpp
+
   EasternKingdoms/zone_arathi_highlands.cpp
   EasternKingdoms/zone_blasted_lands.cpp
   EasternKingdoms/zone_burning_steppes.cpp
   EasternKingdoms/zone_twilight_highlands.cpp
-  EasternKingdoms/zone_twilight_highlands_intro.cpp
-  EasternKingdoms/zone_twilight_highlands_highbank.cpp
-  EasternKingdoms/zone_twilight_highlands_dunwald.cpp
-  EasternKingdoms/zone_twilight_highlands_elementium.cpp
-  EasternKingdoms/zone_twilight_highlands_isorath.cpp
-  EasternKingdoms/zone_twilight_highlands_kirthaven.cpp
-  EasternKingdoms/zone_twilight_highlands_crucible.cpp
-  EasternKingdoms/zone_twilight_highlands_citadel.cpp
-  EasternKingdoms/zone_twilight_highlands_vision.cpp
-  EasternKingdoms/zone_twilight_highlands_assault.cpp
   EasternKingdoms/zone_duskwood.cpp
   EasternKingdoms/zone_eastern_plaguelands.cpp
   EasternKingdoms/zone_elwynn_forest.cpp
