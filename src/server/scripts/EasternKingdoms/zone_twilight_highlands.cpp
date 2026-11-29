@@ -599,6 +599,73 @@ public:
     SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
 };
 
+class spell_firebeard_douse_fire : public SpellScriptLoader
+{
+public:
+    spell_firebeard_douse_fire() : SpellScriptLoader("spell_firebeard_douse_fire") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        SpellCastResult Check()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            return player && player->GetQuestStatus(27804) == QUEST_STATUS_INCOMPLETE ?
+                SpellCastResult::SPELL_CAST_OK : SpellCastResult::SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
+        }
+        void Filter(std::list<WorldObject*>& targets)
+        {
+            targets.remove_if([](WorldObject* object)
+            {
+                Creature* fire = object->ToCreature();
+                return !fire || fire->GetEntry() != 46849 || !fire->IsAlive() || !fire->HasAura(87252);
+            });
+        }
+        void Douse(SpellEffIndex index)
+        {
+            PreventHitDefaultEffect(index);
+            Player* player = GetCaster()->ToPlayer();
+            Creature* fire = GetHitCreature();
+            if (!player || player->GetQuestStatus(27804) != QUEST_STATUS_INCOMPLETE ||
+                !fire || fire->GetEntry() != 46849 || !fire->HasAura(87252) || !fire->IsPhased(player))
+                return;
+            fire->RemoveAurasDueToSpell(87252);
+            player->KilledMonsterCredit(46849);
+            fire->DespawnOrUnsummon(100);
+        }
+        void Register() OVERRIDE
+        {
+            OnCheckCast += SpellCheckCastFn(Script::Check);
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(Script::Filter, EFFECT_0, TARGET_UNIT_DEST_AREA_ENTRY);
+            OnEffectHitTarget += SpellEffectFn(Script::Douse, EFFECT_0, SPELL_EFFECT_REMOVE_AURA);
+        }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+class npc_firebeard_bucket_supplier : public CreatureScript
+{
+public:
+    npc_firebeard_bucket_supplier() : CreatureScript("npc_firebeard_bucket_supplier") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        uint32 check = 3000;
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (check > diff) { check -= diff; return; }
+            check = 3000;
+            std::list<Player*> players;
+            GetPlayerListInGrid(players, me, 20.0f);
+            for (Player* player : players)
+                if (player->IsAlive() && me->IsPhased(player) &&
+                    player->GetQuestStatus(27804) == QUEST_STATUS_INCOMPLETE &&
+                    !player->HasItemCount(62508, 1, true))
+                    player->AddItem(62508, 1);
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
 void AddSC_twilight_highlands()
 {
     new npc_vermillion_lirastrasza_intro();
@@ -610,4 +677,6 @@ void AddSC_twilight_highlands()
     new npc_thundermar_narkrall();
     new npc_thundermar_assault_drake();
     new spell_thundermar_drake_dropper();
+    new spell_firebeard_douse_fire();
+    new npc_firebeard_bucket_supplier();
 }
