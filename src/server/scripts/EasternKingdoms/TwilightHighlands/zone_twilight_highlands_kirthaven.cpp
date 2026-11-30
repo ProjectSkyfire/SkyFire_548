@@ -474,6 +474,10 @@ public:
     struct AI : public CombatAI
     {
         AI(Creature* creature) : CombatAI(creature) { }
+        bool DailySupport() const
+        {
+            return me->ToTempSummon() && GUID_ENPART(me->ToTempSummon()->GetSummonerGUID()) == 46885;
+        }
         bool Personal() const
         {
             TempSummon* summon = me->ToTempSummon();
@@ -481,15 +485,28 @@ public:
         }
         bool Eligible(Unit const* target) const
         {
+            if (DailySupport()) return target && target->GetGUID() == me->ToTempSummon()->GetSummonerGUID();
             if (!Personal()) return true;
             TempSummon* summon = me->ToTempSummon();
             return target && (target->GetGUID() == summon->GetSummonerGUID() ||
                 target->GetCharmerOrOwnerPlayerOrPlayerItself() == Kirthaven::Owner(me));
         }
-        bool CanBeSeenBy(Player const* player) const OVERRIDE { return !Personal() || Kirthaven::Owner(me) == player; }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return DailySupport() ? me->GetOwnerGUID() == player->GetGUID() : !Personal() || Kirthaven::Owner(me) == player; }
         bool CanAIAttack(Unit const* target) const OVERRIDE { return Eligible(target); }
         void DamageTaken(Unit* attacker, uint32& damage) OVERRIDE { if (!Eligible(attacker)) damage = 0; }
         void DamageDealt(Unit* target, uint32& damage, DamageEffectType /*type*/) OVERRIDE { if (!Eligible(target)) damage = 0; }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (DailySupport())
+            {
+                Player* player = ObjectAccessor::GetPlayer(*me, me->GetOwnerGUID());
+                Creature* boss = ObjectAccessor::GetCreature(*me, me->ToTempSummon()->GetSummonerGUID());
+                if (!player || !player->IsAlive() || player->GetQuestStatus(28875) != QUEST_STATUS_INCOMPLETE ||
+                    !boss || !boss->IsAlive() || !boss->IsInCombat() || !me->IsWithinDistInMap(player, 100.0f))
+                { me->DespawnOrUnsummon(); return; }
+            }
+            CombatAI::UpdateAI(diff);
+        }
     };
     CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
 };

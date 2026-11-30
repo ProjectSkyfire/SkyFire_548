@@ -1139,6 +1139,9 @@ public:
 
 void AddSC_twilight_highlands_intro();
 void AddSC_twilight_highlands_highbank();
+void AddSC_twilight_highlands_dailies();
+void AddSC_twilight_highlands_horde_highbank();
+void AddSC_twilight_highlands_krazzworks();
 void AddSC_twilight_highlands_dunwald();
 void AddSC_twilight_highlands_elementium();
 void AddSC_twilight_highlands_isorath();
@@ -1158,6 +1161,9 @@ void AddSC_twilight_highlands()
 {
     AddSC_twilight_highlands_intro();
     AddSC_twilight_highlands_highbank();
+    AddSC_twilight_highlands_dailies();
+    AddSC_twilight_highlands_horde_highbank();
+    AddSC_twilight_highlands_krazzworks();
     AddSC_twilight_highlands_dunwald();
     AddSC_twilight_highlands_elementium();
     AddSC_twilight_highlands_isorath();

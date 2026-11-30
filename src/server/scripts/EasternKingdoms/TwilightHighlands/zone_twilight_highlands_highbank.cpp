@@ -110,6 +110,8 @@ namespace Highbank
     bool StartFlight(Player* player, bool returning);
 }
 
+void UpdateHordeHighbankDeck(Transport* ship);
+
 class transport_highbank_skyshredder : public TransportScript
 {
 public:
@@ -118,11 +120,13 @@ public:
     {
         Highbank::SkyshredderGuid.store(ship->GetGUID());
         ship->SetPhased(256, false, true);
+        ship->SetPhased(321, false, true);
         for (auto const& reference : ship->GetMap()->GetPlayers())
             ship->GetMap()->UpdateTransportVisibility(reference.GetSource());
     }
     void OnUpdate(Transport* ship, uint32 /*diff*/) OVERRIDE
     {
+        UpdateHordeHighbankDeck(ship);
         // Dynamic passengers may unload with their grid. Recreate the focus only
         // while a player is aboard, rather than keeping distant grids active.
         bool occupied = false;

@@ -178,15 +178,18 @@ set(scripts_STAT_SRCS
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_bait.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_citadel.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_crucible.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_dailies.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_dragons.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_dunwald.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_elementium.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_grim_batol.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_gullet.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_highbank.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_horde_highbank.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_intro.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_isorath.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_kirthaven.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_krazzworks.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_obsidian.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_skullcrusher.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_vision.cpp

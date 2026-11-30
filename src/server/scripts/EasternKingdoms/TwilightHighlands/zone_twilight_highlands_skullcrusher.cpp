@@ -67,6 +67,8 @@ namespace Skullcrusher
     uint32 const Buffs[] = {93822, 93777, 93778, 93780, 93782, 93786, 93787, 93789, 93790};
 }
 
+void SummonTwilightDailySupport(Creature* boss, Unit* attacker);
+
 class npc_skullcrusher_ally : public CreatureScript
 {
 public:
@@ -76,6 +78,11 @@ public:
         AI(Creature* creature) : CombatAI(creature) { }
         bool down = false;
         uint32 heal = 2000, attack = 4000;
+        void EnterCombat(Unit* who) OVERRIDE
+        {
+            CombatAI::EnterCombat(who);
+            if (me->GetEntry() == 46885 && !Skullcrusher::Personal(me)) SummonTwilightDailySupport(me, who);
+        }
         bool CanBeSeenBy(Player const* player) const OVERRIDE { return !Skullcrusher::Personal(me) || Skullcrusher::Owner(me) == player; }
         uint32 GetData(uint32 type) const OVERRIDE { return type == 1 && down ? 1 : 0; }
         void IsSummonedBy(Unit* /*summoner*/) OVERRIDE
