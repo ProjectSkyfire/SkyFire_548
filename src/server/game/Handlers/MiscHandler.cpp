@@ -2296,18 +2296,10 @@ void WorldSession::HandleCancelMountAuraOpcode(WorldPacket& /*recvData*/)
 {
     SF_LOG_DEBUG("network", "WORLD: CMSG_CANCEL_MOUNT_AURA");
 
-    //If player is not mounted, so go out :)
-    if (!_player->IsMounted())                              // not blizz like; no any messages on blizz
-    {
-        ChatHandler(this).SendSysMessage(LANG_CHAR_NON_MOUNTED);
+    // The client can send redundant cancellation requests while a taxi starts.
+    // Ignore them silently, and never let this opcode cancel a taxi mount.
+    if (!_player->IsMounted() || _player->IsInFlight())
         return;
-    }
-
-    if (_player->IsInFlight())                               // not blizz like; no any messages on blizz
-    {
-        ChatHandler(this).SendSysMessage(LANG_YOU_IN_FLIGHT);
-        return;
-    }
 
     _player->RemoveAurasByType(SPELL_AURA_MOUNTED); // Calls Dismount()
 }
