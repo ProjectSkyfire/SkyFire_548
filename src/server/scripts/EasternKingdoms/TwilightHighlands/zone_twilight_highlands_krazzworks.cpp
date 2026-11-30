@@ -50,6 +50,7 @@ public:
         void SetGUID(uint64 guid, int32 /*id*/ = 0) OVERRIDE { completed[GUID_LOPART(guid)] = 300000; }
         bool CanBeSeenBy(Player const* player) const OVERRIDE
         {
+            if (me->GetEntry() == 49451 && !Krazzworks::Active(player, 28584)) return false;
             if (TempSummon* summon = me->ToTempSummon())
                 if (IS_PLAYER_GUID(summon->GetSummonerGUID())) return summon->GetSummonerGUID() == player->GetGUID();
             return !completed.count(player->GetGUIDLow());
@@ -61,6 +62,28 @@ public:
         }
     };
     CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class player_krazzworks_valve_visibility : public PlayerScript
+{
+public:
+    player_krazzworks_valve_visibility() : PlayerScript("player_krazzworks_valve_visibility") { }
+    std::map<uint64, uint32> questStates;
+    void OnUpdate(Player* player, uint32 /*diff*/) OVERRIDE
+    {
+        if (!player->IsInWorld()) return;
+        if (player->GetMapId() != 0 || player->GetZoneId() != 4922)
+        { questStates.erase(player->GetGUID()); return; }
+        uint32 status = player->GetQuestStatus(28584);
+        auto it = questStates.find(player->GetGUID());
+        if (it == questStates.end() || it->second != status)
+        {
+            questStates[player->GetGUID()] = status;
+            // Accepting or abandoning the quest need not change the attack phase.
+            player->UpdateObjectVisibility();
+        }
+    }
+    void OnLogout(Player* player) OVERRIDE { questStates.erase(player->GetGUID()); }
 };
 
 class spell_krazzworks_blast_tape : public SpellScriptLoader
@@ -221,4 +244,5 @@ void AddSC_twilight_highlands_krazzworks()
 {
     new npc_krazzworks_rescue_target(); new spell_krazzworks_blast_tape(); new spell_krazzworks_pool_pony();
     new npc_krazzworks_cannon(); new spell_krazzworks_board_cannon(); new spell_krazzworks_fire_stuff();
+    new player_krazzworks_valve_visibility();
 }
