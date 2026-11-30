@@ -1105,6 +1105,7 @@ public:
         auto itr = _phases.find(area);
         return itr != _phases.end() ? &itr->second : nullptr;
     }
+    TerrainPhaseInfo const& GetPhaseTerrainSwapStore() const { return _terrainPhaseInfoStore; }
     TerrainPhaseInfo& GetPhaseTerrainSwapStoreForLoading() { return _terrainPhaseInfoStore; }
     TerrainPhaseInfo& GetDefaultTerrainSwapStoreForLoading() { return _terrainMapDefaultStore; }
     PhaseInfo& GetAreaPhasesForLoading() { return _phases; }

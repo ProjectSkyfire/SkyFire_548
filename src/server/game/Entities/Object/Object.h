@@ -631,6 +631,7 @@ public:
     void GetContactPoint(WorldObject const* obj, float& x, float& y, float& z, float distance2d = CONTACT_DISTANCE) const;
 
     float GetObjectSize() const;
+    float GetMapHeight(float x, float y, float z, bool vmap = true, float maxSearchDist = 50.0f) const;
     void UpdateGroundPositionZ(float x, float y, float& z) const;
     void UpdateAllowedPositionZ(float x, float y, float& z) const;
 

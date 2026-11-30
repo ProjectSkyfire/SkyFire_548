@@ -134,8 +134,36 @@ void Map::LoadMMap(int gx, int gy)
         SF_LOG_INFO("maps", "Could not load MMAP name:%s, id:%d, x:%d, y:%d (mmap rep.: x:%d, y:%d)", GetMapName(), GetId(), gx, gy, gx, gy);
 }
 
+namespace
+{
+    std::set<uint32> TerrainCollisionMaps(uint32 parentMap)
+    {
+        std::set<uint32> result;
+        auto add = [&](PhaseInfoStruct const& swap)
+        {
+            MapEntry const* entry = sMapStore.LookupEntry(swap.id);
+            if (entry && entry->rootPhaseMap == int32(parentMap))
+                result.insert(swap.id);
+        };
+        if (auto const* defaults = sObjectMgr->GetDefaultTerrainSwaps(parentMap))
+            for (auto const& swap : *defaults)
+                add(swap);
+        for (auto const& phases : sObjectMgr->GetPhaseTerrainSwapStore())
+            for (auto const& swap : phases.second)
+                add(swap);
+        return result;
+    }
+}
+
 void Map::LoadVMap(int gx, int gy)
 {
+    // Keep phase geometry resident with its parent grid. Objects query only the
+    // terrain swaps they actually have, so other quest stages gain no collision.
+    auto* manager = VMAP::VMapFactory::createOrGetVMapManager();
+    std::string path = sWorld->GetDataPath() + "vmaps";
+    for (uint32 terrain : TerrainCollisionMaps(GetId()))
+        if (manager->existsMap(path.c_str(), terrain, gx, gy))
+            manager->loadMap(path.c_str(), terrain, gx, gy);
     // x and y are swapped !!
     int vmapLoadResult = VMAP::VMapFactory::createOrGetVMapManager()->loadMap((sWorld->GetDataPath() + "vmaps").c_str(), GetId(), gx, gy);
     switch (vmapLoadResult)
@@ -1505,6 +1533,8 @@ bool Map::UnloadGrid(NGridType& ngrid, bool unloadAll)
                 delete GridMaps[gx][gy];
             }
             VMAP::VMapFactory::createOrGetVMapManager()->unloadMap(GetId(), gx, gy);
+            for (uint32 terrain : TerrainCollisionMaps(GetId()))
+                VMAP::VMapFactory::createOrGetVMapManager()->unloadMap(terrain, gx, gy);
             MMAP::MMapFactory::createOrGetMMapManager()->unloadMap(GetId(), gx, gy);
         }
         else

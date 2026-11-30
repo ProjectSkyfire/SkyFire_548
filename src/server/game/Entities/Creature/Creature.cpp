@@ -2769,7 +2769,7 @@ void Creature::UpdateMovementFlags()
 
     if (CanFly() && !IsFalling())
     {
-        float ground = GetMap()->GetHeight(GetPositionX(), GetPositionY(), GetPositionZMinusOffset());
+        float ground = GetMapHeight(GetPositionX(), GetPositionY(), GetPositionZMinusOffset());
         bool isInAir = (G3D::fuzzyGt(GetPositionZMinusOffset(), ground + 0.05f) || G3D::fuzzyLt(GetPositionZMinusOffset(), ground - 0.05f));
 
         SetFlying(isInAir || !(inhabitType & INHABIT_GROUND));
@@ -2793,7 +2793,7 @@ void Creature::UpdateMovementFlags()
     }
 
     // Set the movement flags if the creature is in that mode. (Only fly if actually in air, only swim if in water, etc)
-    float ground = GetMap()->GetHeight(GetPositionX(), GetPositionY(), GetPositionZMinusOffset());
+    float ground = GetMapHeight(GetPositionX(), GetPositionY(), GetPositionZMinusOffset());
 
     bool isInAir = (G3D::fuzzyGt(GetPositionZMinusOffset(), ground + 0.05f) || G3D::fuzzyLt(GetPositionZMinusOffset(), ground - 0.05f)); // Can be underground too, prevent the falling
 

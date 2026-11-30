@@ -1792,7 +1792,14 @@ bool WorldObject::IsWithinLOS(float ox, float oy, float oz) const
     VMAP::IVMapManager* vMapManager = VMAP::VMapFactory::createOrGetVMapManager();
     return vMapManager->isInLineOfSight(GetMapId(), x, y, z+2.0f, ox, oy, oz+2.0f);*/
     if (IsInWorld())
-        return GetMap()->isInLineOfSight(GetPositionX(), GetPositionY(), GetPositionZ() + 2.f, ox, oy, oz + 2.f, GetPhaseMask());
+    {
+        if (!GetMap()->isInLineOfSight(GetPositionX(), GetPositionY(), GetPositionZ() + 2.f, ox, oy, oz + 2.f, GetPhaseMask()))
+            return false;
+        auto* manager = VMAP::VMapFactory::createOrGetVMapManager();
+        for (uint32 terrain : GetTerrainSwaps())
+            if (!manager->isInLineOfSight(terrain, GetPositionX(), GetPositionY(), GetPositionZ() + 2.f, ox, oy, oz + 2.f))
+                return false;
+    }
 
     return true;
 }
@@ -2031,9 +2038,25 @@ void WorldObject::GetRandomPoint(const Position& srcPos, float distance, Positio
     pos.Relocate(x, y, z, GetOrientation());
 }
 
+float WorldObject::GetMapHeight(float x, float y, float z, bool vmap, float maxSearchDist) const
+{
+    float height = GetMap()->GetHeight(GetPhaseMask(), x, y, z, vmap, maxSearchDist);
+    if (vmap)
+    {
+        auto* manager = VMAP::VMapFactory::createOrGetVMapManager();
+        for (uint32 terrain : GetTerrainSwaps())
+        {
+            float floor = manager->getHeight(terrain, x, y, z + 2.0f, maxSearchDist);
+            if (floor > INVALID_HEIGHT && (height <= INVALID_HEIGHT || std::abs(floor - z) < std::abs(height - z)))
+                height = floor;
+        }
+    }
+    return height;
+}
+
 void WorldObject::UpdateGroundPositionZ(float x, float y, float& z) const
 {
-    float new_z = GetBaseMap()->GetHeight(GetPhaseMask(), x, y, z, true);
+    float new_z = GetMapHeight(x, y, z, true);
     if (new_z > INVALID_HEIGHT)
         z = new_z + 0.05f;                                   // just to be sure that we are not a few pixel under the surface
 }
@@ -2052,7 +2075,13 @@ void WorldObject::UpdateAllowedPositionZ(float x, float y, float& z) const
                 float ground_z = z;
                 float max_z = canSwim
                     ? GetBaseMap()->GetWaterOrGroundLevel(x, y, z, &ground_z, !ToUnit()->HasAuraType(SPELL_AURA_WATER_WALK))
-                    : ((ground_z = GetBaseMap()->GetHeight(GetPhaseMask(), x, y, z, true)));
+                    : ((ground_z = GetMapHeight(x, y, z, true)));
+                float terrainFloor = GetTerrainSwaps().empty() ? INVALID_HEIGHT : GetMapHeight(x, y, z);
+                if (terrainFloor > ground_z && terrainFloor > INVALID_HEIGHT)
+                {
+                    ground_z = terrainFloor;
+                    max_z = std::max(max_z, terrainFloor);
+                }
                 if (max_z > INVALID_HEIGHT)
                 {
                     if (z > max_z)
@@ -2063,7 +2092,7 @@ void WorldObject::UpdateAllowedPositionZ(float x, float y, float& z) const
             }
             else
             {
-                float ground_z = GetBaseMap()->GetHeight(GetPhaseMask(), x, y, z, true);
+                float ground_z = GetMapHeight(x, y, z, true);
                 if (z < ground_z)
                     z = ground_z;
             }
@@ -2076,6 +2105,12 @@ void WorldObject::UpdateAllowedPositionZ(float x, float y, float& z) const
             {
                 float ground_z = z;
                 float max_z = GetBaseMap()->GetWaterOrGroundLevel(x, y, z, &ground_z, !ToUnit()->HasAuraType(SPELL_AURA_WATER_WALK));
+                float terrainFloor = GetTerrainSwaps().empty() ? INVALID_HEIGHT : GetMapHeight(x, y, z);
+                if (terrainFloor > ground_z && terrainFloor > INVALID_HEIGHT)
+                {
+                    ground_z = terrainFloor;
+                    max_z = std::max(max_z, terrainFloor);
+                }
                 if (max_z > INVALID_HEIGHT)
                 {
                     if (z > max_z)
@@ -2086,7 +2121,7 @@ void WorldObject::UpdateAllowedPositionZ(float x, float y, float& z) const
             }
             else
             {
-                float ground_z = GetBaseMap()->GetHeight(GetPhaseMask(), x, y, z, true);
+                float ground_z = GetMapHeight(x, y, z, true);
                 if (z < ground_z)
                     z = ground_z;
             }
@@ -2094,7 +2129,7 @@ void WorldObject::UpdateAllowedPositionZ(float x, float y, float& z) const
         }
         default:
         {
-            float ground_z = GetBaseMap()->GetHeight(GetPhaseMask(), x, y, z, true);
+            float ground_z = GetMapHeight(x, y, z, true);
             if (ground_z > INVALID_HEIGHT)
                 z = ground_z;
             break;
@@ -3206,8 +3241,8 @@ void WorldObject::MovePosition(Position& pos, float dist, float angle)
         return;
     }
 
-    ground = GetMap()->GetHeight(GetPhaseMask(), destx, desty, MAX_HEIGHT, true);
-    floor = GetMap()->GetHeight(GetPhaseMask(), destx, desty, pos.m_positionZ, true);
+    ground = GetMapHeight(destx, desty, MAX_HEIGHT, true);
+    floor = GetMapHeight(destx, desty, pos.m_positionZ, true);
     destz = fabs(ground - pos.m_positionZ) <= fabs(floor - pos.m_positionZ) ? ground : floor;
 
     float step = dist / 10.0f;
@@ -3219,8 +3254,8 @@ void WorldObject::MovePosition(Position& pos, float dist, float angle)
         {
             destx -= step * std::cos(angle);
             desty -= step * std::sin(angle);
-            ground = GetMap()->GetHeight(GetPhaseMask(), destx, desty, MAX_HEIGHT, true);
-            floor = GetMap()->GetHeight(GetPhaseMask(), destx, desty, pos.m_positionZ, true);
+            ground = GetMapHeight(destx, desty, MAX_HEIGHT, true);
+            floor = GetMapHeight(destx, desty, pos.m_positionZ, true);
             destz = fabs(ground - pos.m_positionZ) <= fabs(floor - pos.m_positionZ) ? ground : floor;
         }
         // we have correct destz now
@@ -3252,8 +3287,8 @@ void WorldObject::MovePositionToFirstCollision(Position& pos, float dist, float 
         return;
     }
 
-    ground = GetMap()->GetHeight(GetPhaseMask(), destx, desty, MAX_HEIGHT, true);
-    floor = GetMap()->GetHeight(GetPhaseMask(), destx, desty, pos.m_positionZ, true);
+    ground = GetMapHeight(destx, desty, MAX_HEIGHT, true);
+    floor = GetMapHeight(destx, desty, pos.m_positionZ, true);
     destz = fabs(ground - pos.m_positionZ) <= fabs(floor - pos.m_positionZ) ? ground : floor;
 
     bool col = VMAP::VMapFactory::createOrGetVMapManager()->getObjectHitPos(GetMapId(), pos.m_positionX, pos.m_positionY, pos.m_positionZ + 0.5f, destx, desty, destz + 0.5f, destx, desty, destz, -0.5f);
@@ -3287,8 +3322,8 @@ void WorldObject::MovePositionToFirstCollision(Position& pos, float dist, float 
         {
             destx -= step * std::cos(angle);
             desty -= step * std::sin(angle);
-            ground = GetMap()->GetHeight(GetPhaseMask(), destx, desty, MAX_HEIGHT, true);
-            floor = GetMap()->GetHeight(GetPhaseMask(), destx, desty, pos.m_positionZ, true);
+            ground = GetMapHeight(destx, desty, MAX_HEIGHT, true);
+            floor = GetMapHeight(destx, desty, pos.m_positionZ, true);
             destz = fabs(ground - pos.m_positionZ) <= fabs(floor - pos.m_positionZ) ? ground : floor;
         }
         // we have correct destz now
@@ -3307,8 +3342,8 @@ void WorldObject::MovePositionToFirstCollision(Position& pos, float dist, float 
 
 static float NormalizeZforCollision(WorldObject* obj, float x, float y, float z)
 {
-    float ground = obj->GetMap()->GetHeight(obj->GetPhaseMask(), x, y, MAX_HEIGHT, true, MAX_HEIGHT * 2);
-    float floor = obj->GetMap()->GetHeight(obj->GetPhaseMask(), x, y, z, true, MAX_HEIGHT * 2);
+    float ground = obj->GetMapHeight(x, y, MAX_HEIGHT, true, MAX_HEIGHT * 2);
+    float floor = obj->GetMapHeight(x, y, z, true, MAX_HEIGHT * 2);
     float helper = fabs(ground - z) <= fabs(floor - z) ? ground : floor;
     if (z > helper) // must be above ground
     {
