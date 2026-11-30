@@ -11,6 +11,9 @@
 #include "SpellMgr.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
+#include "Spell.h"
+#include "KrazzCannonTrajectory.h"
+#include <deque>
 #include <map>
 
 namespace Krazzworks
@@ -162,24 +165,70 @@ public:
     {
         AI(Creature* creature) : ScriptedAI(creature) { }
         Position exitPoint;
+        uint64 boardingPlayer = 0;
         uint64 leaving = 0;
         uint32 exitDelay = 0;
+        struct Shot { Position destination; uint64 target, player; uint32 remaining; };
+        std::deque<Shot> shots;
+        void RememberShot(Position const& destination, uint64 target, uint64 player)
+        {
+            shots.push_back({destination, target, player, 30000});
+        }
+        bool TakeShot(Position const& destination, Shot& result)
+        {
+            for (auto it = shots.begin(); it != shots.end(); ++it)
+                if (it->destination.GetExactDist(&destination) < 0.1f)
+                { result = *it; shots.erase(it); return true; }
+            return false;
+        }
+        // Player control must retain this AI: the generic charm handler disables it
+        // before PassengerBoarded, losing credit, shot tracking and the safe exit.
+        void OnCharmed(bool /*apply*/) OVERRIDE { }
+        void Reset() OVERRIDE { me->SetControlled(true, UNIT_STATE_ROOT); }
+        void SetGUID(uint64 guid, int32 /*id*/ = 0) OVERRIDE
+        {
+            if (Player* player = ObjectAccessor::FindPlayer(guid))
+                if (!player->GetVehicleBase() && me->IsWithinDistInMap(player, INTERACTION_DISTANCE))
+                {
+                    boardingPlayer = guid; exitPoint.Relocate(*player);
+                    leaving = 0; exitDelay = 0;
+                }
+        }
+        void GetPassengerExitPosition(Unit* passenger, int8 /*seat*/, Position& position) OVERRIDE
+        {
+            if (passenger->GetGUID() == boardingPlayer) position.Relocate(exitPoint);
+        }
         void PassengerBoarded(Unit* passenger, int8 /*seat*/, bool apply) OVERRIDE
         {
             Player* player = passenger->ToPlayer(); if (!player) return;
-            if (!apply) { leaving = player->GetGUID(); exitDelay = 100; return; }
-            exitPoint.Relocate(*player);
-            if (!Krazzworks::Active(player, 28589)) { player->ExitVehicle(); return; }
+            if (!apply)
+            {
+                if (player->GetGUID() == boardingPlayer) { leaving = player->GetGUID(); exitDelay = 100; }
+                return;
+            }
+            if (!Krazzworks::Active(player, 28589) || player->GetGUID() != boardingPlayer) { player->ExitVehicle(); return; }
+            // Re-send the root after movement control passes to the gunner. Rooting
+            // prevents translation without disabling the vehicle's yaw or pitch.
+            me->ClearUnitState(UNIT_STATE_ROOT);
+            me->SetControlled(true, UNIT_STATE_ROOT);
             player->KilledMonsterCredit(49831);
         }
         void UpdateAI(uint32 diff) OVERRIDE
         {
+            // Reconcile the objective after boarding has finished, including passengers
+            // already seated when the quest is accepted or its progress is reset.
+            if (Player* player = Krazzworks::Gunner(me))
+                if (player->GetVehicleBase() == me && Krazzworks::Active(player, 28589) &&
+                    !player->GetQuestObjectiveCounter(254974))
+                    player->KilledMonsterCredit(49831);
+            for (auto it = shots.begin(); it != shots.end();)
+                if (it->remaining <= diff) it = shots.erase(it); else { it->remaining -= diff; ++it; }
             if (!leaving) return;
             if (exitDelay > diff) { exitDelay -= diff; return; }
             if (Player* player = ObjectAccessor::FindPlayer(leaving))
                 if (player->IsInWorld() && player->IsAlive() && !player->GetVehicleBase() && me->IsWithinDistInMap(player, 15.0f))
                     player->NearTeleportTo(exitPoint.GetPositionX(), exitPoint.GetPositionY(), exitPoint.GetPositionZ(), exitPoint.GetOrientation());
-            leaving = 0;
+            leaving = 0; boardingPlayer = 0;
         }
     };
     CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
@@ -198,12 +247,19 @@ public:
             if (!Krazzworks::Active(player, 28589) || player->GetVehicleBase() || !target || target->GetEntry() != 49680 ||
                 !target->GetVehicleKit() || target->GetVehicleKit()->GetPassenger(0) || !target->IsPhased(player) ||
                 !target->IsWithinDistInMap(player, INTERACTION_DISTANCE) || !target->IsWithinLOSInMap(player)) return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+            if (player->IsFlying() || player->IsFalling()) return SpellCastResult::SPELL_FAILED_NOT_ON_GROUND;
             return SpellCastResult::SPELL_CAST_OK;
+        }
+        void RememberBoardingPosition()
+        {
+            if (Creature* cannon = GetHitCreature())
+                if (cannon->GetEntry() == 49680) cannon->AI()->SetGUID(GetCaster()->GetGUID());
         }
         void Credit(SpellEffIndex index) { PreventHitDefaultEffect(index); }
         void Register() OVERRIDE
         {
             OnCheckCast += SpellCheckCastFn(Script::Check);
+            BeforeHit += SpellHitFn(Script::RememberBoardingPosition);
             OnEffectHitTarget += SpellEffectFn(Script::Credit, EFFECT_2, SPELL_EFFECT_KILL_CREDIT);
         }
     };
@@ -218,23 +274,104 @@ public:
     {
         PrepareSpellScript(Script);
         bool Load() OVERRIDE { return GetCaster()->GetEntry() == 49680; }
+        Position muzzle, aim;
+        float elevation = 0;
+        bool haveAim = false, impactChecked = false;
+        uint64 aimedTarget = 0, firingPlayer = 0;
         SpellCastResult Check()
         {
             Player* player = Krazzworks::Gunner(GetCaster());
-            return GetCaster()->GetEntry() == 49680 && Krazzworks::Active(player, 28589) && player->GetVehicleBase() == GetCaster() ?
-                SpellCastResult::SPELL_CAST_OK : SpellCastResult::SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
+            if (!Krazzworks::Active(player, 28589) || player->GetVehicleBase() != GetCaster())
+                return SpellCastResult::SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
+            if (GetSpellInfo()->Id == 92734)
+            {
+                if (!impactChecked && GetExplTargetDest())
+                {
+                    impactChecked = true;
+                    npc_krazzworks_cannon::AI::Shot shot;
+                    auto* ai = CAST_AI(npc_krazzworks_cannon::AI, GetCaster()->ToCreature()->AI());
+                    if (ai && ai->TakeShot(*GetExplTargetDest(), shot))
+                    {
+                        firingPlayer = shot.player;
+                        aimedTarget = shot.target;
+                    }
+                }
+            }
+            else if (!haveAim && GetExplTargetDest() && GetSpell()->m_targets.HasTraj())
+            {
+                muzzle.Relocate(*GetSpell()->m_targets.GetSrcPos());
+                aim.Relocate(*GetExplTargetDest()); elevation = GetSpell()->m_targets.GetElevation(); haveAim = true;
+            }
+            if (firingPlayer && firingPlayer != player->GetGUID())
+                return SpellCastResult::SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+        void AimDestination(SpellDestination& destination)
+        {
+            Player* player = Krazzworks::Gunner(GetCaster());
+            if (!Krazzworks::Active(player, 28589) || player->GetVehicleBase() != GetCaster()) return;
+            if (GetSpellInfo()->Id == 92734)
+            {
+                Creature* target = ObjectAccessor::GetCreature(*GetCaster(), aimedTarget);
+                if (target && target->IsAlive() && target->GetEntry() == 49683 && target->IsPhased(GetCaster()) &&
+                    target->IsWithinLOSInMap(GetCaster()) && target->IsWithinDistInMap(GetCaster(), GetSpellInfo()->GetMaxRange(false)))
+                    destination.Relocate(*target);
+                return;
+            }
+            Creature* nearest = nullptr; float nearestDistance = GetSpellInfo()->GetMaxRange(false);
+            if (haveAim)
+            {
+                SpellInfo const* impact = sSpellMgr->GetSpellInfo(92734);
+                float radius = impact ? impact->Effects[EFFECT_0].CalcRadius(GetCaster()) : 0;
+                std::list<Creature*> targets; GetCreatureListWithEntryInGrid(targets, GetCaster(), 49683, nearestDistance);
+                for (Creature* target : targets)
+                {
+                    float distance = 0;
+                    if (target->IsAlive() && target->IsPhased(GetCaster()) && target->IsWithinLOSInMap(GetCaster()) &&
+                        Krazzworks::IsWithinShot({muzzle.GetPositionX(),muzzle.GetPositionY(),muzzle.GetPositionZ()},
+                            {aim.GetPositionX(),aim.GetPositionY(),aim.GetPositionZ()}, elevation, GetSpellInfo()->GetMaxRange(false),
+                            {target->GetPositionX(),target->GetPositionY(),target->GetPositionZ()}, radius, distance) && distance < nearestDistance)
+                    { nearest = target; nearestDistance = distance; }
+                }
+            }
+            if (nearest) destination.Relocate(*nearest);
+            // Bind each in-flight shot separately: rapid shots cannot acquire one another's target,
+            // and changing gunners cannot transfer the previous gunner's pending impact credit.
+            if (auto* ai = CAST_AI(npc_krazzworks_cannon::AI, GetCaster()->ToCreature()->AI()))
+                ai->RememberShot(destination._position, nearest ? nearest->GetGUID() : 0, player->GetGUID());
         }
         void Filter(std::list<WorldObject*>& targets)
         {
-            targets.remove_if([](WorldObject* target) { return !target->ToCreature() || target->GetEntry() != 49683; });
+            targets.remove_if([this](WorldObject* target)
+            {
+                Creature* creature = target->ToCreature();
+                return !creature || creature->GetEntry() != 49683 || !creature->IsAlive() || !creature->IsPhased(GetCaster());
+            });
+        }
+        void FinishHit()
+        {
+            // Keep the native impact damage and visual. A damaging cannon hit must finish
+            // the quest target even when its level or mitigation lets it survive that damage.
+            // Finish through normal damage attribution; never grant duplicate credit here.
+            Creature* target = GetHitCreature();
+            Player* player = Krazzworks::Gunner(GetCaster());
+            if (GetSpellInfo()->Id == 92734 && GetHitDamage() > 0 && target && target->GetEntry() == 49683 &&
+                target->IsAlive() && target->IsPhased(GetCaster()) && Krazzworks::Active(player, 28589) &&
+                player->GetVehicleBase() == GetCaster())
+                GetCaster()->DealDamage(target, target->GetHealth(), nullptr, DIRECT_DAMAGE, GetSpellInfo()->GetSchoolMask(), GetSpellInfo(), false);
         }
         void Register() OVERRIDE
         {
             OnCheckCast += SpellCheckCastFn(Script::Check);
+            AfterHit += SpellHitFn(Script::FinishHit);
             SpellInfo const* spell = sSpellMgr->GetSpellInfo(m_scriptSpellId); if (!spell) return;
+            if (m_scriptSpellId == 92734)
+                OnDestinationTargetSelect += SpellDestinationTargetSelectFn(Script::AimDestination, EFFECT_0, TARGET_DEST_DEST);
+            else
+                OnDestinationTargetSelect += SpellDestinationTargetSelectFn(Script::AimDestination, EFFECT_0, TARGET_DEST_TRAJ);
             for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
-                if (spell->Effects[i].TargetB.GetTarget() == TARGET_UNIT_DEST_AREA_ENEMY)
-                    OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(Script::Filter, SpellEffIndex(i), TARGET_UNIT_DEST_AREA_ENEMY);
+                if (spell->Effects[i].TargetB.GetTarget() == TARGET_UNIT_DEST_AREA_ENTRY)
+                    OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(Script::Filter, SpellEffIndex(i), TARGET_UNIT_DEST_AREA_ENTRY);
         }
     };
     SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
