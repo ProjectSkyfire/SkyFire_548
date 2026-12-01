@@ -7,14 +7,14 @@ INSERT INTO `creature` (`guid`, `id`, `map`, `spawnMask`, `phaseId`, `phaseGroup
 (9257502, 10080, 209, 2, 0, 0, 0, 0, 1546.25, 1017.14, 8.87683, 0.0109968, 28800, 0, 0, 0, 0, 0, 0, 0, 0),
 (9257503, 10082, 209, 2, 0, 0, 0, 0, 1628.94, 952.042, 8.87684, 5.43152, 28800, 0, 0, 0, 0, 0, 0, 0, 0);
 
-DELETE FROM `pool_creature` WHERE `pool_entry` IN (9257500, 9257501);
-DELETE FROM `pool_template` WHERE `entry` IN (9257500, 9257501);
+DELETE FROM `pool_creature` WHERE `pool_entry` IN (330002, 330003);
+DELETE FROM `pool_template` WHERE `entry` IN (330002, 330003);
 INSERT INTO `pool_template` (`entry`, `max_limit`, `description`) VALUES
-(9257500, 1, 'Zul''Farrak: Sandarr Dunereaver'),
-(9257501, 1, 'Zul''Farrak: Zerillis');
+(330002, 1, 'Zul''Farrak: Sandarr Dunereaver'),
+(330003, 1, 'Zul''Farrak: Zerillis');
 INSERT INTO `pool_creature` (`guid`, `pool_entry`, `chance`, `description`) VALUES
-(9257502, 9257500, 12, '10080 Sandarr Dunereaver'),
-(9257503, 9257501, 12, '10082 Zerillis');
+(9257502, 330002, 12, '10080 Sandarr Dunereaver'),
+(9257503, 330003, 12, '10082 Zerillis');
 
 DELETE FROM `smart_scripts` WHERE `source_type` = 0 AND `entryorguid` IN (10080, 10082);
 INSERT INTO `smart_scripts` (`entryorguid`, `source_type`, `id`, `link`, `event_type`, `event_phase_mask`, `event_chance`, `event_flags`, `event_param1`, `event_param2`, `event_param3`, `event_param4`, `event_param5`, `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6`, `target_type`, `target_param1`, `target_param2`, `target_param3`, `target_x`, `target_y`, `target_z`, `target_o`, `comment`) VALUES
