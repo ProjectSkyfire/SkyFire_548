@@ -30,7 +30,7 @@ INSERT INTO `gossip_menu` (`MenuID`,`TextID`) VALUES
 (60000,60000);
 DELETE FROM `npc_text` WHERE `ID` IN (60000);
 INSERT INTO `npc_text` (`ID`,`text0_0`,`text0_1`,`lang0`,`prob0`,`em0_0`,`em0_1`,`em0_2`,`em0_3`,`em0_4`,`em0_5`,`text1_0`,`text1_1`,`lang1`,`prob1`,`em1_0`,`em1_1`,`em1_2`,`em1_3`,`em1_4`,`em1_5`,`text2_0`,`text2_1`,`lang2`,`prob2`,`em2_0`,`em2_1`,`em2_2`,`em2_3`,`em2_4`,`em2_5`,`text3_0`,`text3_1`,`lang3`,`prob3`,`em3_0`,`em3_1`,`em3_2`,`em3_3`,`em3_4`,`em3_5`,`text4_0`,`text4_1`,`lang4`,`prob4`,`em4_0`,`em4_1`,`em4_2`,`em4_3`,`em4_4`,`em4_5`,`text5_0`,`text5_1`,`lang5`,`prob5`,`em5_0`,`em5_1`,`em5_2`,`em5_3`,`em5_4`,`em5_5`,`text6_0`,`text6_1`,`lang6`,`prob6`,`em6_0`,`em6_1`,`em6_2`,`em6_3`,`em6_4`,`em6_5`,`text7_0`,`text7_1`,`lang7`,`prob7`,`em7_0`,`em7_1`,`em7_2`,`em7_3`,`em7_4`,`em7_5`) VALUES
-(60000,'Beautiful day for fishing, don\'t you think?  You a fisherman, $n?  I\'ve got this old fishing lure if you\'d like it, works wonders in the waters here.','',0,100,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0);
+(60000,'Beautiful day for fishing, don''t you think?  You a fisherman, $n?  I''ve got this old fishing lure if you''d like it, works wonders in the waters here.','',0,100,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0,'','',0,0,0,0,0,0,0,0);
 DELETE FROM `locales_npc_text` WHERE `ID` IN (60000);
 INSERT INTO `locales_npc_text` (`ID`,`Text0_0_loc3`,`Text0_1_loc3`,`Text1_0_loc3`,`Text1_1_loc3`,`Text2_0_loc3`,`Text2_1_loc3`,`Text3_0_loc3`,`Text3_1_loc3`,`Text4_0_loc3`,`Text4_1_loc3`,`Text5_0_loc3`,`Text5_1_loc3`,`Text6_0_loc3`,`Text6_1_loc3`,`Text7_0_loc3`,`Text7_1_loc3`) VALUES
 (60000,'Ein wunderschöner Tag zum Fischen, nicht wahr? Seid Ihr bewandt im Fischen, $n? Ihr könnt meinen alten Köder haben, wenn Ihr wollt, der funktioniert in den Gewässern hier ganz hervorragend.','','','','','','','','','','','','','','','');
@@ -55,12 +55,12 @@ INSERT INTO `gossip_menu_option` (`MenuID`,`OptionID`,`OptionIcon`,`OptionText`,
 (7876,1,0,'What roles?',0,1,1,50304,0,0,0,'',0),
 (7883,0,1,'I want to browse your goods.',0,3,128,0,0,0,0,'',0),
 (7884,0,1,'I want to browse your goods.',0,3,128,0,0,0,0,'',0),
-(7889,1,0,'I\'d like to stable my pet here.',0,14,4194304,0,0,0,0,'',0),
+(7889,1,0,'I''d like to stable my pet here.',0,14,4194304,0,0,0,0,'',0),
 (7952,0,5,'Make this inn your home.',0,8,65536,0,0,0,0,'',0),
 (7952,1,1,'Let me browse your goods.',0,3,128,0,0,0,0,'',0),
-(7966,0,0,'A\'dal, I am ashamed to say that I have somehow misplaced the key to the Arcatraz.',0,1,1,8556,0,0,0,'',0),
+(7966,0,0,'A''dal, I am ashamed to say that I have somehow misplaced the key to the Arcatraz.',0,1,1,8556,0,0,0,'',0),
 (8002,0,1,'I want to browse your goods.',0,3,128,0,0,0,0,'',0),
-(8034,0,1,'Let\'s see what you have.',0,3,128,0,0,0,0,'',0),
+(8034,0,1,'Let''s see what you have.',0,3,128,0,0,0,0,'',0),
 (8047,0,1,'Please repair my items.',0,3,128,0,0,0,0,'',0),
 (8250,0,9,'I would like to go to the battleground.',0,12,1048576,0,0,0,0,'',0),
 (8253,0,9,'I would like to go to the battleground.',0,12,1048576,0,0,0,0,'',0),
@@ -75,7 +75,7 @@ INSERT INTO `gossip_menu_option` (`MenuID`,`OptionID`,`OptionIcon`,`OptionText`,
 (8646,1,0,'How do I use Prospecting?',0,1,1,8377,0,0,0,'',0),
 (8760,0,3,'Train me.',0,5,16,0,0,0,0,'',0),
 (8863,0,3,'Train me.',0,5,16,0,0,0,0,'',0),
-(9004,0,0,'Can you read me Alicia\'s poem again?',0,1,1,9003,0,0,0,'',0),
+(9004,0,0,'Can you read me Alicia''s poem again?',0,1,1,9003,0,0,0,'',0),
 (9055,0,5,'Make this inn your home.',0,8,65536,0,0,0,0,'',0),
 (9055,1,1,'I want to browse your goods.',0,3,128,0,0,0,0,'',0),
 (9131,0,3,'Train me.',0,5,16,0,0,0,0,'',0),
@@ -110,7 +110,7 @@ INSERT INTO `gossip_menu_option_locale` (`MenuID`,`OptionID`,`Locale`,`OptionTex
 (7889,1,'deDE','Ich hätte gerne einen Platz im Stall für meinen Begleiter.',''),
 (7952,0,'deDE','Ich möchte dieses Gasthaus zu meinem Heimatort machen.',''),
 (7952,1,'deDE','Ich möchte ein wenig in Euren Waren stöbern.',''),
-(7966,0,'deDE','A\'dal, ich schäme mich es zu sagen, aber ich habe den Schlüssel zur Arkatraz verlegt.',''),
+(7966,0,'deDE','A''dal, ich schäme mich es zu sagen, aber ich habe den Schlüssel zur Arkatraz verlegt.',''),
 (8002,0,'deDE','Ich sehe mich nur mal um.',''),
 (8034,0,'deDE','Lasst doch mal sehen.',''),
 (8047,0,'deDE','Bitte repariert meine Ausrüstung.',''),
