@@ -20,6 +20,10 @@
 -- (type 15) or smart_scripts rows for these ids; Gorai had gossip_menu_id 0, npcflag 2,
 -- AIName ''; Mei had npcflag 2, AIName ''; Explosive Hatred had faction 35/35,
 -- AIName ''; no creature rows existed for 61530.
+UPDATE `creature_template` SET `npcflag` = `npcflag` | 1, `gossip_menu_id` = 51201, `AIName` = 'SmartAI' WHERE `entry` = 60973;
+UPDATE `creature_template` SET `AIName` = 'SmartAI' WHERE `entry` IN (59273, 61530);
+UPDATE `creature_template` SET `faction_A` = 14, `faction_H` = 14 WHERE `entry` = 61530;
+
 DELETE FROM `gossip_menu` WHERE `MenuID` = 51201;
 INSERT INTO `gossip_menu` (`MenuID`, `TextID`) VALUES
 (51201, 68);
@@ -31,10 +35,6 @@ INSERT INTO `gossip_menu_option` (`MenuID`, `OptionID`, `OptionIcon`, `OptionTex
 DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 15 AND `SourceGroup` = 51201;
 INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`, `ElseGroup`, `ConditionTypeOrReference`, `ConditionTarget`, `ConditionValue1`, `ConditionValue2`, `ConditionValue3`, `NegativeCondition`, `ErrorType`, `ErrorTextId`, `ScriptName`, `Comment`) VALUES
 (15, 51201, 0, 0, 0, 9, 0, 30480, 0, 0, 0, 0, 0, '', 'Waterspeaker Gorai - Show gossip option if quest The Ritual is taken');
-
-UPDATE `creature_template` SET `npcflag` = `npcflag` | 1, `gossip_menu_id` = 51201, `AIName` = 'SmartAI' WHERE `entry` = 60973;
-UPDATE `creature_template` SET `AIName` = 'SmartAI' WHERE `entry` IN (59273, 61530);
-UPDATE `creature_template` SET `faction_A` = 14, `faction_H` = 14 WHERE `entry` = 61530;
 
 DELETE FROM `smart_scripts` WHERE (`entryorguid` IN (60973, 59273, 61530) AND `source_type` = 0) OR (`entryorguid` IN (6097300, 6097301) AND `source_type` = 9);
 INSERT INTO `smart_scripts` (`entryorguid`, `source_type`, `id`, `link`, `event_type`, `event_phase_mask`, `event_chance`, `event_flags`, `event_param1`, `event_param2`, `event_param3`, `event_param4`, `event_param5`, `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6`, `target_type`, `target_param1`, `target_param2`, `target_param3`, `target_x`, `target_y`, `target_z`, `target_o`, `comment`) VALUES

@@ -39,6 +39,10 @@ DELETE FROM `creature` WHERE `guid` = 509940;
 INSERT INTO `creature` (`guid`, `id`, `map`, `spawnMask`, `phaseId`, `phaseGroup`, `modelid`, `equipment_id`, `position_x`, `position_y`, `position_z`, `orientation`, `spawntimesecs`, `spawndist`, `currentwaypoint`, `curhealth`, `curmana`, `MovementType`, `npcflag`, `unit_flags`, `dynamicflags`) VALUES
 (509940, 64528, 870, 1, 0, 0, 0, 0, 3837.46, 527.898, 639.689, 3.02528, 60, 0, 0, 0, 0, 0, 0, 0, 0);
 
+UPDATE `creature_template` SET `npcflag` = `npcflag` | 1, `gossip_menu_id` = 64528, `AIName` = 'SmartAI' WHERE `entry` = 64528;
+UPDATE `creature_template` SET `AIName` = 'SmartAI', `faction_A` = 16, `faction_H` = 16 WHERE `entry` IN (64656, 64684, 64742);
+UPDATE `creature_template` SET `AIName` = 'SmartAI' WHERE `entry` IN (64536, 64537, 64540);
+
 DELETE FROM `gossip_menu` WHERE `MenuID` = 64528;
 INSERT INTO `gossip_menu` (`MenuID`, `TextID`) VALUES
 (64528, 68);
@@ -50,10 +54,6 @@ INSERT INTO `gossip_menu_option` (`MenuID`, `OptionID`, `OptionIcon`, `OptionTex
 DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 15 AND `SourceGroup` = 64528;
 INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`, `ElseGroup`, `ConditionTypeOrReference`, `ConditionTarget`, `ConditionValue1`, `ConditionValue2`, `ConditionValue3`, `NegativeCondition`, `ErrorType`, `ErrorTextId`, `ScriptName`, `Comment`) VALUES
 (15, 64528, 0, 0, 0, 9, 0, 31395, 0, 0, 0, 0, 0, '', 'Xuen - Show gossip option if quest The Celestial Experience is taken');
-
-UPDATE `creature_template` SET `npcflag` = `npcflag` | 1, `gossip_menu_id` = 64528, `AIName` = 'SmartAI' WHERE `entry` = 64528;
-UPDATE `creature_template` SET `AIName` = 'SmartAI', `faction_A` = 16, `faction_H` = 16 WHERE `entry` IN (64656, 64684, 64742);
-UPDATE `creature_template` SET `AIName` = 'SmartAI' WHERE `entry` IN (64536, 64537, 64540);
 
 DELETE FROM `smart_scripts` WHERE (`entryorguid` IN (64528, 64656, 64684, 64742) AND `source_type` = 0) OR (`entryorguid` IN (6452800, 6452801, 6452802, 6453600, 6453601, 6453602, 6453700, 6453701, 6453702, 6454000, 6454001, 6454002) AND `source_type` = 9);
 INSERT INTO `smart_scripts` (`entryorguid`, `source_type`, `id`, `link`, `event_type`, `event_phase_mask`, `event_chance`, `event_flags`, `event_param1`, `event_param2`, `event_param3`, `event_param4`, `event_param5`, `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6`, `target_type`, `target_param1`, `target_param2`, `target_param3`, `target_x`, `target_y`, `target_z`, `target_o`, `comment`) VALUES
