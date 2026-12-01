@@ -402,10 +402,13 @@ public:
         void MoveInLineOfSight(Unit* unit) OVERRIDE
         {
             Player* player = unit ? unit->ToPlayer() : nullptr;
+            // Do not interrupt Artesh's next-quest offer before the player accepts it.
             if (player && player->IsAlive() && player->GetTeam() == HORDE && !player->GetVehicleBase() &&
                 me->IsPhased(player) && me->IsWithinDistInMap(player, 2.0f) && me->IsWithinLOSInMap(player) &&
                 (player->GetQuestRewardStatus(26840) ||
-                (player->GetQuestRewardStatus(26784) && player->GetQuestRewardStatus(26788))))
+                (player->GetQuestRewardStatus(26784) && player->GetQuestRewardStatus(26788) &&
+                (player->GetQuestStatus(26798) == QUEST_STATUS_INCOMPLETE ||
+                player->GetQuestStatus(26798) == QUEST_STATUS_COMPLETE || player->GetQuestRewardStatus(26798)))))
                 player->CastSpell(player, 82450, true);
         }
         void UpdateAI(uint32 /*diff*/) OVERRIDE { }

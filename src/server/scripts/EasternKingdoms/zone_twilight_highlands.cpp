@@ -1138,6 +1138,7 @@ public:
 };
 
 void AddSC_twilight_highlands_intro();
+void AddSC_twilight_highlands_traitors_bait();
 void AddSC_twilight_highlands_highbank();
 void AddSC_twilight_highlands_dailies();
 void AddSC_twilight_highlands_horde_highbank();
@@ -1160,6 +1161,7 @@ void AddSC_twilight_highlands_bait();
 void AddSC_twilight_highlands()
 {
     AddSC_twilight_highlands_intro();
+    AddSC_twilight_highlands_traitors_bait();
     AddSC_twilight_highlands_highbank();
     AddSC_twilight_highlands_dailies();
     AddSC_twilight_highlands_horde_highbank();

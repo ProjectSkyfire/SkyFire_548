@@ -192,6 +192,7 @@ set(scripts_STAT_SRCS
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_krazzworks.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_obsidian.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_skullcrusher.cpp
+  EasternKingdoms/TwilightHighlands/zone_twilight_highlands_traitors_bait.cpp
   EasternKingdoms/TwilightHighlands/zone_twilight_highlands_vision.cpp
 
   EasternKingdoms/zone_arathi_highlands.cpp
