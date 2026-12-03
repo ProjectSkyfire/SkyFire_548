@@ -12,7 +12,8 @@ RealmList::RealmList() : m_UpdateInterval(0), m_NextUpdateTime(time(NULL)) { }
 // Load the realm list from the database
 void RealmList::Initialize(uint32 updateInterval)
 {
-    m_UpdateInterval = updateInterval;
+    // Keep subscribed realm selectors current within their five-second refresh.
+    m_UpdateInterval = updateInterval ? std::min<uint32>(updateInterval, 5) : 5;
 
     // Get the content of the realmlist table in the database
     UpdateRealms(true);

@@ -48,7 +48,7 @@ RealmSocket::Session::Session(void) { }
 RealmSocket::Session::~Session(void) { }
 
 RealmSocket::RealmSocket(std::unique_ptr<RealmSocketHandle> socket, std::string remoteAddress, uint16 remotePort) :
-    _socket(std::move(socket)), _readBuffer(), _inputBuffer(), _inputReadPos(0), _session(),
+    _socket(std::move(socket)), _realmUpdateTimer(_socket->get_executor()), _readBuffer(), _inputBuffer(), _inputReadPos(0), _session(),
     _remoteAddress(std::move(remoteAddress)), _packetLogAccountName(), _remotePort(remotePort), _writeQueue(),
     _writeInProgress(false), _closeWhenWritesFlush(false), _closed(false), _closeNotified(false)
 {
@@ -65,6 +65,7 @@ void RealmSocket::Start()
     if (_session)
         _session->OnAccept();
 
+    ScheduleRealmUpdate();
     AsyncRead();
 }
 
@@ -152,6 +153,21 @@ bool RealmSocket::QueueSend(void const* buf, size_t len, bool closeWhenSent)
 void RealmSocket::set_session(std::unique_ptr<Session> session)
 {
     _session = std::move(session);
+}
+
+void RealmSocket::ScheduleRealmUpdate()
+{
+    _realmUpdateTimer.expires_after(std::chrono::seconds(5));
+    std::weak_ptr<RealmSocket> weak = shared_from_this();
+    _realmUpdateTimer.async_wait([weak](boost::system::error_code const& error)
+    {
+        auto self = weak.lock();
+        if (error || !self || self->_closed)
+            return;
+        if (self->_session)
+            self->_session->OnRealmUpdate();
+        self->ScheduleRealmUpdate();
+    });
 }
 
 void RealmSocket::Run()
@@ -260,6 +276,7 @@ void RealmSocket::CloseSocket()
     if (!_closed.compare_exchange_strong(expected, true))
         return;
 
+    _realmUpdateTimer.cancel();
     if (IsOpen())
         Skyfire::Net::CloseTcpSocket(*_socket);
 

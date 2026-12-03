@@ -30,6 +30,7 @@ public:
     virtual void OnRead(void) override;
     virtual void OnAccept(void) override;
     virtual void OnClose(void) override;
+    void OnRealmUpdate() override;
 
 private:
     RealmSocket& socket_;
@@ -104,6 +105,7 @@ private:
     bool _postLoginStatusSent;
     bool _postLoginMode1SequenceSent;
     bool _mode1Command6Answered;
+    bool _realmListSubscribed = false;
 };
 
 #endif

@@ -9,6 +9,7 @@
 #include "Common.h"
 #include "PacketLogServer.h"
 #include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/system/error_code.hpp>
 #include <array>
 #include <atomic>
@@ -31,6 +32,7 @@ public:
         virtual void OnRead(void) = 0;
         virtual void OnAccept(void) = 0;
         virtual void OnClose(void) = 0;
+        virtual void OnRealmUpdate() { }
     };
 
     RealmSocket(std::unique_ptr<RealmSocketHandle> socket, std::string remoteAddress, uint16 remotePort);
@@ -55,6 +57,7 @@ public:
 private:
     void Run();
     void AsyncRead();
+    void ScheduleRealmUpdate();
     void HandleRead(boost::system::error_code const& error, size_t bytesTransferred);
     void QueueWrite(std::vector<char> data);
     void StartAsyncWrite();
@@ -68,6 +71,7 @@ private:
     bool IsOpen(void) const;
 
     std::unique_ptr<RealmSocketHandle> _socket;
+    boost::asio::steady_timer _realmUpdateTimer;
     std::array<char, 4096> _readBuffer;
     std::vector<char> _inputBuffer;
     size_t _inputReadPos;

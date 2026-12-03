@@ -7,6 +7,7 @@
 #include "AuthnetLoginGrant.h"
 #include "Auth/LoginIdentity.h"
 #include "Authentication/BsnBitStream.h"
+#include "Authentication/AuthnetRealmPresentation.h"
 #include "Authentication/AuthnetSRP6.h"
 #include "Common.h"
 #include "Configuration/Config.h"
@@ -999,9 +1000,23 @@ namespace
     }
 
     uint32 GetConfiguredAuthnetDefaultRealmField();
-    std::vector<uint8> BuildLoginAuthRealmListProbe(uint32 preferredRealmField = 0);
+    std::vector<uint8> BuildLoginAuthRealmListProbe(uint32 preferredRealmField, uint32 accountId);
 
-    std::vector<uint8> BuildLoginAuthSingleListProbe(uint32 defaultRealmField)
+    uint16 GetAuthnetRealmCharacterCount(uint32 accountId, uint32 realmId)
+    {
+        if (!accountId || !realmId)
+            return 0;
+
+        PreparedStatement* stmt = LoginDatabase.GetPreparedStatement(LOGIN_SEL_NUM_CHARS_ON_REALM);
+        stmt->setUInt32(0, realmId);
+        stmt->setUInt32(1, accountId);
+        if (PreparedQueryResult result = LoginDatabase.Query(stmt))
+            return result->Fetch()[0].GetUInt8();
+
+        return 0;
+    }
+
+    std::vector<uint8> BuildLoginAuthSingleListProbe(uint32 defaultRealmField, uint32 accountId)
     {
         Skyfire::Authnet::BitWriter writer;
 
@@ -1009,29 +1024,25 @@ namespace
         uint32 const byte1 = GetEnvUInt32("AUTHNET_MODE2_COMMAND0_ENTRY_BYTE1", 0) & 0xFF;
         uint32 const value32 = GetEnvUInt32("AUTHNET_MODE2_COMMAND0_ENTRY_VALUE32",
             defaultRealmField ? defaultRealmField : GetConfiguredAuthnetDefaultRealmField());
-        uint32 const word16 = GetEnvUInt32("AUTHNET_MODE2_COMMAND0_ENTRY_WORD16", 0) & 0xFFFF;
+        uint32 const word16 = GetEnvUInt32("AUTHNET_MODE2_COMMAND0_ENTRY_WORD16", GetAuthnetRealmCharacterCount(accountId, value32)) & 0xFFFF;
 
         writer.WriteBits(0x00, 6);
         writer.WriteBits(1, 1);
         writer.WriteBits(0x02, 4);
         writer.WriteBits(0, 1);
         writer.WriteBits(1, 7);
-        writer.WriteBits(byte0, 8);
-        writer.WriteBits(0, 12);
-        writer.WriteBits(byte1, 8);
-        writer.WriteUInt32(value32);
-        writer.WriteBits(word16, 16);
+        Skyfire::Authnet::WriteRealmCharacterCount(writer, uint8(byte0), uint8(byte1), value32, uint16(word16));
         writer.AlignToByte();
 
         return writer.Data();
     }
 
-    std::vector<uint8> BuildLoginAuthProbe(uint32 status, char const*& responseMode, uint32 defaultRealmField, bool forceRealmList)
+    std::vector<uint8> BuildLoginAuthProbe(uint32 status, char const*& responseMode, uint32 defaultRealmField, bool forceRealmList, uint32 accountId)
     {
         if (forceRealmList)
         {
             responseMode = "realm-list";
-            return BuildLoginAuthRealmListProbe(defaultRealmField);
+            return BuildLoginAuthRealmListProbe(defaultRealmField, accountId);
         }
 
         responseMode = GetEnvOrDefault("AUTHNET_MODE2_COMMAND0_RESPONSE", "realms");
@@ -1042,10 +1053,10 @@ namespace
             return BuildLoginAuthEmptyListProbe();
 
         if (StringEquals(responseMode, "single-list"))
-            return BuildLoginAuthSingleListProbe(defaultRealmField);
+            return BuildLoginAuthSingleListProbe(defaultRealmField, accountId);
 
         if (StringEquals(responseMode, "realm-list") || StringEquals(responseMode, "realms") || StringEquals(responseMode, "multi-list"))
-            return BuildLoginAuthRealmListProbe(defaultRealmField);
+            return BuildLoginAuthRealmListProbe(defaultRealmField, accountId);
 
         responseMode = "status";
         return BuildLoginAuthStatusProbe(status);
@@ -1268,6 +1279,7 @@ namespace
         std::array<uint8, 4> address = {{ 127, 0, 0, 1 }};
         uint16 port = 8085;
         uint32 category = 1;
+        uint8 flags = 0;
     };
 
     std::vector<AuthnetRealmRoute> BuildAuthnetRealmRoutes()
@@ -1288,6 +1300,7 @@ namespace
             route.host = realm.ExternalAddress.GetHost();
             route.port = uint16(realm.ExternalAddress.GetPort() & 0xFFFF);
             route.category = GetAuthnetRealmCategory(&realm);
+            route.flags = uint8(realm.flag);
             TryParseIPv4AddressBytes(route.host, route.address);
             routes.push_back(route);
         }
@@ -1440,14 +1453,13 @@ namespace
         return bytes;
     }
 
-    std::vector<uint8> BuildLoginAuthRealmListProbe(uint32 preferredRealmField)
+    std::vector<uint8> BuildLoginAuthRealmListProbe(uint32 preferredRealmField, uint32 accountId)
     {
         Skyfire::Authnet::BitWriter writer;
         std::vector<AuthnetRealmRoute> const routes = OrderAuthnetRealmRoutes(BuildAuthnetRealmRoutes(), preferredRealmField);
 
         uint32 const byte0 = GetEnvUInt32("AUTHNET_MODE2_COMMAND0_ENTRY_BYTE0", 0) & 0xFF;
         uint32 const byte1 = GetEnvUInt32("AUTHNET_MODE2_COMMAND0_ENTRY_BYTE1", 0) & 0xFF;
-        uint32 const word16 = GetEnvUInt32("AUTHNET_MODE2_COMMAND0_ENTRY_WORD16", 0) & 0xFFFF;
         uint32 const entryCount = routes.empty() ? 1 : std::min<uint32>(uint32(routes.size()), MaxAuthnetRealmRoutes);
 
         writer.WriteBits(0x00, 6);
@@ -1459,11 +1471,9 @@ namespace
         for (uint32 index = 0; index < entryCount; ++index)
         {
             uint32 const value32 = routes.empty() ? GetConfiguredAuthnetDefaultRealmField(routes) : routes[index].realmId;
-            writer.WriteBits(byte0, 8);
-            writer.WriteBits(0, 12);
-            writer.WriteBits(byte1, 8);
-            writer.WriteUInt32(value32);
-            writer.WriteBits(word16, 16);
+            uint16 const characterCount = uint16(GetEnvUInt32("AUTHNET_MODE2_COMMAND0_ENTRY_WORD16",
+                GetAuthnetRealmCharacterCount(accountId, value32)) & 0xFFFF);
+            Skyfire::Authnet::WriteRealmCharacterCount(writer, uint8(byte0), uint8(byte1), value32, characterCount);
         }
 
         writer.AlignToByte();
@@ -1503,13 +1513,16 @@ namespace
             GetEnvUInt32("AUTHNET_MODE2_COMMAND0_ENTRY_VALUE32", effectiveRealmField));
         uint32 const field420 = GetEnvUInt32("AUTHNET_MODE2_COMMAND2_FIELD420", 0) & 0xFF;
         uint32 const field424 = GetEnvUInt32("AUTHNET_MODE2_COMMAND2_FIELD424", 0);
-        uint32 const finalByte = GetEnvUInt32("AUTHNET_MODE2_COMMAND2_FINAL_BYTE", 0) & 0xFF;
         bool const hasEndpoint = StringEnabled(std::getenv("AUTHNET_MODE2_COMMAND2_HAS_ENDPOINT"));
         uint32 const endpointField450 = GetEnvUInt32("AUTHNET_MODE2_COMMAND2_FIELD450", 0);
         uint32 const endpointField454 = GetEnvUInt32("AUTHNET_MODE2_COMMAND2_FIELD454", 0);
 
         std::string configuredName = GetEnvStringOrDefault("AUTHNET_MODE2_COMMAND2_NAME", "");
         Realm const* realm = effectiveRoute ? nullptr : FindAuthnetRealm(configuredName);
+        // RealmListUpdate carries the realm flags separately from its detail
+        // fields. Forward OFFLINE/INVALID so the client can display their state.
+        uint8 const realmFlags = effectiveRoute ? effectiveRoute->flags : (realm ? uint8(realm->flag) : uint8(0));
+        uint32 const finalByte = GetEnvUInt32("AUTHNET_MODE2_COMMAND2_FINAL_BYTE", realmFlags) & 0xFF;
         uint32 const realmCategory = effectiveRoute ? effectiveRoute->category : GetAuthnetRealmCategory(realm);
         uint32 const field418 = GetEnvUInt32("AUTHNET_MODE2_COMMAND2_FIELD418", 0);
         uint32 const field41C = GetEnvUInt32("AUTHNET_MODE2_COMMAND2_FIELD41C", realmCategory);
@@ -2548,6 +2561,18 @@ void AuthnetSocket::OnAccept(void)
         socket().getRemoteAddress().c_str(), socket().getRemotePort());
 }
 
+void AuthnetSocket::OnRealmUpdate()
+{
+    if (!_realmListSubscribed || !_authnetAccountId || !_serverCryptInitialized)
+        return;
+
+    // Authnet realm-list subscriptions stay open while worldserver restarts.
+    // Send live realm details on the same executor as reads and encryption.
+    _mode2Command2Answered = false;
+    _mode2Command3Answered = false;
+    SendMode2LoginFollowups("realm-status refresh", true);
+}
+
 void AuthnetSocket::OnClose(void)
 {
     AUTHNET_LOG_VERBOSE("'%s:%d' authnet passive probe: connection closed, %zu byte(s) captured total, responded=%s",
@@ -2894,7 +2919,7 @@ bool AuthnetSocket::TrySendMode2Command0Probe(char const* trigger, bool sendFoll
     char const* responseMode = nullptr;
     uint32 status = GetMode2Command0Status();
     uint32 const preferredRealmField = GetAuthnetPreferredRealmField();
-    std::vector<uint8> response = BuildLoginAuthProbe(status, responseMode, preferredRealmField, forceRealmList);
+    std::vector<uint8> response = BuildLoginAuthProbe(status, responseMode, preferredRealmField, forceRealmList, _authnetAccountId);
 
     if (response.empty())
     {
@@ -2913,6 +2938,7 @@ bool AuthnetSocket::TrySendMode2Command0Probe(char const* trigger, bool sendFoll
     }
 
     _mode2LoginAnswered = true;
+    _realmListSubscribed = true;
 
     bool const sendFollowupsBeforeCommand0 = sendFollowups && ShouldSendMode2FollowupsBeforeCommand0();
     if (sendFollowupsBeforeCommand0)
@@ -3566,6 +3592,12 @@ void AuthnetSocket::ProcessEncryptedClientBytes(size_t encryptedFollowupOffset)
                 TrySendPostLoginMode1Sequence("mode1 command0");
         }
 
+        if (header.decoded && header.command == 1 && header.modeSwitch && header.mode == 2)
+        {
+            _realmListSubscribed = false;
+            return;
+        }
+
         if (plain.size() == ClientModeSwitchRequestLen &&
             header.command == 0 && header.modeSwitch && header.mode == 2)
         {
@@ -3616,6 +3648,7 @@ void AuthnetSocket::ProcessEncryptedClientBytes(size_t encryptedFollowupOffset)
         if (plain.size() > ClientModeSwitchRequestLen &&
             header.command == 8 && header.modeSwitch && header.mode == 2)
         {
+            // Joining a realm does not cancel the realm-list subscription.
             TryUpdateWorldSessionKeyFromSelectedRealm(plain);
 
             char const* responseMode = GetMode2Command8RequestResponseMode();

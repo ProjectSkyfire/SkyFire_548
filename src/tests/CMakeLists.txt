@@ -4,6 +4,12 @@
 #
 
 add_executable(cinematic_camera_model_tests CinematicCameraModelTests.cpp)
+add_executable(authnet_realm_presentation_tests AuthnetRealmPresentationTests.cpp)
+target_include_directories(authnet_realm_presentation_tests PRIVATE
+  ${CMAKE_SOURCE_DIR}/src/server/authserver/Authentication
+  ${CMAKE_SOURCE_DIR}/src/server/shared
+)
+add_test(NAME authnet_realm_presentation_tests COMMAND authnet_realm_presentation_tests)
 add_executable(quest_reward_display_tests QuestRewardDisplayTests.cpp)
 target_include_directories(quest_reward_display_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Quests)
 add_test(NAME quest_reward_display_tests COMMAND quest_reward_display_tests)
