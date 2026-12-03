@@ -277,6 +277,7 @@ public:
 
 private:
     GossipMenu _gossipMenu;
+    bool ShowQuestDebugRewards() const;
     QuestMenu  _questMenu;
     WorldSession* _session;
 };

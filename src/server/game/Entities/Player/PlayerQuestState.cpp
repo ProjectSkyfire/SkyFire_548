@@ -4,6 +4,7 @@
 */
 
 #include "Player.h"
+#include "Chat.h"
 #include "Creature.h"
 #include "CreatureAI.h"
 #include "DisableMgr.h"
@@ -845,6 +846,12 @@ void Player::RewardQuest(Quest const* quest, uint32 reward, Object* questGiver, 
         SendQuestReward(quest, XP);
 
     // cast spells after mark quest complete (some spells have quest completed state requirements in spell_area data)
+    if (IsQuestDebugEnabled())
+    {
+        uint32 rewardSpell = quest->GetRewSpellCast() > 0 ? uint32(quest->GetRewSpellCast()) : quest->GetRewSpell();
+        if (rewardSpell)
+            ChatHandler(GetSession()).PSendSysMessage("Quest debug: turn-in %u requests reward spell %u.", quest_id, rewardSpell);
+    }
     if (quest->GetRewSpellCast() > 0)
         CastSpell(this, quest->GetRewSpellCast(), true);
     else if (quest->GetRewSpell() > 0)

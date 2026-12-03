@@ -25,6 +25,7 @@ EndScriptData */
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerRestState.h"
+#include "QuestDef.h"
 #include "ScriptMgr.h"
 #include "Transport.h"
 #include "WorldSession.h"
@@ -68,6 +69,7 @@ public:
         };
         static std::vector<ChatCommand> debugCommandTable =
         {
+            { "quest",          rbac::RBAC_PERM_COMMAND_DEBUG_QUEST,         false, &HandleDebugQuestCommand,            "", },
             { "boat",           rbac::RBAC_PERM_COMMAND_DEBUG_BG,            false, NULL,                                "", boatCommandTable },
             { "lfg",            rbac::RBAC_PERM_COMMAND_DEBUG_LFG_REQUIREMENTS, true,  NULL,                             "", debugLfgCommandTable },
             { "setbit",        rbac::RBAC_PERM_COMMAND_DEBUG_SETBIT,        false, &HandleDebugSet32BitCommand,         "", },
@@ -105,6 +107,45 @@ public:
             { "wpgps",         rbac::RBAC_PERM_COMMAND_WPGPS,  false, &HandleWPGPSCommand, "", },
         };
         return commandTable;
+    }
+
+    static bool HandleDebugQuestCommand(ChatHandler* handler, char const* args)
+    {
+        WorldSession* session = handler->GetSession();
+        if (!session || session->GetSecurity() < AccountTypes::SEC_ADMINISTRATOR
+            || !session->HasPermission(rbac::RBAC_PERM_COMMAND_DEBUG_QUEST))
+        {
+            handler->SendSysMessage("Quest debugging requires administrator access.");
+            handler->SetSentErrorMessage(true);
+            return false;
+        }
+
+        Player* player = session->GetPlayer();
+        if (!player)
+            return false;
+
+        std::string option = args ? args : "";
+        if (!option.empty() && option != "on" && option != "off")
+        {
+            handler->SendSysMessage("Syntax: .debug quest [on|off]");
+            handler->SetSentErrorMessage(true);
+            return false;
+        }
+
+        if (!option.empty())
+        {
+            player->SetQuestDebugEnabled(option == "on");
+            player->PlayerTalkClass->SendCloseGossip();
+            // Refresh cached rewards for every quest currently in this player's log.
+            for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+                if (uint32 questId = player->GetQuestSlotQuestId(slot))
+                    if (Quest const* quest = sObjectMgr->GetQuestTemplate(questId))
+                        player->PlayerTalkClass->SendQuestQueryResponse(quest);
+        }
+
+        handler->PSendSysMessage("Quest debug is %s. Use .debug quest on|off; reopen quest dialogue after changing it. This setting resets on logout.",
+            player->IsQuestDebugEnabled() ? "ON" : "OFF");
+        return true;
     }
 
     static BattlegroundSA* GetSOTABattlegroundForBoatCommand(ChatHandler* handler)

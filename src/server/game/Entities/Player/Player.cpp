@@ -736,6 +736,7 @@ Player::Player(WorldSession* session) : Unit(true)
         m_powerFraction[i] = 0;
 
     isDebugAreaTriggers = false;
+    m_questDebugEnabled = false;
 
     m_WeeklyQuestChanged = false;
 
@@ -22046,6 +22047,14 @@ bool Player::IsPetNeedBeTemporaryUnsummoned() const
 
     Battleground* bg = GetBattleground();
     return Skyfire::PetTransport::ShouldTemporarilyUnsummonMountedPet(bg && !bg->isArena(), hasFlyingMountSpeedAura); /*+in flight*/
+}
+
+bool Player::IsQuestDebugEnabled() const
+{
+    // Recheck authority when displaying/debugging, including after RBAC changes.
+    return m_questDebugEnabled && GetSession()
+        && GetSession()->GetSecurity() >= AccountTypes::SEC_ADMINISTRATOR
+        && GetSession()->HasPermission(rbac::RBAC_PERM_COMMAND_DEBUG_QUEST);
 }
 
 bool Player::CanSeeSpellClickOn(Creature const* c) const

@@ -3202,6 +3202,8 @@ public:
 
     float GetAverageItemLevel();
     bool isDebugAreaTriggers;
+    bool IsQuestDebugEnabled() const;
+    void SetQuestDebugEnabled(bool enabled) { m_questDebugEnabled = enabled; }
 
     void ClearWhisperWhiteList()
     {
@@ -3511,6 +3513,7 @@ protected:
 
     bool   m_DailyQuestChanged;
     bool   m_WeeklyQuestChanged;
+    bool   m_questDebugEnabled;
     bool   m_MonthlyQuestChanged;
     bool   m_SeasonalQuestChanged;
     time_t m_lastDailyQuestTime;

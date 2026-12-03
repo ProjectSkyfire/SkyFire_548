@@ -4,6 +4,9 @@
 #
 
 add_executable(cinematic_camera_model_tests CinematicCameraModelTests.cpp)
+add_executable(quest_reward_display_tests QuestRewardDisplayTests.cpp)
+target_include_directories(quest_reward_display_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Quests)
+add_test(NAME quest_reward_display_tests COMMAND quest_reward_display_tests)
 add_executable(draconic_mending_tests DraconicMendingTests.cpp)
 target_include_directories(draconic_mending_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/EasternKingdoms)
 add_test(NAME draconic_mending_tests COMMAND draconic_mending_tests)

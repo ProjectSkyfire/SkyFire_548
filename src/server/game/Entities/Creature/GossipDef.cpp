@@ -7,9 +7,15 @@
 #include "GossipDef.h"
 #include "ObjectMgr.h"
 #include "Opcodes.h"
+#include "Player.h"
 #include "QuestDef.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
+
+bool PlayerMenu::ShowQuestDebugRewards() const
+{
+    return _session && _session->GetPlayer() && _session->GetPlayer()->IsQuestDebugEnabled();
+}
 
 void GossipMenu::AddMenuItem(int32 menuItemId, uint8 icon, std::string const& message, uint32 sender, uint32 action, std::string const& boxMessage, uint32 boxMoney, bool coded /*= false*/)
 {
@@ -494,14 +500,14 @@ void PlayerMenu::SendQuestGiverQuestDetails(Quest const* quest, uint64 npcGUID, 
     data << uint32(quest->RewardItemId[1]);
     data << uint32(quest->RewardChoiceItemId[1]);
     data << uint32(quest->RewardChoiceItemId[5]);
-    data << uint32(quest->GetRewSpell());                   /// SpellCompletionID
+    data << uint32(quest->GetRewSpellForClient(ShowQuestDebugRewards()));                   /// SpellCompletionID
     data << uint32(quest->GetFlags());
     data << uint32(quest->GetCharTitleId());
     data << uint32(quest->RewardItemId[2]);
     data << uint32(quest->GetRewMoney(_session->GetPlayer()));
     data << uint32(quest->RewardItemIdCount[2]);
     data << uint32(quest->GetFlags2());
-    data << uint32(quest->GetRewSpell());
+    data << uint32(quest->GetRewSpellForClient(ShowQuestDebugRewards()));
     data << uint32(quest->RewardChoiceItemId[3]);
     data << uint32(quest->GetRewItemsCount());
     data << uint32(quest->GetRewardSkillPoints());
@@ -728,7 +734,7 @@ void PlayerMenu::SendQuestQueryResponse(Quest const* quest) const
     data << uint32(hiddenReward ? 0 : quest->RewardItemIdCount[0]);
     data << uint32(hiddenReward ? 0 : quest->RewardChoiceItemCount[5]);
     data << uint32(hiddenReward ? 0 : quest->RewardItemIdCount[2]);
-    data << uint32(quest->GetRewSpellCast());                               // casted spell
+    data << uint32(quest->GetRewSpellCastForClient(ShowQuestDebugRewards()));                               // casted spell
     data << uint32(0);                                                      // unknown
     data.WriteString(questTurnTargetName);
     data << uint32(0);                                                      // unknown
@@ -760,7 +766,7 @@ void PlayerMenu::SendQuestQueryResponse(Quest const* quest) const
     data << int32(quest->GetZoneOrSort());                                  // zone or sort to display in quest log
     data << uint32(quest->GetRewardSkillId());                              // reward skill id
     data << uint32(hiddenReward ? 0 : quest->RewardChoiceItemCount[0]);
-    data << uint32(quest->GetRewSpell());                                   // reward spell, this spell will display (icon) (casted if RewSpellCast == 0)
+    data << uint32(quest->GetRewSpellForClient(ShowQuestDebugRewards()));                                   // reward spell, this spell will display (icon) (casted if RewSpellCast == 0)
     data << uint32(quest->GetQuestGiverPortrait());
     data << uint32(0);                                                      // unknown
     data << uint32(quest->RequiredSourceItemCount[3]);
@@ -853,7 +859,7 @@ void PlayerMenu::SendQuestGiverOfferReward(Quest const* quest, uint64 npcGuid, b
     data << uint32(quest->RewardChoiceItemId[3]);
     data << uint32(rewChoiceItemDisplayId[3]);
     data << uint32(quest->GetRewChoiceItemsCount());
-    data << uint32(quest->GetRewSpellCast());
+    data << uint32(quest->GetRewSpellCastForClient(ShowQuestDebugRewards()));
     data << uint32(rewItemDisplayId[1]);
     data << uint32(quest->RewardChoiceItemCount[5]);
     data << uint32(rewChoiceItemDisplayId[4]);
@@ -895,7 +901,7 @@ void PlayerMenu::SendQuestGiverOfferReward(Quest const* quest, uint64 npcGuid, b
     data << uint32(rewChoiceItemDisplayId[1]);
     data << uint32(quest->RewardChoiceItemCount[2]);
     data << uint32(rewItemDisplayId[2]);
-    data << uint32(quest->GetRewSpell());                                 /// SpellCompletionID
+    data << uint32(quest->GetRewSpellForClient(ShowQuestDebugRewards()));                                 /// SpellCompletionID
     data << uint32(quest->RewardItemId[0]);
     data << uint32(quest->GetRewardSkillPoints());
 
