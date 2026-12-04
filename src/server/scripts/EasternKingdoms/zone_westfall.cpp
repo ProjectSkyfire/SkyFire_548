@@ -7,6 +7,8 @@
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "Player.h"
+#include "ObjectAccessor.h"
+#include "SpellScript.h"
 
 #define BOXTEXT "Are you sure you want to give this hobo money?"
 
@@ -269,7 +271,180 @@ public:
 };
 
 
+namespace LivinTheLife
+{
+    uint32 const Quest = 26228;
+    uint32 const House = 42500;
+    uint32 const Glubtok = 42492;
+    uint32 const Figure = 42515;
+}
+
+// The house owns the actors and the passenger owns the credit. Never resolve a
+// nearby actor: several players may be listening to separate scenes at once.
+class npc_two_shoed_lous_old_house : public CreatureScript
+{
+public:
+    npc_two_shoed_lous_old_house() : CreatureScript("npc_two_shoed_lous_old_house") { }
+
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature), summons(creature), owner(0), glubtok(0), figure(0),
+            timer(0), elapsed(0), step(0), started(false), finished(false) { }
+
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Player* player = summoner->ToPlayer();
+            if (!player || player->GetQuestStatus(LivinTheLife::Quest) != QUEST_STATUS_INCOMPLETE)
+            {
+                Finish();
+                return;
+            }
+            owner = player->GetGUID();
+            me->SetReactState(REACT_PASSIVE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            me->SetControlled(true, UNIT_STATE_ROOT);
+        }
+
+        void JustSummoned(Creature* summon) OVERRIDE
+        {
+            summons.Summon(summon);
+            summon->SetReactState(REACT_PASSIVE);
+            summon->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE |
+                UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        }
+
+        void Finish()
+        {
+            if (finished)
+                return;
+            finished = true;
+            summons.DespawnAll();
+            if (Player* player = ObjectAccessor::GetPlayer(*me, owner))
+                if (player->GetVehicleBase() == me)
+                    player->ExitVehicle();
+            me->DespawnOrUnsummon(1);
+        }
+
+        void PassengerBoarded(Unit* passenger, int8 /*seat*/, bool apply) OVERRIDE
+        {
+            if (finished)
+                return;
+            if (!apply)
+            {
+                if (passenger->GetGUID() == owner)
+                    Finish();
+                return;
+            }
+            if (passenger->GetGUID() != owner)
+            {
+                passenger->ExitVehicle();
+                return;
+            }
+            if (started)
+                return;
+            started = true;
+            Creature* ogre = me->SummonCreature(LivinTheLife::Glubtok, -9846.5f, 1395.5f, 37.5534f, 0.483282f,
+                TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 120000);
+            Creature* shadow = me->SummonCreature(LivinTheLife::Figure, -9825.17f, 1409.41f, 36.654f, 3.75447f,
+                TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 120000);
+            if (!ogre || !shadow)
+            {
+                Finish();
+                return;
+            }
+            glubtok = ogre->GetGUID();
+            figure = shadow->GetGUID();
+            ogre->CastSpell(ogre, 64446, true);
+            shadow->CastSpell(shadow, 79192, true);
+            shadow->SetWalk(true);
+            shadow->GetMotionMaster()->MovePoint(0, -9841.677f, 1400.042f, 37.129f);
+            timer = 8000;
+        }
+
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (finished)
+                return;
+            elapsed += diff;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (!player || !player->IsAlive() || player->GetQuestStatus(LivinTheLife::Quest) != QUEST_STATUS_INCOMPLETE ||
+                elapsed >= 120000 || (!started && elapsed >= 5000) || (started && player->GetVehicleBase() != me))
+            {
+                Finish();
+                return;
+            }
+            if (!started)
+                return;
+            Creature* ogre = ObjectAccessor::GetCreature(*me, glubtok);
+            Creature* shadow = ObjectAccessor::GetCreature(*me, figure);
+            if (!ogre || !shadow || !ogre->IsAlive() || !shadow->IsAlive())
+            {
+                Finish();
+                return;
+            }
+            if (timer > diff)
+            {
+                timer -= diff;
+                return;
+            }
+            // Dialogue groups and timing follow the original encounter. Credit
+            // is an exploration event, not a kill or a forced quest completion.
+            switch (step++)
+            {
+                case 0: ogre->AI()->Talk(0, player); timer = 5000; break;
+                case 1: shadow->AI()->Talk(0, player); timer = 8500; break;
+                case 2: ogre->AI()->Talk(1, player); timer = 4000; break;
+                case 3: shadow->AI()->Talk(1, player); timer = 6500; break;
+                case 4: shadow->AI()->Talk(2, player); timer = 6500; break;
+                case 5: ogre->AI()->Talk(2, player); timer = 4000; break;
+                case 6: shadow->AI()->Talk(3, player); timer = 7000; break;
+                case 7: ogre->AI()->Talk(3, player); timer = 7000; break;
+                case 8: ogre->AI()->Talk(4, player); timer = 6000; break;
+                case 9: shadow->AI()->Talk(4, player); timer = 6000; break;
+                case 10: shadow->AI()->Talk(5, player); timer = 6000; break;
+                default:
+                    player->AreaExploredOrEventHappens(LivinTheLife::Quest);
+                    Finish();
+                    break;
+            }
+        }
+
+    private:
+        SummonList summons;
+        uint64 owner, glubtok, figure;
+        uint32 timer, elapsed;
+        uint8 step;
+        bool started, finished;
+    };
+
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class spell_two_shoed_lous_old_house : public SpellScriptLoader
+{
+public:
+    spell_two_shoed_lous_old_house() : SpellScriptLoader("spell_two_shoed_lous_old_house") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        SpellCastResult Check()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            if (!player || player->GetQuestStatus(LivinTheLife::Quest) != QUEST_STATUS_INCOMPLETE)
+                return SpellCastResult::SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
+            if (player->GetVehicleBase())
+                return SpellCastResult::SPELL_FAILED_ALREADY_HAVE_SUMMON;
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+        void Register() OVERRIDE { OnCheckCast += SpellCheckCastFn(Script::Check); }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+
 void AddSC_westfall()
 {
     new npc_transient();
+    new npc_two_shoed_lous_old_house();
+    new spell_two_shoed_lous_old_house();
 }
