@@ -349,6 +349,14 @@ namespace
         passed &= Expect(!srcSet && !dstSet,
             "Single enemy unit target should not mark source or destination locations as consumed");
 
+        SpellImplicitTargetInfo summonsTarget(TARGET_UNIT_CASTER_AND_SUMMONS);
+        passed &= Expect(summonsTarget.IsArea() && summonsTarget.GetObjectType() == TARGET_OBJECT_TYPE_UNIT &&
+            summonsTarget.GetReferenceType() == TARGET_REFERENCE_TYPE_CASTER && summonsTarget.GetCheckType() == TARGET_CHECK_SUMMONED,
+            "Mode 120 must search for owned summons around the caster");
+        srcSet = dstSet = false;
+        passed &= Expect(summonsTarget.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE,
+            "Caster and summons must not require a selected unit or a destination");
+
         SpellImplicitTargetInfo coneTarget(TARGET_UNIT_CONE_ENEMY_54);
         passed &= Expect(coneTarget.IsArea(), "Cone enemy target should be area-targeted");
         passed &= Expect(coneTarget.GetDirectionType() == TARGET_DIR_FRONT,

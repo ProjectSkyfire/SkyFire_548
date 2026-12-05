@@ -2954,11 +2954,6 @@ void SpellMgr::LoadSpellInfoCorrections()
 
         switch (spellInfo->Id)
         {
-            case 79528: // Potion of Shrouding: target mode 120 is not implemented.
-                // Cast on the drinker; the quest aura script includes their pet.
-                spellInfo->Effects[EFFECT_0].TargetA = TARGET_UNIT_CASTER;
-                spellInfo->Effects[EFFECT_1].TargetA = TARGET_UNIT_CASTER;
-                break;
             case 90079: // Call of the Red Dragonflight: also called by the camp quest giver.
                 // The quest script enforces Burning Steppes and an active assault quest.
                 spellInfo->AreaGroupId = 0;

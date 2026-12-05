@@ -1101,9 +1101,8 @@ public:
     CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
 };
 
-// Target mode 120 is not implemented by this core. The spell correction makes
-// the potion self-cast; mirror its aura onto the hunter pet and clean it up
-// with the owner's aura instead of leaving a visible pet beside the player.
+// Core targeting applies the potion to the caster and nearby summons.
+// Keep the pet aura synchronized when the owner cancels their potion.
 class spell_westfall_potion_of_shrouding : public SpellScriptLoader
 {
 public:
@@ -1111,16 +1110,6 @@ public:
     class Aura : public AuraScript
     {
         PrepareAuraScript(Aura);
-        void Apply(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
-        {
-            if (Player* player = GetTarget()->ToPlayer())
-                if (Pet* pet = player->GetPet())
-                    if (::Aura* aura = player->AddAura(SecretsOfTheTower::Shrouding, pet))
-                    {
-                        aura->SetMaxDuration(GetMaxDuration());
-                        aura->SetDuration(GetDuration());
-                    }
-        }
         void Remove(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
         {
             if (Player* player = GetTarget()->ToPlayer())
@@ -1129,7 +1118,6 @@ public:
         }
         void Register() OVERRIDE
         {
-            AfterEffectApply += AuraEffectApplyFn(Aura::Apply, EFFECT_0, SPELL_AURA_MOD_INVISIBILITY, AURA_EFFECT_HANDLE_REAL_OR_REAPPLY_MASK);
             AfterEffectRemove += AuraEffectRemoveFn(Aura::Remove, EFFECT_0, SPELL_AURA_MOD_INVISIBILITY, AURA_EFFECT_HANDLE_REAL);
         }
     };

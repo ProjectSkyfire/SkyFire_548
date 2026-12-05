@@ -1206,6 +1206,10 @@ void Spell::SelectImplicitAreaTargets(SpellEffIndex effIndex, SpellImplicitTarge
             return;
     }
     std::list<WorldObject*> targets;
+    // The summon search excludes its summoner. Always include the caster,
+    // even for spells whose summon search radius is zero.
+    if (targetType.GetTarget() == TARGET_UNIT_CASTER_AND_SUMMONS)
+        targets.push_back(m_caster);
     float radius = m_spellInfo->Effects[effIndex].CalcRadius(m_caster) * m_spellValue->RadiusMod;
     SearchAreaTargets(targets, radius, center, referer, targetType.GetObjectType(), targetType.GetCheckType(), m_spellInfo->Effects[effIndex].ImplicitTargetConditions);
 
@@ -8403,6 +8407,8 @@ namespace Skyfire
             else
                 return false;
         }
+        if (_targetSelectionType == TARGET_CHECK_SUMMONED && !unitTarget)
+            return false;
         if (unitTarget)
         {
             switch (_targetSelectionType)
@@ -8437,6 +8443,10 @@ namespace Skyfire
                     if (!_caster->_IsValidAssistTarget(unitTarget, _spellInfo))
                         return false;
                     if (!_referer->IsInRaidWith(unitTarget))
+                        return false;
+                    break;
+                case TARGET_CHECK_SUMMONED:
+                    if (!unitTarget->IsSummon() || unitTarget->ToTempSummon()->GetSummonerGUID() != _caster->GetGUID())
                         return false;
                     break;
                 default:
