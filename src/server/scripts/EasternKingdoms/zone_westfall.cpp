@@ -15,6 +15,9 @@
 #include "Vehicle.h"
 #include "Pet.h"
 #include "QuestDef.h"
+#include "MoveSplineInit.h"
+#include <map>
+#include <mutex>
 #include <vector>
 #include <list>
 
@@ -1311,8 +1314,439 @@ public:
 };
 
 
+namespace VisionOfThePast
+{
+    uint32 const Quest = 26320;
+    uint32 const Vehicle = 42693;
+    uint32 const Ride = 79587;
+    uint32 const Phase = 231;
+    // Players in one dungeon instance share the historical stage. Reserve it
+    // until the current spectator has finished or cancelled the vision.
+    std::mutex sceneMutex;
+    std::map<uint32, uint64> scenes;
+
+    bool Reserve(uint32 instance, uint64 guid)
+    {
+        std::lock_guard<std::mutex> lock(sceneMutex);
+        return scenes.emplace(instance, guid).second;
+    }
+
+    bool Busy(uint32 instance)
+    {
+        std::lock_guard<std::mutex> lock(sceneMutex);
+        return scenes.find(instance) != scenes.end();
+    }
+
+    void Release(uint32 instance, uint64 guid)
+    {
+        std::lock_guard<std::mutex> lock(sceneMutex);
+        auto itr = scenes.find(instance);
+        if (itr != scenes.end() && itr->second == guid)
+            scenes.erase(itr);
+    }
+}
+
+class spell_westfall_vision_of_the_past : public SpellScriptLoader
+{
+public:
+    spell_westfall_vision_of_the_past() : SpellScriptLoader("spell_westfall_vision_of_the_past") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        SpellCastResult Check()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            if (!player || !player->IsAlive() || player->IsInCombat() || player->GetMapId() != 36 ||
+                player->GetQuestStatus(VisionOfThePast::Quest) != QUEST_STATUS_INCOMPLETE)
+                return SpellCastResult::SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
+            if (player->GetVehicleBase() || player->HasAura(VisionOfThePast::Ride) ||
+                VisionOfThePast::Busy(player->GetInstanceId()))
+                return SpellCastResult::SPELL_FAILED_ALREADY_HAVE_SUMMON;
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+        void Register() OVERRIDE { OnCheckCast += SpellCheckCastFn(Script::Check); }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+// The fight is historical theatre: actors animate and cast normally, while the
+// scene controls health and death so outside damage cannot skip the reveal.
+class npc_westfall_vision_actor : public CreatureScript
+{
+public:
+    npc_westfall_vision_actor() : CreatureScript("npc_westfall_vision_actor") { }
+    struct AI : public ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { me->SetReactState(REACT_PASSIVE); }
+        uint32 timer = 1500;
+        void DamageTaken(Unit*, uint32& damage) OVERRIDE { damage = 0; }
+        void AttackStart(Unit*) OVERRIDE { }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (!me->GetVictim() || !me->GetVictim()->IsAlive())
+                return;
+            if (timer > diff)
+            {
+                timer -= diff;
+                return;
+            }
+            timer = 2000;
+            switch (me->GetEntry())
+            {
+                case 42701: me->CastSpell(me->GetVictim(), 6660, true); break; // hunter: Shoot
+                case 42702: me->CastSpell(me->GetVictim(), 133, true); break; // mage: Fireball
+                case 42703: me->CastSpell(me, 2050, true); break; // priest: Lesser Heal
+                default: me->HandleEmoteCommand(EMOTE_ONESHOT_ATTACK1H); break;
+            }
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_westfall_vision_of_the_past : public CreatureScript
+{
+public:
+    npc_westfall_vision_of_the_past() : CreatureScript("npc_westfall_vision_of_the_past") { }
+    struct AI : public ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature), summons(me) { }
+        ~AI() { VisionOfThePast::Release(me->GetInstanceId(), me->GetGUID()); }
+        SummonList summons;
+        uint64 owner = 0;
+        uint64 edwin = 0;
+        uint64 vanessa = 0;
+        std::vector<uint64> party;
+        std::vector<uint64> guards;
+        Position entrance;
+        uint32 timer = 1000;
+        uint32 elapsed = 0;
+        uint8 step = 0;
+        bool boarded = false;
+        bool exitPending = false;
+        bool finished = false;
+
+        Creature* Actor(uint64 guid) { return ObjectAccessor::GetCreature(*me, guid); }
+
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Player* player = summoner ? summoner->ToPlayer() : nullptr;
+            if (!player || player->GetMapId() != 36 ||
+                player->GetQuestStatus(VisionOfThePast::Quest) != QUEST_STATUS_INCOMPLETE ||
+                !VisionOfThePast::Reserve(me->GetInstanceId(), me->GetGUID()))
+            {
+                finished = true;
+                me->DespawnOrUnsummon(100);
+                return;
+            }
+            owner = player->GetGUID();
+            entrance = *player;
+            me->SetReactState(REACT_PASSIVE);
+            me->SetDisplayId(11686);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE);
+            me->SetDisableGravity(true);
+            me->SetCanFly(true);
+            me->SetWalk(false);
+        }
+
+        // The native control seat charms the vehicle. Keep the scene AI instead
+        // of replacing it with PossessedAI, which has no flight or cleanup timer.
+        void OnCharmed(bool /*apply*/) OVERRIDE { }
+
+        void GetPassengerExitPosition(Unit* passenger, int8, Position& position) OVERRIDE
+        {
+            if (passenger->GetGUID() == owner)
+                position.Relocate(entrance);
+        }
+
+        void PassengerBoarded(Unit* passenger, int8, bool apply) OVERRIDE
+        {
+            if (passenger->GetGUID() != owner || finished)
+                return;
+            if (!apply)
+            {
+                // Vehicle::RemovePassenger has not cleared the rider's vehicle
+                // pointer yet. Defer cleanup to avoid recursively exiting it.
+                exitPending = true;
+                return;
+            }
+            boarded = true;
+            timer = 1000; // allow every effect of the native ride aura to finish
+        }
+
+        void DoAction(int32) OVERRIDE { Finish(false); }
+
+        void JustSummoned(Creature* summon) OVERRIDE
+        {
+            summons.Summon(summon);
+            summon->ClearPhases();
+            summon->SetPhased(VisionOfThePast::Phase, true, true);
+            summon->SetReactState(REACT_PASSIVE);
+            summon->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+            summon->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP | UNIT_NPC_FLAG_QUESTGIVER);
+        }
+
+        Creature* Spawn(uint32 entry, float x, float y, float z, float orientation)
+        {
+            return me->SummonCreature(entry, x, y, z, orientation,
+                TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 240000);
+        }
+
+        bool SpawnParty()
+        {
+            Creature* boss = Spawn(42697, -87.37f, -819.90f, 39.30f, 0.0f);
+            if (!boss)
+                return false;
+            edwin = boss->GetGUID();
+            Position const positions[] =
+            {
+                { -63.066f, -819.165f, 41.354f, 3.054f },
+                { -61.401f, -821.882f, 41.523f, 3.107f },
+                { -58.538f, -819.134f, 41.800f, 3.072f },
+                { -61.441f, -816.724f, 41.510f, 2.967f },
+                { -60.696f, -819.195f, 41.588f, 3.054f }
+            };
+            for (uint32 i = 0; i < 5; ++i)
+            {
+                Position const& p = positions[i];
+                Creature* member = Spawn(42699 + i, p.GetPositionX(), p.GetPositionY(), p.GetPositionZ(), p.GetOrientation());
+                if (!member)
+                    return false;
+                party.push_back(member->GetGUID());
+            }
+            return true;
+        }
+
+        void AddGuards()
+        {
+            for (float y : { -824.78f, -815.10f })
+                if (Creature* guard = Spawn(42698, -78.28f, y, 40.0f, 0.0f))
+                {
+                    guards.push_back(guard->GetGUID());
+                    guard->AI()->Talk(0);
+                    guard->setFaction(14);
+                    if (Creature* warrior = Actor(party[0]))
+                    {
+                        guard->Attack(warrior, true);
+                        guard->GetMotionMaster()->MoveChase(warrior);
+                    }
+                }
+        }
+
+        void StopActors()
+        {
+            for (uint64 guid : summons)
+                if (Creature* actor = Actor(guid))
+                {
+                    actor->CombatStop(true);
+                    actor->GetMotionMaster()->MoveIdle();
+                }
+        }
+
+        void Finish(bool credit)
+        {
+            if (finished)
+                return;
+            finished = true; // removing the ride calls PassengerBoarded again
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (player)
+            {
+                if (credit && player->GetQuestStatus(VisionOfThePast::Quest) == QUEST_STATUS_INCOMPLETE)
+                    player->CastSpell(player, 79620, true); // native scripted-event quest credit
+                player->RemoveAurasDueToSpell(VisionOfThePast::Ride);
+                if (player->GetVehicleBase() == me)
+                    player->ExitVehicle();
+                player->SetClientControl(player, 1);
+                if (player->GetMapId() == 36 && player->GetInstanceId() == me->GetInstanceId())
+                    player->NearTeleportTo(entrance.GetPositionX(), entrance.GetPositionY(),
+                        entrance.GetPositionZ(), entrance.GetOrientation());
+            }
+            summons.DespawnAll();
+            VisionOfThePast::Release(me->GetInstanceId(), me->GetGUID());
+            me->DespawnOrUnsummon(100);
+        }
+
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (finished)
+                return;
+            elapsed += diff;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (exitPending || !player || !player->IsAlive() || elapsed > 210000 ||
+                player->GetQuestStatus(VisionOfThePast::Quest) != QUEST_STATUS_INCOMPLETE ||
+                (!boarded && elapsed > 5000) || (boarded && player->GetVehicleBase() != me))
+            {
+                Finish(false);
+                return;
+            }
+            if (!boarded)
+                return;
+            if (timer > diff)
+            {
+                timer -= diff;
+                return;
+            }
+            timer = 6000;
+            Creature* boss = Actor(edwin);
+            Creature* warrior = party.empty() ? nullptr : Actor(party[0]);
+            if ((step >= 2 && step <= 13 && !boss) || (step >= 2 && step <= 11 && !warrior))
+            {
+                Finish(false);
+                return;
+            }
+            switch (step++)
+            {
+                case 0:
+                {
+                    // This is a guided spectator ride, not a player-driven ghost.
+                    player->SetClientControl(me, 0);
+                    me->ClearPhases();
+                    me->SetPhased(VisionOfThePast::Phase, true, true);
+                    me->NearTeleportTo(-97.8f, -690.0f, 24.4f, 4.5f);
+                    Talk(0, player);
+                    timer = 1500;
+                    break;
+                }
+                case 1:
+                {
+                    Movement::MoveSplineInit flight(me);
+                    Movement::PointsArray path;
+                    path.push_back(G3D::Vector3(-97.8f, -690.0f, 24.4f));
+                    path.push_back(G3D::Vector3(-87.0f, -730.0f, 30.0f));
+                    path.push_back(G3D::Vector3(-49.0f, -770.0f, 45.0f));
+                    path.push_back(G3D::Vector3(-30.0f, -807.0f, 55.0f));
+                    path.push_back(G3D::Vector3(-52.0f, -837.0f, 52.0f));
+                    path.push_back(G3D::Vector3(-68.0f, -831.0f, 47.0f));
+                    flight.MovebyPath(path);
+                    flight.SetFly();
+                    flight.SetSmooth();
+                    flight.SetVelocity(12.0f);
+                    flight.SetFacing(2.6f);
+                    timer = std::max<int32>(1000, flight.Launch()) + 1000;
+                    if (!SpawnParty())
+                        Finish(false);
+                    break;
+                }
+                case 2: warrior->AI()->Talk(0); break;
+                case 3: warrior->AI()->Talk(1); break;
+                case 4:
+                    boss->AI()->Talk(0);
+                    boss->GetMotionMaster()->MovePoint(0, -75.0f, -819.8f, 40.4f);
+                    break;
+                case 5:
+                    boss->setFaction(14);
+                    boss->Attack(warrior, true);
+                    for (uint64 guid : party)
+                        if (Creature* member = Actor(guid))
+                        {
+                            member->Attack(boss, true);
+                            if (member->GetEntry() <= 42700)
+                                member->GetMotionMaster()->MoveChase(boss);
+                        }
+                    AddGuards();
+                    timer = 8000;
+                    break;
+                case 6:
+                    boss->SetHealth(boss->GetMaxHealth() * 3 / 4);
+                    boss->AI()->Talk(1);
+                    timer = 8000;
+                    break;
+                case 7:
+                    boss->SetHealth(boss->GetMaxHealth() / 2);
+                    boss->AI()->Talk(2);
+                    AddGuards();
+                    timer = 8000;
+                    break;
+                case 8:
+                    boss->SetHealth(boss->GetMaxHealth() / 4);
+                    boss->AI()->Talk(3);
+                    timer = 8000;
+                    break;
+                case 9:
+                    boss->SetHealth(std::max<uint32>(1, boss->GetMaxHealth() / 10));
+                    boss->AI()->Talk(4);
+                    break;
+                case 10:
+                    StopActors();
+                    boss->setDeathState(DeathState::JUST_DIED);
+                    boss->RemoveFlag(OBJECT_FIELD_DYNAMIC_FLAGS, UNIT_DYNFLAG_LOOTABLE);
+                    for (uint64 guid : guards)
+                        if (Creature* guard = Actor(guid))
+                            guard->setDeathState(DeathState::JUST_DIED);
+                    warrior->AI()->Talk(2);
+                    break;
+                case 11:
+                    warrior->AI()->Talk(3);
+                    for (uint64 guid : party)
+                        if (Creature* member = Actor(guid))
+                            member->GetMotionMaster()->MoveJump(-56.0f, -795.0f, 19.0f, 14.0f, 12.0f);
+                    timer = 8000;
+                    break;
+                case 12:
+                    for (uint64 guid : party)
+                        if (Creature* member = Actor(guid))
+                            member->DespawnOrUnsummon();
+                    if (Creature* girl = Spawn(42371, -94.0f, -819.5f, 39.2f, 0.0f))
+                    {
+                        vanessa = girl->GetGUID();
+                        girl->SetWalk(true);
+                        girl->GetMotionMaster()->MovePoint(0, -78.0f, -819.7f, 40.0f);
+                    }
+                    else
+                        Finish(false);
+                    timer = 8000;
+                    break;
+                case 13:
+                    if (Creature* girl = Actor(vanessa))
+                    {
+                        girl->SetFacingToObject(boss);
+                        girl->HandleEmoteCommand(EMOTE_ONESHOT_CRY);
+                        girl->AI()->Talk(0);
+                    }
+                    else
+                        Finish(false);
+                    timer = 8000;
+                    break;
+                default: Finish(true); break;
+            }
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class player_westfall_vision_of_the_past : public PlayerScript
+{
+public:
+    player_westfall_vision_of_the_past() : PlayerScript("player_westfall_vision_of_the_past") { }
+    void OnLogout(Player* player) OVERRIDE
+    {
+        if (Creature* vehicle = player->GetVehicleCreatureBase())
+            if (vehicle->GetEntry() == VisionOfThePast::Vehicle)
+                vehicle->AI()->DoAction(0);
+    }
+    void OnLogin(Player* player, bool) OVERRIDE
+    {
+        // Recover a saved ride aura after a crash without granting scene credit.
+        if (player->HasAura(VisionOfThePast::Ride) && !player->GetVehicleBase())
+        {
+            player->RemoveAurasDueToSpell(VisionOfThePast::Ride);
+            if (player->GetMapId() == 36)
+                player->NearTeleportTo(-16.0f, -383.0f, 61.0f, 3.1f);
+        }
+    }
+    void OnMapChanged(Player* player) OVERRIDE
+    {
+        if (player->GetMapId() != 36)
+            player->RemoveAurasDueToSpell(VisionOfThePast::Ride);
+    }
+};
+
+
 void AddSC_westfall()
 {
+    new spell_westfall_vision_of_the_past();
+    new npc_westfall_vision_actor();
+    new npc_westfall_vision_of_the_past();
+    new player_westfall_vision_of_the_past();
     new npc_moonbrook_rally();
     new npc_transient();
     new npc_two_shoed_lous_old_house();
