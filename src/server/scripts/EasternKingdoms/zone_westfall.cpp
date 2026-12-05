@@ -208,52 +208,47 @@ class npc_transient : public CreatureScript
 public:
     npc_transient() : CreatureScript("npc_transient") { }
 
-    bool OnGossipSelect(Player* player, Creature* creature, uint32 /*sender*/, uint32 action) OVERRIDE
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
     {
         player->PlayerTalkClass->ClearMenus();
-        if (action == GOSSIP_ACTION_INFO_DEF + 1)
-        {
-            if ((std::rand() % 2) == 1)
-            {
-                creature->setFaction(14);
-                CAST_AI(npc_transient::npc_transientAI, creature->AI())->AttackStart(player);
-            }
-            else
-            {
-                CAST_AI(npc_transient::npc_transientAI, creature->AI())->GiveClueCredit(player);
-            }
-            player->CLOSE_GOSSIP_MENU();
-        }
+        player->CLOSE_GOSSIP_MENU();
+        npc_transientAI* ai = CAST_AI(npc_transientAI, creature->AI());
+        // A previously opened menu is not proof the quest or citizen is still eligible.
+        if (sender != GOSSIP_SENDER_MAIN ||
+            (action != GOSSIP_ACTION_INFO_DEF + 1 && action != GOSSIP_ACTION_INFO_DEF + 2) ||
+            !ai->CanGiveClue(player))
+            return true;
+
+        // Script-handled gossip bypasses Player::OnGossipSelect's BoxMoney charge.
+        // Validate before charging, and charge once regardless of the citizen's response.
         if (action == GOSSIP_ACTION_INFO_DEF + 2)
         {
-            if ((std::rand() % 2) == 1)
+            if (!player->HasEnoughMoney(uint64(2)))
             {
-                creature->setFaction(14);
-                CAST_AI(npc_transient::npc_transientAI, creature->AI())->AttackStart(player);
+                player->SendBuyFailed(BuyResult::BUY_ERR_NOT_ENOUGHT_MONEY, creature->GetGUID(), 0);
+                return true;
             }
-            else
-            {
-                CAST_AI(npc_transient::npc_transientAI, creature->AI())->GiveClueCredit(player);
-            }
-            player->CLOSE_GOSSIP_MENU();
-            
+            player->ModifyMoney(-2);
         }
+        if (urand(0, 1))
+        {
+            creature->setFaction(14);
+            ai->AttackStart(player);
+        }
+        else
+            ai->GiveClueCredit(player);
         return true;
     }
 
     bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
     {
-        if (player->GetQuestStatus(26209) == QUEST_STATUS_INCOMPLETE)
+        player->PlayerTalkClass->ClearMenus();
+        if (CAST_AI(npc_transientAI, creature->AI())->CanGiveClue(player))
         {
             player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, GOSSIP_TRANSIENT1, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
             player->PlayerTalkClass->GetGossipMenu().AddMenuItem(11635, GOSSIP_ICON_CHAT, GOSSIP_TRANSIENT2, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 2, BOXTEXT, 2, false);
-            player->SEND_GOSSIP_MENU(16250, creature->GetGUID());
         }
-        else
-        {
-            player->SEND_GOSSIP_MENU(16250, creature->GetGUID());
-        }
-
+        player->SEND_GOSSIP_MENU(16250, creature->GetGUID());
         return true;
     }
 
@@ -275,8 +270,18 @@ public:
             feeding.MovementInform(type, point);
         }
 
+        bool CanGiveClue(Player* player) const
+        {
+            return player && player->IsAlive() && !player->IsInCombat() && me->IsAlive() &&
+                !me->IsInCombat() && !me->IsHostileTo(player) && !cooldown && !feeding.Busy() &&
+                me->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP) &&
+                player->GetQuestStatus(26209) == QUEST_STATUS_INCOMPLETE;
+        }
+
         void GiveClueCredit(Player* player)
         {
+            if (!CanGiveClue(player))
+                return;
             if (player->GetQuestObjectiveCounter(265754) < 1)
             {
                 me->MonsterSay(TALK1, Language::LANG_COMMON, me);
