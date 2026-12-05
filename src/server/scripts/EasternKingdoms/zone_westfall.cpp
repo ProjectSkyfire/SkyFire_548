@@ -12,6 +12,9 @@
 #include "Group.h"
 #include "Log.h"
 #include "TemporarySummon.h"
+#include "Vehicle.h"
+#include "Pet.h"
+#include "QuestDef.h"
 #include <vector>
 #include <list>
 
@@ -963,6 +966,193 @@ public:
 };
 
 
+namespace SecretsOfTheTower
+{
+    uint32 const Quest = 26290;
+    uint32 const Shrouding = 79528;
+    uint32 const Figure = 42662;
+}
+
+// A shared scene admits listeners before its first line. Late arrivals wait
+// for the next performance, so credit always follows a complete conversation.
+class npc_mortwakes_tower_oaf : public CreatureScript
+{
+public:
+    npc_mortwakes_tower_oaf() : CreatureScript("npc_mortwakes_tower_oaf") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { Reset(); }
+        std::vector<uint64> listeners;
+        uint32 timer, checkTimer;
+        uint8 step;
+
+        void Reset() OVERRIDE
+        {
+            listeners.clear();
+            timer = 2000;
+            checkTimer = 1000;
+            step = 0;
+            me->SetReactState(REACT_PASSIVE);
+        }
+
+        bool Eligible(Player* player) const
+        {
+            // The potion makes players more invisible than the actors can
+            // detect. Check the aura directly instead of CanSeeOrDetect.
+            return player && player->IsAlive() && !player->IsInCombat() &&
+                player->GetQuestStatus(SecretsOfTheTower::Quest) == QUEST_STATUS_INCOMPLETE &&
+                player->HasAura(SecretsOfTheTower::Shrouding) && me->IsPhased(player) &&
+                me->IsWithinDistInMap(player, 18.0f) &&
+                std::abs(player->GetPositionZ() - me->GetPositionZ()) < 5.0f &&
+                me->IsWithinLOSInMap(player);
+        }
+
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (checkTimer <= diff)
+            {
+                checkTimer = 1000;
+                for (auto it = listeners.begin(); it != listeners.end();)
+                    if (!Eligible(ObjectAccessor::GetPlayer(*me, *it)))
+                        it = listeners.erase(it);
+                    else
+                        ++it;
+                if (listeners.empty() && step)
+                    Reset();
+            }
+            else
+                checkTimer -= diff;
+
+            if (timer > diff)
+            {
+                timer -= diff;
+                return;
+            }
+            timer = 1000;
+            Unit* passenger = me->GetVehicleKit() ? me->GetVehicleKit()->GetPassenger(0) : nullptr;
+            Creature* helix = passenger ? passenger->ToCreature() : nullptr;
+            Creature* figure = me->FindNearestCreature(SecretsOfTheTower::Figure, 10.0f);
+            if (!helix || !figure || !helix->IsAlive() || !figure->IsAlive())
+            {
+                Reset();
+                return;
+            }
+            if (step == 0)
+            {
+                std::list<Player*> players;
+                me->GetPlayerListInGrid(players, 18.0f);
+                for (Player* player : players)
+                    if (Eligible(player))
+                        listeners.push_back(player->GetGUID());
+                if (listeners.empty())
+                    return;
+            }
+            switch (step++)
+            {
+                case 0: helix->AI()->Talk(0); timer = 5000; break;
+                case 1: figure->AI()->Talk(0); timer = 7000; break;
+                case 2: helix->AI()->Talk(1); timer = 4000; break;
+                case 3: figure->AI()->Talk(1); timer = 6000; break;
+                case 4: helix->AI()->Talk(2); timer = 4000; break;
+                case 5: figure->AI()->Talk(2); timer = 6000; break;
+                case 6: figure->AI()->Talk(3); timer = 10000; break;
+                case 7: helix->AI()->Talk(3); timer = 5000; break;
+                case 8: figure->AI()->Talk(4); timer = 3000; break;
+                default:
+                    for (uint64 guid : listeners)
+                        if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                            if (Eligible(player))
+                                player->AreaExploredOrEventHappens(SecretsOfTheTower::Quest);
+                    Reset();
+                    break;
+            }
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+// Kearnen covers players (and their pets) who engage the tower mercenaries.
+class npc_mortwakes_tower_mercenary : public CreatureScript
+{
+public:
+    npc_mortwakes_tower_mercenary() : CreatureScript("npc_mortwakes_tower_mercenary") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature), shotTimer(1500) { }
+        uint32 shotTimer;
+        void Reset() OVERRIDE { shotTimer = 1500; }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (!UpdateVictim())
+                return;
+            if (shotTimer <= diff)
+            {
+                shotTimer = 2000;
+                Player* player = me->GetVictim()->GetCharmerOrOwnerPlayerOrPlayerItself();
+                if (player && player->GetQuestStatus(SecretsOfTheTower::Quest) == QUEST_STATUS_INCOMPLETE)
+                    if (Creature* kearnen = me->FindNearestCreature(7024, 200.0f))
+                        kearnen->CastSpell(me, 79525, true);
+            }
+            else
+                shotTimer -= diff;
+            DoMeleeAttackIfReady();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+// Target mode 120 is not implemented by this core. The spell correction makes
+// the potion self-cast; mirror its aura onto the hunter pet and clean it up
+// with the owner's aura instead of leaving a visible pet beside the player.
+class spell_westfall_potion_of_shrouding : public SpellScriptLoader
+{
+public:
+    spell_westfall_potion_of_shrouding() : SpellScriptLoader("spell_westfall_potion_of_shrouding") { }
+    class Aura : public AuraScript
+    {
+        PrepareAuraScript(Aura);
+        void Apply(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
+        {
+            if (Player* player = GetTarget()->ToPlayer())
+                if (Pet* pet = player->GetPet())
+                    if (::Aura* aura = player->AddAura(SecretsOfTheTower::Shrouding, pet))
+                    {
+                        aura->SetMaxDuration(GetMaxDuration());
+                        aura->SetDuration(GetDuration());
+                    }
+        }
+        void Remove(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
+        {
+            if (Player* player = GetTarget()->ToPlayer())
+                if (Pet* pet = player->GetPet())
+                    pet->RemoveAurasDueToSpell(SecretsOfTheTower::Shrouding, player->GetGUID());
+        }
+        void Register() OVERRIDE
+        {
+            AfterEffectApply += AuraEffectApplyFn(Aura::Apply, EFFECT_0, SPELL_AURA_MOD_INVISIBILITY, AURA_EFFECT_HANDLE_REAL_OR_REAPPLY_MASK);
+            AfterEffectRemove += AuraEffectRemoveFn(Aura::Remove, EFFECT_0, SPELL_AURA_MOD_INVISIBILITY, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+    AuraScript* GetAuraScript() const OVERRIDE { return new Aura(); }
+};
+
+
+class player_secrets_of_the_tower : public PlayerScript
+{
+public:
+    player_secrets_of_the_tower() : PlayerScript("player_secrets_of_the_tower") { }
+    void OnQuestReward(Player* player, Quest const* quest, Object* /*giver*/) OVERRIDE
+    {
+        if (quest->GetQuestId() == SecretsOfTheTower::Quest)
+        {
+            player->RemoveAurasDueToSpell(SecretsOfTheTower::Shrouding);
+            if (Pet* pet = player->GetPet())
+                pet->RemoveAurasDueToSpell(SecretsOfTheTower::Shrouding);
+        }
+    }
+};
+
+
 void AddSC_westfall()
 {
     new npc_transient();
@@ -973,4 +1163,8 @@ void AddSC_westfall()
     new at_lous_parting_thoughts();
     new npc_westfall_stew();
     new npc_westfall_stew_drifter();
+    new npc_mortwakes_tower_oaf();
+    new npc_mortwakes_tower_mercenary();
+    new player_secrets_of_the_tower();
+    new spell_westfall_potion_of_shrouding();
 }
