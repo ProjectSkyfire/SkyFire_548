@@ -13,6 +13,7 @@
 #include "Log.h"
 #include "TemporarySummon.h"
 #include <vector>
+#include <list>
 
 #define BOXTEXT "Are you sure you want to give this hobo money?"
 
@@ -33,6 +34,166 @@
 #define TALKOOC2 "Looks like we'll be eating shoe leather for dinner again."
 
 #define RAGAMUFFINTEXT "Does she have boots? Get'em!"
+
+namespace WestfallFeeding
+{
+    uint32 const Quest = 26271;
+    uint32 const Stew = 42617;
+    uint32 const FullBelly = 79451;
+    uint32 const Sleep = 78677;
+    uint32 const FeedPoint = 262710;
+    uint32 const ReturnPoint = 262711;
+
+    // Each citizen reserves one bowl until the sequence finishes. Full Belly
+    // is the shared cooldown, including when two players place food together.
+    class Citizen
+    {
+    public:
+        explicit Citizen(Creature* creature) : me(creature), state(Idle), stew(0), timer(0),
+            timeout(0), stand(UNIT_STAND_STATE_STAND), sleeping(false), walking(false) { }
+        bool Busy() const { return state != Idle; }
+
+        void Begin(uint64 guid)
+        {
+            Creature* food = ObjectAccessor::GetCreature(*me, guid);
+            if (Busy() || !me->IsAlive() || me->IsInCombat() || me->HasAura(FullBelly) || !food ||
+                food->GetEntry() != Stew || !food->IsSummon() || !me->IsWithinDistInMap(food, 8.0f) ||
+                !me->IsPhased(food) || !me->IsWithinLOSInMap(food))
+                return;
+            Player* player = food->ToTempSummon()->GetSummoner() ? food->ToTempSummon()->GetSummoner()->ToPlayer() : nullptr;
+            if (!player || me->IsHostileTo(player))
+                return;
+            stew = guid;
+            origin = *me;
+            stand = me->getStandState();
+            sleeping = me->HasAura(Sleep);
+            walking = me->HasUnitMovementFlag(MOVEMENTFLAG_WALKING);
+            me->RemoveAurasDueToSpell(Sleep);
+            me->SetStandState(UNIT_STAND_STATE_STAND);
+            me->GetMotionMaster()->MoveIdle();
+            state = Waiting;
+            timer = 2000;
+            timeout = 20000;
+        }
+
+        void Reset()
+        {
+            if (!Busy())
+                return;
+            state = Idle;
+            stew = 0;
+            if (me->IsAlive() && !me->IsInCombat())
+            {
+                me->SetWalk(walking);
+                me->SetStandState(stand);
+                if (sleeping)
+                    me->CastSpell(me, Sleep, true);
+                me->GetMotionMaster()->Initialize();
+            }
+        }
+
+        void MovementInform(uint32 type, uint32 point)
+        {
+            if (type != POINT_MOTION_TYPE || !Busy())
+                return;
+            if (point == ReturnPoint && state == Returning)
+            {
+                Reset();
+                return;
+            }
+            if (point != FeedPoint || state != Approaching)
+                return;
+            Creature* food = ObjectAccessor::GetCreature(*me, stew);
+            if (!food || !food->IsSummon() || !me->IsWithinDistInMap(food, 2.5f) || me->HasAura(FullBelly))
+            {
+                Return();
+                return;
+            }
+            me->CastSpell(me, FullBelly, true);
+            if (!me->HasAura(FullBelly))
+            {
+                Return();
+                return;
+            }
+            if (Unit* summoner = food->ToTempSummon()->GetSummoner())
+                if (Player* player = summoner->ToPlayer())
+                {
+                    if (player->IsAlive() && player->GetQuestStatus(Quest) == QUEST_STATUS_INCOMPLETE &&
+                        me->IsWithinDistInMap(player, 40.0f) && me->IsPhased(player))
+                        player->KilledMonsterCredit(Stew);
+                    if (roll_chance_i(50))
+                        me->AI()->Talk(100, player);
+                }
+            state = Eating;
+            timer = 5500;
+            timeout = 20000;
+        }
+
+        bool Update(uint32 diff)
+        {
+            if (!Busy())
+                return false;
+            if (!me->IsAlive() || me->IsInCombat())
+            {
+                Reset();
+                return false;
+            }
+            if (timeout <= diff)
+            {
+                Reset();
+                return false;
+            }
+            timeout -= diff;
+            if (state == Waiting || state == Approaching)
+            {
+                Creature* food = ObjectAccessor::GetCreature(*me, stew);
+                if (!food)
+                {
+                    Return();
+                    return true;
+                }
+                if (state == Waiting)
+                {
+                    if (timer > diff)
+                        timer -= diff;
+                    else
+                    {
+                        float x, y, z;
+                        food->GetContactPoint(me, x, y, z, 0.2f);
+                        state = Approaching;
+                        me->SetWalk(true);
+                        me->GetMotionMaster()->MovePoint(FeedPoint, x, y, z);
+                    }
+                }
+            }
+            else if (state == Eating)
+            {
+                if (timer > diff)
+                    timer -= diff;
+                else
+                    Return();
+            }
+            return Busy();
+        }
+
+    private:
+        void Return()
+        {
+            state = Returning;
+            timeout = 20000;
+            me->GetMotionMaster()->MovePoint(ReturnPoint, origin);
+        }
+        enum State { Idle, Waiting, Approaching, Eating, Returning };
+        Creature* me;
+        State state;
+        uint64 stew;
+        uint32 timer, timeout;
+        uint8 stand;
+        bool sleeping, walking;
+        Position origin;
+    };
+}
+
 
 class npc_transient : public CreatureScript
 {
@@ -90,10 +251,20 @@ public:
 
     struct npc_transientAI : public ScriptedAI
     {
-        npc_transientAI(Creature* creature) : ScriptedAI(creature)
+        npc_transientAI(Creature* creature) : ScriptedAI(creature), feeding(creature)
         {
             cooldown = 0;
             talkCooldown = 0;
+        }
+
+        void SetGUID(uint64 guid, int32 id) OVERRIDE
+        {
+            if (id == WestfallFeeding::Quest) feeding.Begin(guid);
+        }
+
+        void MovementInform(uint32 type, uint32 point) OVERRIDE
+        {
+            feeding.MovementInform(type, point);
         }
 
         void GiveClueCredit(Player* player)
@@ -134,6 +305,7 @@ public:
 
         void Reset() OVERRIDE
         {
+            feeding.Reset();
             cooldown = 0;
             talkCooldown = urand(60000, 120000);
             me->setFaction(7);
@@ -214,6 +386,7 @@ public:
 
         void MoveInLineOfSight(Unit* who) OVERRIDE
         {
+            if (feeding.Busy()) return;
             Player* const player = who->ToPlayer();
             if (!player)
                 return;
@@ -239,6 +412,7 @@ public:
         
         void UpdateAI(uint32 diff) OVERRIDE
         {
+            if (feeding.Update(diff)) return;
             if (cooldown)
             {
                 if (cooldown <= diff)
@@ -264,6 +438,7 @@ public:
                 DoMeleeAttackIfReady();
         }
     private:
+        WestfallFeeding::Citizen feeding;
         uint32 cooldown;
         uint32 talkCooldown;
     };
@@ -738,6 +913,56 @@ public:
 };
 
 
+class npc_westfall_stew : public CreatureScript
+{
+public:
+    npc_westfall_stew() : CreatureScript("npc_westfall_stew") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            if (!summoner || !summoner->ToPlayer())
+                return;
+            me->SetReactState(REACT_PASSIVE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE |
+                UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            std::list<Creature*> citizens;
+            uint32 const entries[] = { 42383, 42384, 42386, 42391, 42400 };
+            for (uint32 entry : entries)
+                me->GetCreatureListWithEntryInGrid(citizens, entry, 8.0f);
+            for (Creature* citizen : citizens)
+                if (citizen->IsAIEnabled && !citizen->HasAura(WestfallFeeding::FullBelly))
+                    citizen->AI()->SetGUID(me->GetGUID(), WestfallFeeding::Quest);
+        }
+        void UpdateAI(uint32 /*diff*/) OVERRIDE { }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+// Cart-pushing drifters have a vehicle kit, so keep their feeding AI separate
+// from the gossip/clue script used by the other homeless citizens.
+class npc_westfall_stew_drifter : public CreatureScript
+{
+public:
+    npc_westfall_stew_drifter() : CreatureScript("npc_westfall_stew_drifter") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature), feeding(creature) { }
+        WestfallFeeding::Citizen feeding;
+        void Reset() OVERRIDE { feeding.Reset(); }
+        void SetGUID(uint64 guid, int32 id) OVERRIDE { if (id == WestfallFeeding::Quest) feeding.Begin(guid); }
+        void MovementInform(uint32 type, uint32 point) OVERRIDE { feeding.MovementInform(type, point); }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (!feeding.Update(diff) && UpdateVictim())
+                DoMeleeAttackIfReady();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+
 void AddSC_westfall()
 {
     new npc_transient();
@@ -746,4 +971,6 @@ void AddSC_westfall()
     new npc_lous_parting_thoughts_thug();
     new npc_lous_parting_thoughts_trigger();
     new at_lous_parting_thoughts();
+    new npc_westfall_stew();
+    new npc_westfall_stew_drifter();
 }
