@@ -1141,8 +1141,179 @@ public:
 };
 
 
+// The Dawning of a New Day (26297): a shared rally at the existing event dummy.
+class npc_moonbrook_rally : public CreatureScript
+{
+public:
+    npc_moonbrook_rally() : CreatureScript("npc_moonbrook_rally") { }
+
+    struct AI : public ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature), summons(me) { }
+
+        SummonList summons;
+        std::vector<uint64> audience;
+        uint64 speaker = 0;
+        uint32 timer = 1000;
+        uint32 attendanceTimer = 1000;
+        uint8 step = 0;
+        bool running = false;
+
+        void Reset() OVERRIDE
+        {
+            running = false;
+            summons.DespawnAll();
+            audience.clear();
+            speaker = 0;
+            step = 0;
+            timer = 1000;
+            attendanceTimer = 1000;
+            me->SetReactState(REACT_PASSIVE);
+            me->SetDisplayId(11686);
+        }
+
+        bool Eligible(Player* player) const
+        {
+            return player && player->IsAlive() && player->GetQuestStatus(26297) == QUEST_STATUS_INCOMPLETE &&
+                me->IsWithinDistInMap(player, 35.0f) && me->IsPhased(player);
+        }
+
+        void JustSummoned(Creature* summon) OVERRIDE
+        {
+            summons.Summon(summon);
+            summon->SetReactState(REACT_PASSIVE);
+            summon->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE);
+            summon->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP | UNIT_NPC_FLAG_QUESTGIVER);
+            summon->RemoveAurasDueToSpell(78677);
+            summon->SetStandState(UNIT_STAND_STATE_STAND);
+            summon->GetMotionMaster()->MoveIdle();
+        }
+
+        void Finish()
+        {
+            Reset();
+            timer = 15000;
+        }
+
+        void Begin()
+        {
+            std::list<Player*> players;
+            me->GetPlayerListInGrid(players, 25.0f);
+            for (Player* player : players)
+                if (Eligible(player))
+                    audience.push_back(player->GetGUID());
+            if (audience.empty())
+                return;
+
+            Creature* figure = me->SummonCreature(42680, -11016.31f, 1478.82f, 47.80f, 2.016f,
+                TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 120000);
+            if (!figure)
+            {
+                Finish();
+                return;
+            }
+            speaker = figure->GetGUID();
+            figure->CastSpell(figure, 79192, true);
+            running = true;
+            step = 0;
+            timer = 2000;
+            Talk(0);
+
+            // Dedicated listeners avoid changing nearby quest actors or feeding AI.
+            Position const positions[] =
+            {
+                { -11009.036f, 1490.47f, 43.58f, 4.16f },
+                { -11010.76f, 1488.21f, 43.57f, 4.33f },
+                { -11017.39f, 1491.76f, 43.19f, 4.78f },
+                { -11021.73f, 1493.054f, 43.184f, 5.09f },
+                { -11025.74f, 1487.70f, 43.17f, 5.45f },
+                { -11025.25f, 1482.23f, 43.03f, 6.04f },
+                { -11029.68f, 1481.255f, 43.185f, 6.20f },
+                { -11024.46f, 1473.88f, 43.02f, 0.43f },
+                { -11019.49f, 1471.70f, 43.21f, 1.09f },
+                { -11021.56f, 1497.053f, 43.20f, 5.00f },
+                { -11012.29f, 1488.14f, 43.77f, 4.16f },
+                { -11014.67f, 1493.14f, 43.23f, 4.60f }
+            };
+            for (Position const& position : positions)
+                if (Creature* listener = me->SummonCreature(42383, position, TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 120000))
+                {
+                    listener->SetFacingToObject(figure);
+                    listener->HandleEmoteCommand(EMOTE_ONESHOT_CHEER);
+                }
+        }
+
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (running && step < 9)
+            {
+                if (attendanceTimer <= diff)
+                {
+                    attendanceTimer = 1000;
+                    for (auto itr = audience.begin(); itr != audience.end();)
+                        if (!Eligible(ObjectAccessor::GetPlayer(*me, *itr)))
+                            itr = audience.erase(itr);
+                        else
+                            ++itr;
+                    if (audience.empty())
+                    {
+                        Finish();
+                        return;
+                    }
+                }
+                else
+                    attendanceTimer -= diff;
+            }
+
+            if (timer > diff)
+            {
+                timer -= diff;
+                return;
+            }
+            timer = 1000;
+            if (!running)
+            {
+                Begin();
+                return;
+            }
+            Creature* figure = ObjectAccessor::GetCreature(*me, speaker);
+            if (!figure)
+            {
+                Finish();
+                return;
+            }
+            if (step < 8)
+            {
+                figure->AI()->Talk(step);
+                timer = step == 0 ? 5000 : (step == 4 ? 10000 : 7000);
+                ++step;
+            }
+            else if (step == 8)
+            {
+                figure->HandleEmoteCommand(EMOTE_ONESHOT_ROAR);
+                for (uint64 guid : summons)
+                    if (Creature* listener = ObjectAccessor::GetCreature(*me, guid))
+                        if (listener->GetEntry() == 42383)
+                            listener->HandleEmoteCommand(urand(0, 1) ? EMOTE_ONESHOT_APPLAUD : EMOTE_ONESHOT_CHEER);
+                for (uint64 guid : audience)
+                    if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                        if (Eligible(player))
+                            player->KilledMonsterCredit(42680);
+                ++step;
+                timer = 8000;
+            }
+            else
+                Finish();
+        }
+    };
+
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+
 void AddSC_westfall()
 {
+    new npc_moonbrook_rally();
     new npc_transient();
     new npc_two_shoed_lous_old_house();
     new spell_two_shoed_lous_old_house();
