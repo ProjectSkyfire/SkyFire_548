@@ -242,6 +242,8 @@ public:
     uint32 SpellLevelsId;
     uint32 SpellReagentsId;
     uint32 SpellShapeshiftId;
+    float ConeAngle;
+    float Width;
     uint32 SpellTargetRestrictionsId;
     uint32 SpellTotemsId;
     uint32 ResearchProject;
@@ -254,6 +256,7 @@ public:
     int32  CoefLevelBase;
     SpellEffectInfo Effects[MAX_SPELL_EFFECTS];
     uint32 ExplicitTargetMask;
+    bool HasCorpseTarget = false;
     SpellChainNode const* ChainEntry;
 
     // SpecializationSpellsEntry
@@ -283,6 +286,7 @@ public:
 
     uint32 GetCategory() const;
     bool HasEffect(SpellEffects effect) const;
+    bool HasTargetType(::Targets target) const;
     bool HasAura(AuraType aura) const;
     bool HasAreaAuraEffect() const;
 

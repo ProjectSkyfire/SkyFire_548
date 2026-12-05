@@ -952,6 +952,20 @@ bool Creature::isCanTrainingAndResetTalentsOf(Player* player) const
         && player->getClass() == GetCreatureTemplate()->trainer_class;
 }
 
+std::set<uint64> Creature::GetTapList() const
+{
+    std::set<uint64> recipients;
+    if (m_lootRecipient)
+        recipients.insert(m_lootRecipient);
+    // Use the group recorded on the creature, not the owner's current group.
+    // This also works while the original tapping player is disconnected.
+    if (Group const* group = GetLootRecipientGroup())
+        for (Group::MemberSlot const& member : group->GetMemberSlots())
+            if (member.guid)
+                recipients.insert(member.guid);
+    return recipients;
+}
+
 Player* Creature::GetLootRecipient() const
 {
     if (!m_lootRecipient)

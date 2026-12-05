@@ -5366,29 +5366,21 @@ public:
     {
         PrepareSpellScript(spell_warl_demonic_gateway_summon_SpellScript);
 
-        void SelectDestPurple(SpellDestination& dest)
+        void SelectDest(SpellDestination& dest)
         {
-            dest.Relocate(*GetCaster());
-        }
-
-        void SelectDestGreen(SpellDestination& dest)
-        {
-            WorldLocation const* explDest = GetExplTargetDest();
-            if (!explDest)
-                return;
-
-            Position pos;
-            explDest->GetPosition(&pos);
-            pos.SetOrientation(GetCaster()->GetOrientation());
-            dest.Relocate(pos);
+            // Core ground targeting already selected the endpoint and height.
+            // Keep only the gateway-specific facing adjustment.
+            Position position = dest._position;
+            position.SetOrientation(GetCaster()->GetOrientation());
+            dest.Relocate(position);
         }
 
         void Register() OVERRIDE
         {
             if (m_scriptSpellId == SPELL_WARLOCK_DEMONIC_GATEWAY_SUMMON_PURPLE)
-                OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_warl_demonic_gateway_summon_SpellScript::SelectDestPurple, EFFECT_0, TARGET_UNK_125);
+                OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_warl_demonic_gateway_summon_SpellScript::SelectDest, EFFECT_0, TARGET_DEST_CASTER_GROUND_2);
             else
-                OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_warl_demonic_gateway_summon_SpellScript::SelectDestGreen, EFFECT_0, TARGET_UNK_138);
+                OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_warl_demonic_gateway_summon_SpellScript::SelectDest, EFFECT_0, TARGET_DEST_DEST_GROUND);
         }
     };
 

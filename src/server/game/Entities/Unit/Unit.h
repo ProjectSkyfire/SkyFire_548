@@ -1946,7 +1946,7 @@ public:
     bool _IsValidAttackTarget(Unit const* target, SpellInfo const* bySpell, WorldObject const* obj = NULL) const;
 
     bool IsValidAssistTarget(Unit const* target) const;
-    bool _IsValidAssistTarget(Unit const* target, SpellInfo const* bySpell) const;
+    bool _IsValidAssistTarget(Unit const* target, SpellInfo const* bySpell, bool checkVisibility = true) const;
 
     virtual bool IsInWater() const;
     virtual bool IsUnderWater() const;

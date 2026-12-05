@@ -378,6 +378,7 @@ public:
     Item* GetHitItem();
     // returns: target of current effect if it was GameObject otherwise NULL
     GameObject* GetHitGObj();
+    Corpse* GetHitCorpse();
     // returns: destination of current effect
     WorldLocation* GetHitDest();
     // setter/getter for for damage done by spell to target of spell hit

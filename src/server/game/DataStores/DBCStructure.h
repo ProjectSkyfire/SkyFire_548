@@ -2537,8 +2537,8 @@ struct SpellTargetRestrictionsEntry
     //uint32    Id;                                           // 0        m_ID
     //uint32  spellId;                                      // 1  - Pandaria
     //uint32  unk0;                                         // 2  - Pandaria always after spellId
-    //float  unk0;                                          // 3
-    //uint32  unk0;                                         // 4  - Pandaria always  after spellId
+    float     ConeAngle;                                    // 3        degrees
+    float     Width;                                        // 4        full line width
     uint32    MaxAffectedTargets;                           // 5        m_maxTargets
     //uint32    MaxTargetLevel;                               // 6        m_maxTargetLevel
     uint32    TargetCreatureType;                           // 7       m_targetCreatureType

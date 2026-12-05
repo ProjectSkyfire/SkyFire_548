@@ -4470,7 +4470,7 @@ public:
 
         void Register() OVERRIDE
         {
-            OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_pri_divine_star_dummy_SpellScript::SelectDest, EFFECT_0, TARGET_UNK_138);
+            OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_pri_divine_star_dummy_SpellScript::SelectDest, EFFECT_0, TARGET_DEST_DEST_GROUND);
         }
     };
 

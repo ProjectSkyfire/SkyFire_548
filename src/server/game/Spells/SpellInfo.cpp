@@ -561,6 +561,7 @@ SpellEffectInfo::StaticData SpellEffectInfo::_data[TOTAL_SPELL_EFFECTS] =
 SpellInfo::SpellInfo(SpellEntry const* spellEntry, SpellEffectEntry const** effects)
 {
     Id = spellEntry->Id;
+    ExplicitTargetMask = 0;
 
     SpellMiscEntry const* spellMisc = sSpellMiscStore.LookupEntry(spellEntry->SpellMiscId);
 
@@ -705,6 +706,8 @@ SpellInfo::SpellInfo(SpellEntry const* spellEntry, SpellEffectEntry const** effe
 
     // SpellTargetRestrictionsEntry
     SpellTargetRestrictionsEntry const* _target = GetSpellTargetRestrictions();
+    ConeAngle = _target ? _target->ConeAngle : 0.0f;
+    Width = _target ? _target->Width : 0.0f;
     Targets = _target ? _target->Targets : 0;
     TargetCreatureType = _target ? _target->TargetCreatureType : 0;
     MaxAffectedTargets = _target ? _target->MaxAffectedTargets : 0;
@@ -753,6 +756,14 @@ SpellInfo::~SpellInfo()
 uint32 SpellInfo::GetCategory() const
 {
     return CategoryEntry ? CategoryEntry->Id : 0;
+}
+
+bool SpellInfo::HasTargetType(::Targets target) const
+{
+    for (SpellEffectInfo const& effect : Effects)
+        if (effect.IsEffect() && (effect.TargetA.GetTarget() == target || effect.TargetB.GetTarget() == target))
+            return true;
+    return false;
 }
 
 bool SpellInfo::HasEffect(SpellEffects effect) const
@@ -1016,7 +1027,9 @@ bool SpellInfo::IsRequiringDeadTarget() const
 
 bool SpellInfo::IsAllowingDeadTarget() const
 {
-    return AttributesEx2 & SPELL_ATTR2_CAN_TARGET_DEAD || Targets & (TARGET_FLAG_CORPSE_ALLY | TARGET_FLAG_CORPSE_ENEMY | TARGET_FLAG_UNIT_DEAD);
+    // Corpse selectors can supply dead-target eligibility without a DBC flag.
+    return AttributesEx2 & SPELL_ATTR2_CAN_TARGET_DEAD ||
+        (Targets | ExplicitTargetMask) & (TARGET_FLAG_CORPSE_ALLY | TARGET_FLAG_CORPSE_ENEMY | TARGET_FLAG_UNIT_DEAD) || HasCorpseTarget;
 }
 
 bool SpellInfo::CanBeUsedInCombat() const
@@ -1557,6 +1570,20 @@ SpellCastResult SpellInfo::CheckExplicitTarget(Unit const* caster, WorldObject c
         if (neededTargets & (TARGET_FLAG_UNIT_MASK | TARGET_FLAG_GAMEOBJECT_MASK | TARGET_FLAG_CORPSE_MASK))
             if (!(neededTargets & TARGET_FLAG_GAMEOBJECT_ITEM) || !itemTarget)
                 return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+        return SpellCastResult::SPELL_CAST_OK;
+    }
+
+    if ((neededTargets & TARGET_FLAG_CORPSE_ALLY) && HasTargetType(TARGET_CORPSE_TARGET_ALLY))
+    {
+        Corpse const* corpse = target->ToCorpse();
+        if (corpse && corpse->GetType() == CorpseType::CORPSE_BONES)
+            return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+        Unit const* recipient = corpse ? ObjectAccessor::FindPlayer(corpse->GetOwnerGUID()) : target->ToUnit();
+        if (!recipient || !recipient->ToPlayer() || recipient->IsAlive())
+            return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+        // The body is the visible target after spirit release, not its ghost.
+        if (!caster->_IsValidAssistTarget(recipient, this, !corpse))
+            return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
         return SpellCastResult::SPELL_CAST_OK;
     }
 
@@ -2193,6 +2220,7 @@ bool SpellInfo::IsHighRankOf(SpellInfo const* spellInfo) const
 
 void SpellInfo::_InitializeExplicitTargetMask()
 {
+    HasCorpseTarget = false;
     bool srcSet = false;
     bool dstSet = false;
     uint32 targetMask = Targets;
@@ -2202,6 +2230,7 @@ void SpellInfo::_InitializeExplicitTargetMask()
         if (!Effects[i].IsEffect())
             continue;
 
+        HasCorpseTarget |= (Effects[i].GetProvidedTargetMask() & TARGET_FLAG_CORPSE_MASK) != 0;
         targetMask |= Effects[i].TargetA.GetExplicitTargetMask(srcSet, dstSet);
         targetMask |= Effects[i].TargetB.GetExplicitTargetMask(srcSet, dstSet);
 

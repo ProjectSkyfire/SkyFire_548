@@ -15,6 +15,7 @@
 #include "UpdateMask.h"
 
 #include <list>
+#include <set>
 
 class CreatureAI;
 class CreatureGroup;
@@ -564,6 +565,8 @@ public:
     Loot loot;
     bool lootForPickPocketed;
     bool lootForBody;
+    // Snapshot tap ownership from the original player and bound loot group.
+    std::set<uint64> GetTapList() const;
     Player* GetLootRecipient() const;
     Group* GetLootRecipientGroup() const;
     bool hasLootRecipient() const { return m_lootRecipient || m_lootRecipientGroup; }

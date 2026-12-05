@@ -9,6 +9,7 @@
 #include "CellImpl.h"
 #include "Common.h"
 #include "ConditionMgr.h"
+#include "Corpse.h"
 #include "DatabaseEnv.h"
 #include "DB2Stores.h"
 #include "DisableMgr.h"
@@ -40,6 +41,7 @@
 #include "SpellValidation.h"
 #include "TemporarySummon.h"
 #include "Totem.h"
+#include "ThreatManager.h"
 #include "Unit.h"
 #include "UpdateData.h"
 #include "UpdateMask.h"
@@ -49,6 +51,7 @@
 #include "World.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
+#include <cmath>
 
 extern pEffect SpellEffects[TOTAL_SPELL_EFFECTS];
 
@@ -98,6 +101,16 @@ void SpellDestination::Relocate(Position const& pos)
         _transportOffset.RelocateOffset(offset);
     }
     _position.Relocate(pos);
+}
+
+void SpellDestination::RelocateGround(float height)
+{
+    // Keep the existing location if terrain data cannot supply a valid floor.
+    if (!std::isfinite(height) || height <= INVALID_HEIGHT)
+        return;
+    Position position = _position;
+    position.m_positionZ = height;
+    Relocate(position); // Also update transport-relative offsets.
 }
 
 SpellCastTargets::SpellCastTargets() : m_elevation(0), m_speed(0), m_strTarget()
@@ -591,6 +604,7 @@ Spell::Spell(Unit* caster, SpellInfo const* info, TriggerCastFlags triggerFlags,
     unitTarget = NULL;
     itemTarget = NULL;
     gameObjTarget = NULL;
+    corpseTarget = nullptr;
     focusObject = NULL;
     m_cast_count = 0;
     m_glyphIndex = 0;
@@ -758,7 +772,8 @@ void Spell::SelectSpellTargets()
     // select targets for cast phase
     SelectExplicitTargets();
 
-    uint32 processedAreaEffectsMask = 0;
+    uint32 processedAreaEffectsMaskA = 0;
+    uint32 processedAreaEffectsMaskB = 0;
     for (uint32 i = 0; i < MAX_SPELL_EFFECTS; ++i)
     {
         // not call for empty effect.
@@ -773,8 +788,8 @@ void Spell::SelectSpellTargets()
         if (implicitTargetMask & (TARGET_FLAG_GAMEOBJECT | TARGET_FLAG_GAMEOBJECT_ITEM))
             m_targets.SetTargetFlag(TARGET_FLAG_GAMEOBJECT);
 
-        SelectEffectImplicitTargets(SpellEffIndex(i), m_spellInfo->Effects[i].TargetA, processedAreaEffectsMask);
-        SelectEffectImplicitTargets(SpellEffIndex(i), m_spellInfo->Effects[i].TargetB, processedAreaEffectsMask);
+        SelectEffectImplicitTargets(SpellEffIndex(i), m_spellInfo->Effects[i].TargetA, processedAreaEffectsMaskA);
+        SelectEffectImplicitTargets(SpellEffIndex(i), m_spellInfo->Effects[i].TargetB, processedAreaEffectsMaskB);
 
         // Select targets of effect based on effect type
         // those are used when no valid target could be added for spell effect based on spell target type
@@ -854,6 +869,7 @@ void Spell::SelectEffectImplicitTargets(SpellEffIndex effIndex, SpellImplicitTar
     {
         case TARGET_SELECT_CATEGORY_NEARBY:
         case TARGET_SELECT_CATEGORY_CONE:
+        case TARGET_SELECT_CATEGORY_LINE:
         case TARGET_SELECT_CATEGORY_AREA:
             // targets for effect already selected
             if (effectMask & processedEffectMask)
@@ -885,6 +901,9 @@ void Spell::SelectEffectImplicitTargets(SpellEffIndex effIndex, SpellImplicitTar
             break;
         case TARGET_SELECT_CATEGORY_NEARBY:
             SelectImplicitNearbyTargets(effIndex, targetType, effectMask);
+            break;
+        case TARGET_SELECT_CATEGORY_LINE:
+            SelectImplicitLineTargets(effIndex, targetType, effectMask);
             break;
         case TARGET_SELECT_CATEGORY_CONE:
             SelectImplicitConeTargets(effIndex, targetType, effectMask);
@@ -947,7 +966,7 @@ void Spell::SelectEffectImplicitTargets(SpellEffIndex effIndex, SpellImplicitTar
             }
             break;
         case TARGET_SELECT_CATEGORY_NYI:
-            SF_LOG_DEBUG("spells", "SPELL: target type %u, found in spellID %u, effect %u is not implemented yet!", m_spellInfo->Id, effIndex, targetType.GetTarget());
+            SF_LOG_DEBUG("spells", "SPELL: target type %u, found in spellID %u, effect %u is not implemented yet!", targetType.GetTarget(), m_spellInfo->Id, effIndex);
             break;
         default:
             ASSERT(false && "Spell::SelectEffectImplicitTargets: received not implemented select target category");
@@ -1033,6 +1052,11 @@ void Spell::SelectImplicitNearbyTargets(SpellEffIndex effIndex, SpellImplicitTar
     }
 
     ConditionList* condList = m_spellInfo->Effects[effIndex].ImplicitTargetConditions;
+    auto setDestination = [&](SpellDestination destination)
+    {
+        CallScriptDestinationTargetSelectHandlers(destination, effIndex, targetType);
+        m_targets.SetDst(destination);
+    };
 
     // handle emergency case - try to use other provided targets if no conditions provided
     if (targetType.GetCheckType() == TARGET_CHECK_ENTRY && (!condList || condList->empty()))
@@ -1052,8 +1076,31 @@ void Spell::SelectImplicitNearbyTargets(SpellEffIndex effIndex, SpellImplicitTar
                 if (m_spellInfo->RequiresSpellFocus)
                 {
                     if (focusObject)
-                        m_targets.SetDst(*focusObject);
+                        setDestination(SpellDestination(*focusObject));
                     return;
+                }
+                if (targetType.GetTarget() == TARGET_DEST_NEARBY_ENTRY_OR_DB)
+                {
+                    if (SpellTargetPosition const* point = sSpellMgr->GetSpellTargetPosition(m_spellInfo->Id, effIndex))
+                    {
+                        SpellDestination destination(*m_caster);
+                        if (point->target_mapId == m_caster->GetMapId() &&
+                            m_caster->IsInDist(point->target_X, point->target_Y, point->target_Z, range))
+                            destination = SpellDestination(point->target_X, point->target_Y, point->target_Z,
+                                point->target_Orientation, point->target_mapId);
+                        else
+                        {
+                            float radius = m_spellInfo->Effects[effIndex].CalcRadius(m_caster);
+                            if (radius > 0.0f)
+                            {
+                                Position position = destination._position;
+                                m_caster->MovePosition(position, radius, targetType.CalcDirectionAngle());
+                                destination.Relocate(position);
+                            }
+                        }
+                        setDestination(destination);
+                        return;
+                    }
                 }
                 break;
             default:
@@ -1062,6 +1109,12 @@ void Spell::SelectImplicitNearbyTargets(SpellEffIndex effIndex, SpellImplicitTar
     }
 
     WorldObject* target = SearchNearbyTarget(range, targetType.GetObjectType(), targetType.GetCheckType(), condList);
+    float fallbackRadius = 0.0f;
+    if (!target && targetType.GetTarget() == TARGET_DEST_NEARBY_ENTRY_OR_DB)
+    {
+        target = m_caster;
+        fallbackRadius = m_spellInfo->Effects[effIndex].CalcRadius(m_caster);
+    }
     if (!target)
     {
         SF_LOG_DEBUG("spells", "Spell::SelectImplicitNearbyTargets: cannot find nearby target for spell ID %u, effect %u", m_spellInfo->Id, effIndex);
@@ -1069,6 +1122,8 @@ void Spell::SelectImplicitNearbyTargets(SpellEffIndex effIndex, SpellImplicitTar
     }
 
     CallScriptObjectTargetSelectHandlers(target, effIndex);
+    if (!target)
+        return;
 
     switch (targetType.GetObjectType())
     {
@@ -1081,14 +1136,53 @@ void Spell::SelectImplicitNearbyTargets(SpellEffIndex effIndex, SpellImplicitTar
                 AddGOTarget(gobjTarget, effMask);
             break;
         case TARGET_OBJECT_TYPE_DEST:
-            m_targets.SetDst(*target);
+        {
+            SpellDestination destination(*target);
+            if (fallbackRadius > 0.0f)
+            {
+                Position position = destination._position;
+                m_caster->MovePosition(position, fallbackRadius, targetType.CalcDirectionAngle());
+                destination.Relocate(position);
+            }
+            setDestination(destination);
             break;
+        }
         default:
             ASSERT(false && "Spell::SelectImplicitNearbyTargets: received not implemented target object type");
             break;
     }
 
     SelectImplicitChainTargets(effIndex, targetType, target, effMask);
+}
+
+void Spell::SelectImplicitLineTargets(SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType, uint32 effMask)
+{
+    Position const* destination = nullptr;
+    float radius = m_spellInfo->Effects[effIndex].CalcRadius(m_caster) * m_spellValue->RadiusMod;
+    if (targetType.GetReferenceType() == TARGET_REFERENCE_TYPE_DEST)
+    {
+        if (!m_targets.HasDst())
+            m_targets.SetDst(*m_caster);
+        destination = m_targets.GetDstPos();
+        radius = std::min(radius, m_caster->GetExactDist2d(destination));
+    }
+    float halfWidth = m_spellInfo->Width > 0.0f ? m_spellInfo->Width / 2.0f : m_caster->GetObjectSize();
+    ConditionList* conditions = m_spellInfo->Effects[effIndex].ImplicitTargetConditions;
+    uint32 mask = GetSearcherTypeMask(targetType.GetObjectType(), conditions);
+    std::list<WorldObject*> targets;
+    Skyfire::WorldObjectSpellLineTargetCheck check(destination, halfWidth, radius, m_caster, m_spellInfo, targetType.GetCheckType(), conditions);
+    Skyfire::WorldObjectListSearcher<Skyfire::WorldObjectSpellLineTargetCheck> searcher(m_caster, targets, check, mask);
+    SearchTargets(searcher, mask, m_caster, m_caster, radius);
+    CallScriptObjectAreaTargetSelectHandlers(targets, effIndex);
+    if (uint32 maxTargets = m_spellValue->MaxAffectedTargets)
+        if (targets.size() > maxTargets)
+        {
+            targets.sort(Skyfire::ObjectDistanceOrderPred(m_caster));
+            targets.resize(maxTargets);
+        }
+    for (WorldObject* target : targets)
+        if (Unit* unit = target->ToUnit())
+            AddUnitTarget(unit, effMask, false);
 }
 
 void Spell::SelectImplicitConeTargets(SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType, uint32 effMask)
@@ -1102,12 +1196,21 @@ void Spell::SelectImplicitConeTargets(SpellEffIndex effIndex, SpellImplicitTarge
     SpellTargetObjectTypes objectType = targetType.GetObjectType();
     SpellTargetCheckTypes selectionType = targetType.GetCheckType();
     ConditionList* condList = m_spellInfo->Effects[effIndex].ImplicitTargetConditions;
-    float coneAngle = M_PI / 2;
+    float coneDegrees = m_spellInfo->ConeAngle;
+    if (coneDegrees == 0.0f)
+        coneDegrees = targetType.GetTarget() == TARGET_UNIT_CONE_ENEMY_54 ? 180.0f : 90.0f;
+    float coneAngle = coneDegrees * float(M_PI / 180.0);
+    Position coneSource(*m_caster);
+    if (m_targets.HasDst() && (targetType.GetTarget() == TARGET_UNIT_CONE_CASTER_TO_DEST_ALLY ||
+        targetType.GetTarget() == TARGET_UNIT_CONE_ENEMY_104 || targetType.GetTarget() == TARGET_GAMEOBJECT_CONE ||
+        targetType.GetTarget() == TARGET_GAMEOBJECT_CONE_CASTER_TO_DEST_ALLY || targetType.GetTarget() == TARGET_DEST_UNK_110))
+        if (coneSource.GetExactDist2d(m_targets.GetDstPos()) > 0.0f)
+            coneSource.SetOrientation(coneSource.GetAngle(m_targets.GetDstPos()));
     float radius = m_spellInfo->Effects[effIndex].CalcRadius(m_caster) * m_spellValue->RadiusMod;
 
     if (uint32 containerTypeMask = GetSearcherTypeMask(objectType, condList))
     {
-        Skyfire::WorldObjectSpellConeTargetCheck check(coneAngle, radius, m_caster, m_spellInfo, selectionType, condList);
+        Skyfire::WorldObjectSpellConeTargetCheck check(coneAngle, radius, m_caster, m_spellInfo, selectionType, condList, &coneSource);
         Skyfire::WorldObjectListSearcher<Skyfire::WorldObjectSpellConeTargetCheck> searcher(m_caster, targets, check, containerTypeMask);
         SearchTargets<Skyfire::WorldObjectListSearcher<Skyfire::WorldObjectSpellConeTargetCheck> >(searcher, containerTypeMask, m_caster, m_caster, radius);
 
@@ -1206,12 +1309,29 @@ void Spell::SelectImplicitAreaTargets(SpellEffIndex effIndex, SpellImplicitTarge
             return;
     }
     std::list<WorldObject*> targets;
-    // The summon search excludes its summoner. Always include the caster,
-    // even for spells whose summon search radius is zero.
-    if (targetType.GetTarget() == TARGET_UNIT_CASTER_AND_SUMMONS)
+    if (targetType.GetTarget() == TARGET_UNIT_AREA_THREAT_LIST)
+        CollectThreatListTargets(m_caster, targets);
+    else if (targetType.GetTarget() == TARGET_UNIT_AREA_TAP_LIST)
+        CollectTapListTargets(m_caster, targets);
+    else if (targetType.GetTarget() == TARGET_UNIT_CASTER_AND_PASSENGERS)
+    {
+        // Snapshot the caster's occupied seats before any effect can eject a
+        // passenger. This selector is independent of radius and nearby units.
         targets.push_back(m_caster);
-    float radius = m_spellInfo->Effects[effIndex].CalcRadius(m_caster) * m_spellValue->RadiusMod;
-    SearchAreaTargets(targets, radius, center, referer, targetType.GetObjectType(), targetType.GetCheckType(), m_spellInfo->Effects[effIndex].ImplicitTargetConditions);
+        if (Vehicle const* vehicle = m_caster->GetVehicleKit())
+            for (int8 seat = 0; seat < MAX_VEHICLE_SEATS; ++seat)
+                if (Unit* passenger = vehicle->GetPassenger(seat))
+                    targets.push_back(passenger);
+    }
+    else
+    {
+        // The summon search excludes its summoner. Always include the caster,
+        // even for spells whose summon search radius is zero.
+        if (targetType.GetTarget() == TARGET_UNIT_CASTER_AND_SUMMONS)
+            targets.push_back(m_caster);
+        float radius = m_spellInfo->Effects[effIndex].CalcRadius(m_caster) * m_spellValue->RadiusMod;
+        SearchAreaTargets(targets, radius, center, referer, targetType.GetObjectType(), targetType.GetCheckType(), m_spellInfo->Effects[effIndex].ImplicitTargetConditions);
+    }
 
     // Custom entries
     /// @todo remove those
@@ -1284,7 +1404,25 @@ void Spell::SelectImplicitAreaTargets(SpellEffIndex effIndex, SpellImplicitTarge
             break;
     }
 
+    if (targetType.GetObjectType() == TARGET_OBJECT_TYPE_UNIT_AND_DEST)
+    {
+        SpellDestination destination(*referer);
+        CallScriptDestinationTargetSelectHandlers(destination, effIndex, targetType);
+        m_targets.SetDst(destination);
+    }
     CallScriptObjectAreaTargetSelectHandlers(targets, effIndex);
+    if (targetType.GetObjectType() == TARGET_OBJECT_TYPE_CORPSE ||
+        targetType.GetObjectType() == TARGET_OBJECT_TYPE_CORPSE_ALLY || targetType.GetObjectType() == TARGET_OBJECT_TYPE_CORPSE_ENEMY)
+    {
+        if (uint32 maxTargets = m_spellValue->MaxAffectedTargets)
+            Skyfire::Containers::RandomResizeList(targets, maxTargets);
+        for (WorldObject* target : targets)
+            if (Unit* unit = target->ToUnit())
+                AddUnitTarget(unit, effMask, false);
+            else if (Corpse* corpse = target->ToCorpse())
+                AddCorpseTarget(corpse, effMask);
+        return;
+    }
 
     std::list<Unit*> unitTargets;
     std::list<GameObject*> gObjTargets;
@@ -1432,6 +1570,31 @@ void Spell::SelectImplicitCasterDestTargets(SpellEffIndex effIndex, SpellImplici
         case TARGET_DEST_CASTER:
             m_targets.SetDst(*m_caster);
             return;
+        case TARGET_DEST_SUMMONER:
+            // Resolve the original summoner at selection time, retaining its
+            // full destination (including transport offsets). Missing summoners
+            // and non-summoned casters use their own position without an offset.
+            m_targets.SetDst(*m_caster);
+            if (m_caster->IsSummon())
+                if (Unit* summoner = m_caster->ToTempSummon()->GetSummoner())
+                    m_targets.SetDst(*summoner);
+            return;
+        case TARGET_DEST_CASTER_GROUND_2:
+        {
+            SpellDestination destination(*m_caster);
+            Position const& position = destination._position;
+            float height = m_caster->GetMapHeight(position.GetPositionX(), position.GetPositionY(), position.GetPositionZ());
+            if (std::isfinite(height) && height > INVALID_HEIGHT)
+            {
+                // Use the phase-aware floor before resolving the liquid surface.
+                LiquidData liquid;
+                if (m_caster->GetMap()->getLiquidStatus(position.GetPositionX(), position.GetPositionY(), height, MAP_ALL_LIQUIDS, &liquid))
+                    height = std::max(height, liquid.level);
+            }
+            destination.RelocateGround(height);
+            m_targets.SetDst(destination);
+            return;
+        }
         case TARGET_DEST_HOME:
             if (Player* playerCaster = m_caster->ToPlayer())
                 m_targets.SetDst(playerCaster->m_homebindX, playerCaster->m_homebindY, playerCaster->m_homebindZ, playerCaster->GetOrientation(), playerCaster->m_homebindMapId);
@@ -1538,6 +1701,7 @@ void Spell::SelectImplicitTargetDestTargets(SpellEffIndex effIndex, SpellImplici
     switch (targetType.GetTarget())
     {
         case TARGET_DEST_TARGET_ENEMY:
+        case TARGET_DEST_TARGET_ALLY:
         case TARGET_DEST_TARGET_ANY:
             m_targets.SetDst(*target);
             return;
@@ -1575,6 +1739,14 @@ void Spell::SelectImplicitDestDestTargets(SpellEffIndex effIndex, SpellImplicitT
         case TARGET_DEST_DYNOBJ_NONE:
         case TARGET_DEST_DEST:
             return;
+        case TARGET_DEST_DEST_GROUND:
+        {
+            SpellDestination destination(*m_targets.GetDst());
+            Position const& position = destination._position;
+            destination.RelocateGround(m_caster->GetMapHeight(position.GetPositionX(), position.GetPositionY(), position.GetPositionZ()));
+            m_targets.SetDst(destination);
+            return;
+        }
         case TARGET_DEST_TRAJ:
             SelectImplicitTrajTargets();
             return;
@@ -1609,6 +1781,14 @@ void Spell::SelectImplicitCasterObjectTargets(SpellEffIndex effIndex, SpellImpli
         case TARGET_UNIT_PET:
             target = m_caster->GetGuardianPet();
             break;
+        case TARGET_UNIT_TARGET_TAP_LIST:
+        {
+            std::list<WorldObject*> recipients;
+            CollectTapListTargets(m_caster, recipients);
+            if (!recipients.empty())
+                target = Skyfire::Containers::SelectRandomContainerElement(recipients);
+            break;
+        }
         case TARGET_UNIT_SUMMONER:
             if (m_caster->IsSummon())
                 target = m_caster->ToTempSummon()->GetSummoner();
@@ -1644,6 +1824,18 @@ void Spell::SelectImplicitTargetObjectTargets(SpellEffIndex effIndex, SpellImpli
     WorldObject* target = m_targets.GetObjectTarget();
 
     CallScriptObjectTargetSelectHandlers(target, effIndex);
+
+    if (target && targetType.GetTarget() == TARGET_CORPSE_TARGET_ALLY && target->ToCorpse())
+    {
+        // The target map stores units. Validate the body, then deliver the
+        // resurrection effect to its online owner, even at a distant graveyard.
+        if (m_spellInfo->CheckExplicitTarget(m_caster, target) != SpellCastResult::SPELL_CAST_OK ||
+            m_spellInfo->CheckTarget(m_caster, target, false) != SpellCastResult::SPELL_CAST_OK)
+            return;
+        if (Player* owner = ObjectAccessor::FindPlayer(target->ToCorpse()->GetOwnerGUID()))
+            AddUnitTarget(owner, 1 << effIndex, false, false);
+        return;
+    }
 
     if (target)
     {
@@ -1954,7 +2146,7 @@ uint32 Spell::GetSearcherTypeMask(SpellTargetObjectTypes objType, ConditionList*
         default:
             break;
     }
-    if (!(m_spellInfo->AttributesEx2 & SPELL_ATTR2_CAN_TARGET_DEAD))
+    if (!m_spellInfo->IsAllowingDeadTarget())
         retMask &= ~GRID_MAP_TYPE_MASK_CORPSE;
     if (m_spellInfo->AttributesEx3 & SPELL_ATTR3_ONLY_TARGET_PLAYERS)
         retMask &= GRID_MAP_TYPE_MASK_CORPSE | GRID_MAP_TYPE_MASK_PLAYER;
@@ -2000,6 +2192,28 @@ void Spell::SearchTargets(SEARCHER& searcher, uint32 containerMask, Unit* refere
     }
 }
 
+void Spell::CollectTapListTargets(Unit* caster, std::list<WorldObject*>& targets)
+{
+    if (Creature* creature = caster->ToCreature())
+        for (uint64 guid : creature->GetTapList())
+            if (Player* player = ObjectAccessor::GetPlayer(*creature, guid))
+                targets.push_back(player);
+}
+
+void Spell::CollectThreatListTargets(Unit* caster, std::list<WorldObject*>& targets)
+{
+    ThreatManager& threat = caster->getThreatManager();
+    // Offline references still belong to the threat list (for example while
+    // a victim is temporarily unreachable). Invalidated references have no
+    // target and must not be added. Threat amount and radius do not filter it.
+    for (HostileReference const* reference : threat.getThreatList())
+        if (Unit* target = reference->getTarget())
+            targets.push_back(target);
+    for (HostileReference const* reference : threat.getOfflineThreatList())
+        if (Unit* target = reference->getTarget())
+            targets.push_back(target);
+}
+
 WorldObject* Spell::SearchNearbyTarget(float range, SpellTargetObjectTypes objectType, SpellTargetCheckTypes selectionType, ConditionList* condList)
 {
     WorldObject* target = NULL;
@@ -2017,7 +2231,7 @@ void Spell::SearchAreaTargets(std::list<WorldObject*>& targets, float range, Pos
     uint32 containerTypeMask = GetSearcherTypeMask(objectType, condList);
     if (!containerTypeMask)
         return;
-    Skyfire::WorldObjectSpellAreaTargetCheck check(range, position, m_caster, referer, m_spellInfo, selectionType, condList);
+    Skyfire::WorldObjectSpellAreaTargetCheck check(range, position, m_caster, referer, m_spellInfo, selectionType, condList, objectType);
     Skyfire::WorldObjectListSearcher<Skyfire::WorldObjectSpellAreaTargetCheck> searcher(m_caster, targets, check, containerTypeMask);
     SearchTargets<Skyfire::WorldObjectListSearcher<Skyfire::WorldObjectSpellAreaTargetCheck> >(searcher, containerTypeMask, m_caster, position, range);
 }
@@ -2348,7 +2562,23 @@ void Spell::AddGOTarget(GameObject* go, uint32 effectMask)
     if (!effectMask)
         return;
 
-    uint64 targetGUID = go->GetGUID();
+    AddNonUnitTarget(go, effectMask);
+}
+
+void Spell::AddCorpseTarget(Corpse* corpse, uint32 effectMask)
+{
+    if (m_spellInfo->CheckTarget(m_caster, corpse, true) != SpellCastResult::SPELL_CAST_OK)
+        return;
+    for (uint32 effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
+        if (!m_spellInfo->Effects[effect].IsEffect())
+            effectMask &= ~(1 << effect);
+    if (effectMask)
+        AddNonUnitTarget(corpse, effectMask);
+}
+
+void Spell::AddNonUnitTarget(WorldObject* object, uint32 effectMask)
+{
+    uint64 targetGUID = object->GetGUID();
 
     // Lookup target in already in list
     for (std::list<GOTargetInfo>::iterator ihit = m_UniqueGOTargetInfo.begin(); ihit != m_UniqueGOTargetInfo.end(); ++ihit)
@@ -2371,7 +2601,7 @@ void Spell::AddGOTarget(GameObject* go, uint32 effectMask)
     if (m_spellInfo->Speed > 0.0f)
     {
         // calculate spell incoming interval
-        float dist = m_caster->GetDistance(go->GetPositionX(), go->GetPositionY(), go->GetPositionZ());
+        float dist = m_caster->GetDistance(object->GetPositionX(), object->GetPositionY(), object->GetPositionZ());
         if (dist < 5.0f)
             dist = 5.0f;
 
@@ -2937,16 +3167,35 @@ void Spell::DoAllEffectOnTarget(GOTargetInfo* target)
     if (!effectMask)
         return;
 
-    GameObject* go = m_caster->GetMap()->GetGameObject(target->targetGUID);
-    if (!go)
+    WorldObject* object = ObjectAccessor::GetWorldObject(*m_caster, target->targetGUID);
+    if (!object)
+        return;
+    GameObject* go = object->ToGameObject();
+    Corpse* body = object->ToCorpse();
+    if (body)
+    {
+        if (m_spellInfo->CheckTarget(m_caster, body, true) != SpellCastResult::SPELL_CAST_OK)
+            return;
+        Player* owner = ObjectAccessor::FindPlayer(body->GetOwnerGUID());
+        if (!owner || owner->IsAlive())
+            return;
+        if (!IsTriggered() && !(m_spellInfo->AttributesEx2 & SPELL_ATTR2_CAN_TARGET_NOT_IN_LOS) &&
+            !DisableMgr::IsDisabledFor(DISABLE_TYPE_SPELL, m_spellInfo->Id, nullptr, SPELL_DISABLE_LOS) && !body->IsWithinLOSInMap(m_caster))
+            return;
+    }
+    else if (!go)
         return;
 
+    unitTarget = nullptr;
+    itemTarget = nullptr;
+    gameObjTarget = go;
+    corpseTarget = body;
     PrepareScriptHitHandlers();
     CallScriptBeforeHitHandlers();
 
     for (uint32 effectNumber = 0; effectNumber < MAX_SPELL_EFFECTS; ++effectNumber)
         if (effectMask & (1 << effectNumber))
-            HandleEffects(NULL, NULL, go, effectNumber, SPELL_EFFECT_HANDLE_HIT_TARGET);
+            HandleEffects(NULL, NULL, go, effectNumber, SPELL_EFFECT_HANDLE_HIT_TARGET, body);
 
     CallScriptOnHitHandlers();
     CallScriptAfterHitHandlers();
@@ -3102,7 +3351,7 @@ void Spell::prepare(SpellCastTargets const* targets, AuraEffect const* triggered
 
         foundSpellPower = true;
         m_powerType = spellPower->powerType;
-        // Mana % costs are of base (create) mana — matching client tooltips — not current max mana.
+        // Mana % costs are of base (create) mana â€” matching client tooltips â€” not current max mana.
         // Other powers (e.g. Demonic Fury) correctly use max power.
         uint32 maxPowerForCost = 0;
         if (spellPower->ChannelCostPercentageFloat ||
@@ -3405,7 +3654,7 @@ void Spell::cast(bool skipCheck)
         // As of 3.0.2 pets begin attacking their owner's target immediately
         // Let any pets know we've attacked something. Check DmgClass for harmful spells only
         // This prevents spells such as Hunter's Mark from triggering pet attack
-        // Stampede extras are controlled Pets but not GetPet() — notify them too.
+        // Stampede extras are controlled Pets but not GetPet() â€” notify them too.
         if (this->GetSpellInfo()->DmgClass != SPELL_DAMAGE_CLASS_NONE &&
             (m_targets.GetTargetMask() & TARGET_FLAG_UNIT))
         {
@@ -4530,7 +4779,7 @@ void Spell::SendSpellGo()
         castFlags |= CAST_FLAG_ADJUST_MISSILE;
 
     // Spells with category charges (Double Time Charge, Roll, etc.): client must not start
-    // DBC RecoveryTime on SPELL_GO — that looks like dumping both charges into a ~20s CD.
+    // DBC RecoveryTime on SPELL_GO â€” that looks like dumping both charges into a ~20s CD.
     // Charge regen is driven by SMSG_SEND_SPELL_CHARGES instead.
     if (m_caster->GetTypeId() == TypeID::TYPEID_PLAYER)
     {
@@ -5655,12 +5904,13 @@ void Spell::HandleThreatSpells()
     SF_LOG_DEBUG("spells", "Spell %u, added an additional %f threat for %s %u target(s)", m_spellInfo->Id, threat, m_spellInfo->_IsPositiveSpell() ? "assisting" : "harming", uint32(m_UniqueTargetInfo.size()));
 }
 
-void Spell::HandleEffects(Unit* pUnitTarget, Item* pItemTarget, GameObject* pGOTarget, uint32 i, SpellEffectHandleMode mode)
+void Spell::HandleEffects(Unit* pUnitTarget, Item* pItemTarget, GameObject* pGOTarget, uint32 i, SpellEffectHandleMode mode, Corpse* pCorpseTarget)
 {
     effectHandleMode = mode;
     unitTarget = pUnitTarget;
     itemTarget = pItemTarget;
     gameObjTarget = pGOTarget;
+    corpseTarget = pCorpseTarget;
     destTarget = &m_destTargets[i]._position;
 
     uint8 eff = m_spellInfo->Effects[i].Effect;
@@ -5891,6 +6141,13 @@ SpellCastResult Spell::CheckCast(bool strict)
                     return SpellCastResult::SPELL_FAILED_VISION_OBSCURED;
         }
     }
+
+    if (Corpse* corpse = m_targets.GetCorpseTarget())
+        if (m_spellInfo->HasTargetType(TARGET_CORPSE_TARGET_ALLY))
+            if (!(m_spellInfo->AttributesEx2 & SPELL_ATTR2_CAN_TARGET_NOT_IN_LOS) &&
+                !DisableMgr::IsDisabledFor(DISABLE_TYPE_SPELL, m_spellInfo->Id, NULL, SPELL_DISABLE_LOS) &&
+                !m_caster->IsWithinLOSInMap(corpse))
+                return SpellCastResult::SPELL_FAILED_LINE_OF_SIGHT;
 
     // Check for line of sight for spells with dest
     if (m_targets.HasDst())
@@ -6860,6 +7117,15 @@ SpellCastResult Spell::CheckRange(bool strict)
         }
     }
 
+    if (Corpse* corpse = m_targets.GetCorpseTarget())
+        if (m_spellInfo->HasTargetType(TARGET_CORPSE_TARGET_ALLY))
+        {
+            if (!m_caster->IsWithinDistInMap(corpse, max_range))
+                return SpellCastResult::SPELL_FAILED_OUT_OF_RANGE;
+            if (min_range && m_caster->IsWithinDistInMap(corpse, min_range))
+                return SpellCastResult::SPELL_FAILED_TOO_CLOSE;
+        }
+
     if (m_targets.HasDst() && !m_targets.HasTraj())
     {
         if (!m_caster->IsWithinDist3d(m_targets.GetDstPos(), max_range))
@@ -7506,6 +7772,7 @@ bool Spell::CheckEffectTarget(Unit const* target, uint32 eff) const
     //Check targets for LOS visibility (except spells without range limitations)
     switch (m_spellInfo->Effects[eff].Effect)
     {
+        case SPELL_EFFECT_RESURRECT:
         case SPELL_EFFECT_RESURRECT_NEW:
             // player far away, maybe his corpse near?
             if (target != m_caster && !target->IsWithinLOSInMap(m_caster))
@@ -8403,7 +8670,11 @@ namespace Skyfire
         {
             // use ofter for party/assistance checks
             if (Player* owner = ObjectAccessor::FindPlayer(corpseTarget->GetOwnerGUID()))
+            {
+                if (owner->IsAlive())
+                    return false;
                 unitTarget = owner;
+            }
             else
                 return false;
         }
@@ -8416,7 +8687,9 @@ namespace Skyfire
                 case TARGET_CHECK_ENEMY:
                     if (unitTarget->IsTotem())
                         return false;
-                    if (!_caster->_IsValidAttackTarget(unitTarget, _spellInfo))
+                    // Body visibility was checked on the corpse. Its released
+                    // owner's ghost is not the object being selected.
+                    if (target->ToCorpse() ? _caster->IsFriendlyTo(unitTarget) : !_caster->_IsValidAttackTarget(unitTarget, _spellInfo))
                         return false;
                     break;
                 case TARGET_CHECK_ALLY:
@@ -8475,38 +8748,63 @@ namespace Skyfire
     }
 
     WorldObjectSpellAreaTargetCheck::WorldObjectSpellAreaTargetCheck(float range, Position const* position, Unit* caster,
-        Unit* referer, SpellInfo const* spellInfo, SpellTargetCheckTypes selectionType, ConditionList* condList)
-        : WorldObjectSpellTargetCheck(caster, referer, spellInfo, selectionType, condList), _range(range), _position(position) { }
+        Unit* referer, SpellInfo const* spellInfo, SpellTargetCheckTypes selectionType, ConditionList* condList, SpellTargetObjectTypes objectType)
+        : WorldObjectSpellTargetCheck(caster, referer, spellInfo, selectionType, condList), _range(range), _position(position), _objectType(objectType) { }
 
     bool WorldObjectSpellAreaTargetCheck::operator()(WorldObject* target)
     {
+        if (_objectType == TARGET_OBJECT_TYPE_CORPSE || _objectType == TARGET_OBJECT_TYPE_CORPSE_ALLY || _objectType == TARGET_OBJECT_TYPE_CORPSE_ENEMY)
+        {
+            if (Unit* unit = target->ToUnit())
+            {
+                if (unit->IsAlive())
+                    return false;
+            }
+            else if (!target->ToCorpse())
+                return false;
+        }
         if (!target->IsWithinDist3d(_position, _range) && !(target->ToGameObject() && target->ToGameObject()->IsInRange(_position->GetPositionX(), _position->GetPositionY(), _position->GetPositionZ(), _range)))
             return false;
         return WorldObjectSpellTargetCheck::operator ()(target);
     }
 
     WorldObjectSpellConeTargetCheck::WorldObjectSpellConeTargetCheck(float coneAngle, float range, Unit* caster,
-        SpellInfo const* spellInfo, SpellTargetCheckTypes selectionType, ConditionList* condList)
-        : WorldObjectSpellAreaTargetCheck(range, caster, caster, caster, spellInfo, selectionType, condList), _coneAngle(coneAngle) { }
+        SpellInfo const* spellInfo, SpellTargetCheckTypes selectionType, ConditionList* condList, Position const* coneSource)
+        : WorldObjectSpellAreaTargetCheck(range, caster, caster, caster, spellInfo, selectionType, condList),
+        _coneSource(coneSource ? *coneSource : *caster), _coneAngle(coneAngle) { }
 
     bool WorldObjectSpellConeTargetCheck::operator()(WorldObject* target)
     {
         if (_spellInfo->AttributesCu & SPELL_ATTR0_CU_CONE_BACK)
         {
-            if (!_caster->isInBack(target, _coneAngle))
+            if (_coneSource.HasInArc(float(2 * M_PI) - _coneAngle, target))
                 return false;
         }
         else if (_spellInfo->AttributesCu & SPELL_ATTR0_CU_CONE_LINE)
         {
-            if (!_caster->HasInLine(target, _caster->GetObjectSize()))
+            if (!_coneSource.HasInLine(target, _spellInfo->Width > 0.0f ? _spellInfo->Width / 2.0f : _caster->GetObjectSize()))
                 return false;
         }
         else
         {
-            if (!_caster->isInFront(target, _coneAngle))
+            if (_coneSource.HasInArc(_coneAngle, target) != (_coneAngle >= 0.0f))
                 return false;
         }
         return WorldObjectSpellAreaTargetCheck::operator ()(target);
+    }
+
+    WorldObjectSpellLineTargetCheck::WorldObjectSpellLineTargetCheck(Position const* destination, float halfWidth, float range, Unit* caster,
+        SpellInfo const* spellInfo, SpellTargetCheckTypes selectionType, ConditionList* condList)
+        : WorldObjectSpellAreaTargetCheck(range, caster, caster, caster, spellInfo, selectionType, condList),
+        _lineSource(*caster), _halfWidth(halfWidth)
+    {
+        if (destination && _lineSource.GetExactDist2d(destination) > 0.0f)
+            _lineSource.SetOrientation(_lineSource.GetAngle(destination));
+    }
+
+    bool WorldObjectSpellLineTargetCheck::operator()(WorldObject* target)
+    {
+        return _lineSource.HasInLine(target, _halfWidth) && WorldObjectSpellAreaTargetCheck::operator()(target);
     }
 
     WorldObjectSpellTrajTargetCheck::WorldObjectSpellTrajTargetCheck(float range, Position const* position, Unit* caster, SpellInfo const* spellInfo)

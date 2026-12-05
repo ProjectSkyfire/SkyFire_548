@@ -357,6 +357,117 @@ namespace
         passed &= Expect(summonsTarget.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE,
             "Caster and summons must not require a selected unit or a destination");
 
+        SpellImplicitTargetInfo allyDestination(TARGET_DEST_TARGET_ALLY);
+        passed &= Expect(!allyDestination.IsArea() && allyDestination.GetObjectType() == TARGET_OBJECT_TYPE_DEST &&
+            allyDestination.GetReferenceType() == TARGET_REFERENCE_TYPE_TARGET && allyDestination.GetCheckType() == TARGET_CHECK_ALLY,
+            "Mode 132 must place a destination on the selected ally");
+        srcSet = dstSet = false;
+        passed &= Expect(allyDestination.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_UNIT_ALLY && dstSet,
+            "An ally destination must require an allied unit and provide its own destination");
+
+        SpellImplicitTargetInfo casterGround(TARGET_DEST_CASTER_GROUND_2);
+        srcSet = dstSet = false;
+        passed &= Expect(casterGround.GetObjectType() == TARGET_OBJECT_TYPE_DEST &&
+            casterGround.GetReferenceType() == TARGET_REFERENCE_TYPE_CASTER &&
+            casterGround.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE && dstSet,
+            "Mode 125 must resolve at the caster without requesting a client destination");
+        SpellImplicitTargetInfo destinationGround(TARGET_DEST_DEST_GROUND);
+        srcSet = dstSet = false;
+        passed &= Expect(destinationGround.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_DEST_LOCATION,
+            "Mode 138 must request a destination when no earlier selector provides it");
+        srcSet = false; dstSet = true;
+        passed &= Expect(destinationGround.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE,
+            "Mode 138 must reuse a destination provided by an earlier selector");
+
+        SpellImplicitTargetInfo allyCorpse(TARGET_CORPSE_TARGET_ALLY);
+        srcSet = dstSet = false;
+        passed &= Expect(allyCorpse.GetObjectType() == TARGET_OBJECT_TYPE_CORPSE_ALLY &&
+            allyCorpse.GetReferenceType() == TARGET_REFERENCE_TYPE_TARGET && allyCorpse.GetCheckType() == TARGET_CHECK_ALLY &&
+            allyCorpse.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_CORPSE_ALLY,
+            "Mode 121 must preserve an explicit allied corpse target instead of selecting the caster");
+
+        for (Targets mode : { TARGET_UNIT_AREA_TAP_LIST, TARGET_UNIT_TARGET_TAP_LIST })
+        {
+            SpellImplicitTargetInfo tapList(mode);
+            srcSet = dstSet = false;
+            passed &= Expect(tapList.GetObjectType() == TARGET_OBJECT_TYPE_UNIT &&
+                tapList.GetReferenceType() == TARGET_REFERENCE_TYPE_CASTER &&
+                tapList.GetSelectionCategory() == (mode == TARGET_UNIT_AREA_TAP_LIST ? TARGET_SELECT_CATEGORY_AREA : TARGET_SELECT_CATEGORY_DEFAULT) &&
+                tapList.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE && !srcSet && !dstSet,
+                "Tap-list selectors must use caster ownership without an explicit target or destination");
+        }
+
+        for (Targets mode : { TARGET_UNIT_RECT_CASTER_ALLY, TARGET_UNIT_RECT_CASTER_ENEMY, TARGET_UNIT_RECT_CASTER,
+            TARGET_UNIT_LINE_CASTER_TO_DEST_ALLY, TARGET_UNIT_LINE_CASTER_TO_DEST_ENEMY, TARGET_UNIT_LINE_CASTER_TO_DEST })
+        {
+            SpellImplicitTargetInfo line(mode);
+            srcSet = dstSet = false;
+            uint32 expected = line.GetReferenceType() == TARGET_REFERENCE_TYPE_DEST ? TARGET_FLAG_DEST_LOCATION : TARGET_FLAG_NONE;
+            passed &= Expect(line.IsArea() && line.GetSelectionCategory() == TARGET_SELECT_CATEGORY_LINE &&
+                line.GetExplicitTargetMask(srcSet, dstSet) == expected,
+                "Line selectors must use area hooks and require a destination only when aimed at one");
+        }
+        SpellImplicitTargetInfo lastEnemy(TARGET_UNIT_AND_DEST_LAST_ENEMY);
+        srcSet = dstSet = false;
+        passed &= Expect(lastEnemy.GetReferenceType() == TARGET_REFERENCE_TYPE_LAST && lastEnemy.IsArea() &&
+            lastEnemy.GetObjectType() == TARGET_OBJECT_TYPE_UNIT_AND_DEST &&
+            lastEnemy.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE && dstSet,
+            "Mode 116 must supply a destination from the last implicit unit");
+        SpellImplicitTargetInfo nearbyOrDb(TARGET_DEST_NEARBY_ENTRY_OR_DB);
+        srcSet = dstSet = false;
+        passed &= Expect(nearbyOrDb.GetSelectionCategory() == TARGET_SELECT_CATEGORY_NEARBY &&
+            nearbyOrDb.GetCheckType() == TARGET_CHECK_ENTRY && nearbyOrDb.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE && dstSet,
+            "Mode 142 must resolve its own destination without a client ground target");
+
+        SpellImplicitTargetInfo corpseArea(TARGET_CORPSE_SRC_AREA_ENEMY);
+        srcSet = dstSet = false;
+        passed &= Expect(corpseArea.IsArea() && corpseArea.GetObjectType() == TARGET_OBJECT_TYPE_CORPSE &&
+            corpseArea.GetReferenceType() == TARGET_REFERENCE_TYPE_SRC && corpseArea.GetCheckType() == TARGET_CHECK_ENEMY &&
+            corpseArea.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_SOURCE_LOCATION,
+            "Mode 93 must search for enemy corpses around the supplied source position");
+        srcSet = true;
+        passed &= Expect(corpseArea.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE,
+            "Mode 93 must accept a source supplied by target A without requesting an explicit corpse");
+
+        SpellImplicitTargetInfo summonerDestination(TARGET_DEST_SUMMONER);
+        srcSet = dstSet = false;
+        passed &= Expect(summonerDestination.GetObjectType() == TARGET_OBJECT_TYPE_DEST &&
+            summonerDestination.GetReferenceType() == TARGET_REFERENCE_TYPE_CASTER &&
+            summonerDestination.GetSelectionCategory() == TARGET_SELECT_CATEGORY_DEFAULT &&
+            summonerDestination.GetDirectionType() == TARGET_DIR_NONE &&
+            summonerDestination.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE && dstSet && !srcSet,
+            "Mode 131 must supply the summoner destination without requiring a selected unit or client destination");
+        SpellImplicitTargetInfo followDestination(TARGET_UNIT_DEST_AREA_ENTRY);
+        passed &= Expect(followDestination.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE,
+            "A later area selector must use the destination supplied by mode 131");
+
+        SpellImplicitTargetInfo threatList(TARGET_UNIT_AREA_THREAT_LIST);
+        srcSet = dstSet = false;
+        passed &= Expect(threatList.GetObjectType() == TARGET_OBJECT_TYPE_UNIT &&
+            threatList.GetReferenceType() == TARGET_REFERENCE_TYPE_CASTER && threatList.IsArea() &&
+            threatList.GetCheckType() == TARGET_CHECK_DEFAULT &&
+            threatList.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE && !srcSet && !dstSet,
+            "Mode 122 must use the caster's threat list without an explicit target or destination");
+
+        SpellImplicitTargetInfo nearbyDestination(TARGET_DEST_NEARBY_ENTRY_2);
+        srcSet = dstSet = false;
+        passed &= Expect(nearbyDestination.GetObjectType() == TARGET_OBJECT_TYPE_DEST &&
+            nearbyDestination.GetReferenceType() == TARGET_REFERENCE_TYPE_CASTER &&
+            nearbyDestination.GetSelectionCategory() == TARGET_SELECT_CATEGORY_NEARBY &&
+            nearbyDestination.GetCheckType() == TARGET_CHECK_ENTRY &&
+            nearbyDestination.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE && dstSet && !srcSet,
+            "Mode 107 must find a nearby entry and supply its destination without a client ground target");
+        SpellImplicitTargetInfo destinationArea(TARGET_UNIT_DEST_AREA_ENTRY);
+        passed &= Expect(destinationArea.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE,
+            "A following destination-area selector must use the destination supplied by mode 107");
+
+        SpellImplicitTargetInfo casterPassengers(TARGET_UNIT_CASTER_AND_PASSENGERS);
+        srcSet = dstSet = false;
+        passed &= Expect(casterPassengers.IsArea() && casterPassengers.GetObjectType() == TARGET_OBJECT_TYPE_UNIT &&
+            casterPassengers.GetReferenceType() == TARGET_REFERENCE_TYPE_CASTER &&
+            casterPassengers.GetExplicitTargetMask(srcSet, dstSet) == TARGET_FLAG_NONE,
+            "Mode 105 must resolve caster and passengers without a selected target or destination");
+
         SpellImplicitTargetInfo coneTarget(TARGET_UNIT_CONE_ENEMY_54);
         passed &= Expect(coneTarget.IsArea(), "Cone enemy target should be area-targeted");
         passed &= Expect(coneTarget.GetDirectionType() == TARGET_DIR_FRONT,

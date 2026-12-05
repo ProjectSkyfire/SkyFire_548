@@ -18,6 +18,7 @@
 
 class Unit;
 class Player;
+class Corpse;
 class GameObject;
 class DynamicObject;
 class WorldObject;
@@ -80,6 +81,7 @@ struct SpellDestination
     SpellDestination(WorldObject const& wObj);
 
     void Relocate(Position const& pos);
+    void RelocateGround(float height);
 
     WorldLocation _position;
     uint64 _transportGUID;
@@ -442,6 +444,7 @@ public:
     void SelectEffectImplicitTargets(SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType, uint32& processedEffectMask);
     void SelectImplicitChannelTargets(SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType);
     void SelectImplicitNearbyTargets(SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType, uint32 effMask);
+    void SelectImplicitLineTargets(SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType, uint32 effMask);
     void SelectImplicitConeTargets(SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType, uint32 effMask);
     void SelectImplicitAreaTargets(SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType, uint32 effMask);
     void SelectImplicitCasterDestTargets(SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType);
@@ -457,6 +460,9 @@ public:
     uint32 GetSearcherTypeMask(SpellTargetObjectTypes objType, ConditionList* condList) const;
     template<class SEARCHER> void SearchTargets(SEARCHER& searcher, uint32 containerMask, Unit* referer, Position const* pos, float radius);
 
+    // Snapshot both threat containers before scripts or effects can change them.
+    static void CollectThreatListTargets(Unit* caster, std::list<WorldObject*>& targets);
+    static void CollectTapListTargets(Unit* caster, std::list<WorldObject*>& targets);
     WorldObject* SearchNearbyTarget(float range, SpellTargetObjectTypes objectType, SpellTargetCheckTypes selectionType, ConditionList* condList = NULL);
     void SearchAreaTargets(std::list<WorldObject*>& targets, float range, Position const* position, Unit* referer, SpellTargetObjectTypes objectType, SpellTargetCheckTypes selectionType, ConditionList* condList);
     void SearchChainTargets(std::list<WorldObject*>& targets, uint32 chainTargets, WorldObject* target, SpellTargetObjectTypes objectType, SpellTargetCheckTypes selectType, ConditionList* condList, bool isChainHeal);
@@ -528,7 +534,7 @@ public:
     void SendChannelStart(uint32 duration);
     void SendResurrectRequest(Player* target);
 
-    void HandleEffects(Unit* pUnitTarget, Item* pItemTarget, GameObject* pGOTarget, uint32 i, SpellEffectHandleMode mode);
+    void HandleEffects(Unit* pUnitTarget, Item* pItemTarget, GameObject* pGOTarget, uint32 i, SpellEffectHandleMode mode, Corpse* pCorpseTarget = nullptr);
     void HandleThreatSpells();
 
     SpellInfo const* const m_spellInfo;
@@ -636,6 +642,7 @@ protected:
     Unit* unitTarget;
     Item* itemTarget;
     GameObject* gameObjTarget;
+    Corpse* corpseTarget;
     WorldLocation* destTarget;
     int32 damage;
     int32 m_dispelCount = 0;
@@ -683,6 +690,7 @@ protected:
     std::list<TargetInfo> m_UniqueTargetInfo;
     uint8 m_channelTargetEffectMask;                        // Mask req. alive targets
 
+    // Gameobjects and corpses share non-unit hit packet and delay records.
     struct GOTargetInfo
     {
         uint64 targetGUID;
@@ -703,6 +711,8 @@ protected:
 
     void AddUnitTarget(Unit* target, uint32 effectMask, bool checkIfValid = true, bool implicit = true);
     void AddGOTarget(GameObject* target, uint32 effectMask);
+    void AddCorpseTarget(Corpse* target, uint32 effectMask);
+    void AddNonUnitTarget(WorldObject* target, uint32 effectMask);
     void AddItemTarget(Item* item, uint32 effectMask);
     void AddDestTarget(SpellDestination const& dest, uint32 effIndex);
 
@@ -820,15 +830,27 @@ namespace Skyfire
     {
         float _range;
         Position const* _position;
+        SpellTargetObjectTypes _objectType;
         WorldObjectSpellAreaTargetCheck(float range, Position const* position, Unit* caster,
-            Unit* referer, SpellInfo const* spellInfo, SpellTargetCheckTypes selectionType, ConditionList* condList);
+            Unit* referer, SpellInfo const* spellInfo, SpellTargetCheckTypes selectionType, ConditionList* condList,
+            SpellTargetObjectTypes objectType = TARGET_OBJECT_TYPE_NONE);
         bool operator()(WorldObject* target);
     };
 
     struct WorldObjectSpellConeTargetCheck : public WorldObjectSpellAreaTargetCheck
     {
+        Position _coneSource;
         float _coneAngle;
         WorldObjectSpellConeTargetCheck(float coneAngle, float range, Unit* caster,
+            SpellInfo const* spellInfo, SpellTargetCheckTypes selectionType, ConditionList* condList, Position const* coneSource = nullptr);
+        bool operator()(WorldObject* target);
+    };
+
+    struct WorldObjectSpellLineTargetCheck : public WorldObjectSpellAreaTargetCheck
+    {
+        Position _lineSource;
+        float _halfWidth;
+        WorldObjectSpellLineTargetCheck(Position const* destination, float halfWidth, float range, Unit* caster,
             SpellInfo const* spellInfo, SpellTargetCheckTypes selectionType, ConditionList* condList);
         bool operator()(WorldObject* target);
     };
