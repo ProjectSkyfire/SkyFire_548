@@ -13,6 +13,7 @@
 #include "ArenaTeamMgr.h"
 #include "AuctionHouseMgr.h"
 #include "BattlefieldMgr.h"
+#include "BonusLoot.h"
 #include "BattlegroundMgr.h"
 #include "BattlePetMgr.h"
 #include "BattlePetSpawnMgr.h"
@@ -1737,6 +1738,9 @@ void World::SetInitialWorldSettings()
 
     SF_LOG_INFO("server.loading", "Loading Skill Discovery Table...");
     LoadSkillDiscoveryTable();
+
+    SF_LOG_INFO("server.loading", "Loading bonus loot templates...");
+    Skyfire::BonusLoot::Load();                               // must be after the spell info store and creature templates
 
     SF_LOG_INFO("server.loading", "Loading Skill Extra Item Table...");
     LoadSkillExtraItemTable();
