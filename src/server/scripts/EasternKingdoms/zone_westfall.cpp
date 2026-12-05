@@ -18,6 +18,8 @@
 #include "MoveSplineInit.h"
 #include <map>
 #include <mutex>
+#include <set>
+#include <cmath>
 #include <vector>
 #include <list>
 
@@ -1741,8 +1743,372 @@ public:
 };
 
 
+namespace RiseOfTheBrotherhood
+{
+    uint32 const Quest = 26322;
+    uint32 const ScenePhase = 26322; // script-owned visibility phase; no terrain swap
+    uint32 const TiedUp = 79724;
+    std::mutex phaseMutex;
+    std::map<uint64, std::set<uint32>> savedPhases;
+
+    void Enter(Player* player)
+    {
+        std::lock_guard<std::mutex> lock(phaseMutex);
+        if (!savedPhases.emplace(player->GetGUID(), player->GetPhases()).second)
+            return;
+        player->ClearPhases();
+        player->SetPhased(ScenePhase, true, true);
+    }
+
+    void Leave(Player* player)
+    {
+        std::lock_guard<std::mutex> lock(phaseMutex);
+        auto itr = savedPhases.find(player->GetGUID());
+        if (itr == savedPhases.end())
+            return;
+        player->RemoveAurasDueToSpell(TiedUp);
+        player->ClearPhases();
+        for (uint32 phase : itr->second)
+            player->SetPhased(phase, false, true);
+        player->UpdateAreaPhase(false);
+        player->UpdateObjectVisibility();
+        savedPhases.erase(itr);
+    }
+}
+
+// The finale uses temporary copies of its actors. Ordinary Sentinel Hill
+// residents remain available to players who are not watching the event.
+// Choreography/spell references: ArkCORE-NG zone_westfall.cpp (GPL v2+).
+class npc_westfall_brotherhood_actor : public CreatureScript
+{
+public:
+    npc_westfall_brotherhood_actor() : CreatureScript("npc_westfall_brotherhood_actor") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        void AttackStart(Unit*) OVERRIDE { }
+        void UpdateAI(uint32) OVERRIDE { }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_westfall_brotherhood : public CreatureScript
+{
+public:
+    npc_westfall_brotherhood() : CreatureScript("npc_westfall_brotherhood") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature), summons(me) { }
+        SummonList summons;
+        std::vector<uint64> audience;
+        std::map<uint32, uint64> actors;
+        std::vector<uint64> guards;
+        uint32 timer = 1000;
+        uint32 attendanceTimer = 1000;
+        uint8 step = 0;
+        bool running = false;
+        bool completed = false;
+
+        void Reset() OVERRIDE
+        {
+            Finish();
+            me->SetReactState(REACT_PASSIVE);
+            me->SetDisplayId(11686);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE);
+        }
+
+        void Finish()
+        {
+            for (uint64 guid : audience)
+                if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                    RiseOfTheBrotherhood::Leave(player);
+            audience.clear();
+            summons.DespawnAll();
+            actors.clear();
+            guards.clear();
+            running = false;
+            completed = false;
+            step = 0;
+            timer = 5000;
+        }
+
+        bool Present(Player* player) const
+        {
+            return player && player->IsAlive() && me->GetMap() == player->GetMap() && me->GetExactDist(player) <= 110.0f &&
+                (player->GetQuestStatus(RiseOfTheBrotherhood::Quest) == QUEST_STATUS_INCOMPLETE ||
+                 (completed && player->GetQuestStatus(RiseOfTheBrotherhood::Quest) == QUEST_STATUS_COMPLETE));
+        }
+
+        Creature* Actor(uint32 entry) const
+        {
+            auto itr = actors.find(entry);
+            return itr == actors.end() ? nullptr : ObjectAccessor::GetCreature(*me, itr->second);
+        }
+
+        void JustSummoned(Creature* summon) OVERRIDE
+        {
+            summons.Summon(summon);
+            summon->ClearPhases();
+            summon->SetPhased(RiseOfTheBrotherhood::ScenePhase, false, true);
+            summon->SetReactState(REACT_PASSIVE);
+            summon->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            // Thor remains usable throughout the escape to Stormwind.
+            if (summon->GetEntry() != 523)
+                summon->SetUInt32Value(UNIT_FIELD_NPC_FLAGS, 0);
+            summon->GetMotionMaster()->MoveIdle();
+            summon->SetWalk(true);
+        }
+
+        Creature* Spawn(uint32 entry, float x, float y, float z, float o)
+        {
+            Creature* actor = me->SummonCreature(entry, x, y, z, o,
+                TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 300000);
+            if (actor)
+                actors[entry] = actor->GetGUID();
+            return actor;
+        }
+
+        void Say(uint32 entry, uint8 group)
+        {
+            if (Creature* actor = Actor(entry))
+                for (uint64 guid : audience)
+                    if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                    {
+                        actor->AI()->Talk(group, player);
+                        break;
+                    }
+        }
+
+        void Walk(uint32 entry, float x, float y, float z)
+        {
+            if (Creature* actor = Actor(entry))
+                actor->GetMotionMaster()->MovePoint(1, x, y, z);
+        }
+
+        void Begin()
+        {
+            std::list<Player*> players;
+            me->GetPlayerListInGrid(players, 25.0f);
+            for (Player* player : players)
+                if (player->IsAlive() && !player->IsInCombat() && !player->GetVehicleBase() &&
+                    player->GetQuestStatus(RiseOfTheBrotherhood::Quest) == QUEST_STATUS_INCOMPLETE)
+                    audience.push_back(player->GetGUID());
+            if (audience.empty())
+                return;
+
+            running = true;
+            bool ready = Spawn(42750, -10508.8f, 1045.23f, 60.518f, 1.29f) &&
+                Spawn(42749, -10500.0f, 1043.0f, 60.518f, 3.1f) &&
+                Spawn(42748, -10514.8f, 1045.6f, 60.8075f, 0.49f) &&
+                Spawn(42744, -10512.5f, 1038.0f, 60.518f, 1.5f) &&
+                Spawn(42745, -10510.0f, 1036.5f, 60.518f, 1.5f) &&
+                Spawn(42751, -10506.0f, 1041.0f, 60.518f, 1.9f) &&
+                Spawn(42752, -10505.0f, 1046.0f, 60.518f, 1.9f) &&
+                Spawn(523, -10553.6f, 1034.42f, 57.0394f, 0.01745f);
+            if (!ready)
+            {
+                Finish();
+                return;
+            }
+            Actor(42748)->SetStandState(UNIT_STAND_STATE_KNEEL);
+            for (uint64 guid : audience)
+                if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                    RiseOfTheBrotherhood::Enter(player);
+            step = 0;
+            timer = 2000;
+        }
+
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (running && attendanceTimer <= diff)
+            {
+                attendanceTimer = 1000;
+                for (auto itr = audience.begin(); itr != audience.end();)
+                {
+                    Player* player = ObjectAccessor::GetPlayer(*me, *itr);
+                    if (!Present(player))
+                    {
+                        if (player)
+                            RiseOfTheBrotherhood::Leave(player);
+                        itr = audience.erase(itr);
+                    }
+                    else
+                        ++itr;
+                }
+                if (audience.empty())
+                {
+                    Finish();
+                    return;
+                }
+            }
+            else if (running)
+                attendanceTimer -= diff;
+
+            if (timer > diff)
+            {
+                timer -= diff;
+                return;
+            }
+            timer = 1000;
+            if (!running)
+            {
+                Begin();
+                return;
+            }
+            if (!Actor(42749) || !Actor(42750))
+            {
+                Finish();
+                return;
+            }
+            switch (step++)
+            {
+                case 0:
+                    Say(42750, 0);
+                    Walk(42749, -10507.4f, 1042.33f, 60.518f);
+                    timer = 5000;
+                    break;
+                case 1:
+                    Actor(42750)->SetFacingToObject(Actor(42749));
+                    Say(42749, 0); timer = 3000; break;
+                case 2: Say(42750, 1); timer = 2000; break;
+                case 3: Say(42749, 1); timer = 6000; break;
+                case 4: Say(42749, 2); timer = 9000; break;
+                case 5:
+                    Actor(42749)->CastSpell(Actor(42749), 79709, true);
+                    timer = 2000; break;
+                case 6:
+                    Say(42749, 3);
+                    for (uint8 i = 0; i < 12; ++i)
+                    {
+                        float angle = float(i) * float(M_PI) / 6.0f;
+                        if (Creature* guard = Spawn(42769, -10509.0f + 8.0f * std::cos(angle),
+                            1043.0f + 7.0f * std::sin(angle), 60.518f, angle + float(M_PI)))
+                        {
+                            guards.push_back(guard->GetGUID());
+                            guard->CastSpell(guard, 79705, true);
+                        }
+                    }
+                    if (!Spawn(42755, -10503.0f, 1038.0f, 60.518f, 1.5f) ||
+                        !Spawn(42753, -10502.0f, 1040.0f, 60.518f, 1.5f) || guards.size() != 12)
+                    {
+                        Finish();
+                        return;
+                    }
+                    Actor(42755)->CastSpell(Actor(42755), 64195, true);
+                    timer = 5000; break;
+                case 7:
+                    Say(42749, 4);
+                    for (uint32 entry : {42750u, 42744u, 42745u, 42751u, 42752u})
+                        if (Creature* actor = Actor(entry))
+                            actor->CastSpell(actor, RiseOfTheBrotherhood::TiedUp, true);
+                    for (uint64 guid : audience)
+                        if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                            player->CastSpell(player, RiseOfTheBrotherhood::TiedUp, true);
+                    Walk(42749, -10512.44f, 1044.438f, 60.518f);
+                    timer = 4000; break;
+                case 8:
+                    Say(42749, 5);
+                    Actor(42748)->SetStandState(UNIT_STAND_STATE_STAND);
+                    Actor(42748)->CastSpell(Actor(42748), 79745, true);
+                    timer = 4000; break;
+                case 9:
+                    Say(42748, 0);
+                    Actor(42748)->CastSpell(Actor(42748), 79750, true);
+                    Walk(42748, -10516.03f, 1062.179f, 55.7894f);
+                    timer = 5000; break;
+                case 10: Say(42749, 6); timer = 11000; break;
+                case 11:
+                    Walk(42749, -10515.0f, 1052.0f, 58.0f);
+                    Say(42744, 0); timer = 3000; break;
+                case 12: Say(42744, 1); timer = 4000; break;
+                case 13:
+                    Actor(42749)->SetFacingToObject(Actor(42744));
+                    Say(42749, 7); timer = 10000; break;
+                case 14: Say(42749, 8); timer = 5000; break;
+                case 15:
+                    Say(42749, 9);
+                    Walk(42749, -10518.14f, 1067.859f, 54.8666f);
+                    Walk(42753, -10519.46f, 1061.701f, 55.5351f);
+                    Walk(42755, -10522.0f, 1065.0f, 54.9f);
+                    for (uint64 guid : guards)
+                        if (Creature* guard = ObjectAccessor::GetCreature(*me, guid))
+                            guard->CastSpell(guard, 79778, true);
+                    // Cosmetic fire has no damage aura and is restricted to the scene.
+                    for (uint8 i = 0; i < 6; ++i)
+                        if (Creature* fire = Spawn(42793, -10502.0f + float(i % 3) * 4.0f,
+                            1038.0f + float(i / 3) * 9.0f, 61.0f, 0.0f))
+                        {
+                            fire->SetDisplayId(11686);
+                            fire->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+                            fire->CastSpell(fire, 78573, true);
+                        }
+                    timer = 6000; break;
+                case 16:
+                    Say(42750, 2);
+                    completed = true;
+                    for (uint64 guid : audience)
+                        if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                            if (Present(player))
+                            {
+                                player->RemoveAurasDueToSpell(RiseOfTheBrotherhood::TiedUp);
+                                if (player->GetQuestStatus(RiseOfTheBrotherhood::Quest) == QUEST_STATUS_INCOMPLETE)
+                                    player->AreaExploredOrEventHappens(RiseOfTheBrotherhood::Quest);
+                            }
+                    timer = 120000; break;
+                default: Finish(); break;
+            }
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+// Tied Up is a dummy aura in the client data. Its movement restriction must
+// follow the aura's lifetime, including cancellation, death and logout cleanup.
+class spell_westfall_tied_up : public SpellScriptLoader
+{
+public:
+    spell_westfall_tied_up() : SpellScriptLoader("spell_westfall_tied_up") { }
+    class Aura : public AuraScript
+    {
+        PrepareAuraScript(Aura);
+        void Apply(AuraEffect const*, AuraEffectHandleModes)
+        {
+            GetTarget()->SetControlled(true, UNIT_STATE_ROOT);
+        }
+        void Remove(AuraEffect const*, AuraEffectHandleModes)
+        {
+            GetTarget()->SetControlled(false, UNIT_STATE_ROOT);
+        }
+        void Register() OVERRIDE
+        {
+            AfterEffectApply += AuraEffectApplyFn(Aura::Apply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+            AfterEffectRemove += AuraEffectRemoveFn(Aura::Remove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+    AuraScript* GetAuraScript() const OVERRIDE { return new Aura(); }
+};
+
+
+class player_westfall_brotherhood : public PlayerScript
+{
+public:
+    player_westfall_brotherhood() : PlayerScript("player_westfall_brotherhood") { }
+    void OnLogin(Player* player, bool) OVERRIDE
+    {
+        // A crash may have saved the cosmetic binding before scene cleanup.
+        player->RemoveAurasDueToSpell(RiseOfTheBrotherhood::TiedUp);
+    }
+    void OnLogout(Player* player) OVERRIDE { RiseOfTheBrotherhood::Leave(player); }
+    void OnMapChanged(Player* player) OVERRIDE { RiseOfTheBrotherhood::Leave(player); }
+};
+
+
 void AddSC_westfall()
 {
+    new spell_westfall_tied_up();
+    new npc_westfall_brotherhood_actor();
+    new npc_westfall_brotherhood();
+    new player_westfall_brotherhood();
     new spell_westfall_vision_of_the_past();
     new npc_westfall_vision_actor();
     new npc_westfall_vision_of_the_past();
