@@ -9,6 +9,10 @@
 #include "Player.h"
 #include "ObjectAccessor.h"
 #include "SpellScript.h"
+#include "Group.h"
+#include "Log.h"
+#include "TemporarySummon.h"
+#include <vector>
 
 #define BOXTEXT "Are you sure you want to give this hobo money?"
 
@@ -442,9 +446,304 @@ public:
 };
 
 
+namespace LousPartingThoughts
+{
+    uint32 const Quest = 26232;
+    uint32 const Thug = 42387;
+    uint32 const Trigger = 42562;
+    int32 const Abort = 1;
+
+    Position const Positions[4] =
+    {
+        { -9859.36f, 1332.42f, 41.9859f, 2.49582f },
+        { -9862.52f, 1332.08f, 41.9859f, 0.855211f },
+        { -9863.49f, 1335.49f, 41.9859f, 5.63741f },
+        { -9860.43f, 1335.46f, 41.9859f, 4.11898f }
+    };
+}
+
+class npc_lous_parting_thoughts_thug : public CreatureScript
+{
+public:
+    npc_lous_parting_thoughts_thug() : CreatureScript("npc_lous_parting_thoughts_thug") { }
+    struct AI : public ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature), hostile(false) { }
+        bool hostile;
+        void Reset() OVERRIDE
+        {
+            // Players in this quest chain carry 78284 (quest invisibility 1).
+            // Detect its channel instead of stripping the player's phase aura.
+            if (!me->HasAura(79229))
+                me->CastSpell(me, 79229, true);
+        }
+        void DoAction(int32 action) OVERRIDE { if (action == 2) hostile = true; }
+        void EnterEvadeMode() OVERRIDE
+        {
+            // The controller owns encounter cancellation. One actor losing
+            // its target must not delete the other three combatants.
+            ScriptedAI::EnterEvadeMode();
+            if (hostile)
+            {
+                me->setFaction(14);
+                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            }
+        }
+        void UpdateAI(uint32 /*diff*/) OVERRIDE
+        {
+            if (UpdateVictim())
+                DoMeleeAttackIfReady();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_lous_parting_thoughts_trigger : public CreatureScript
+{
+public:
+    npc_lous_parting_thoughts_trigger() : CreatureScript("npc_lous_parting_thoughts_trigger") { }
+    struct AI : public ScriptedAI
+    {
+        enum Phase { Waiting, Conversation, Combat, Aftermath, Cooldown };
+        AI(Creature* creature) : ScriptedAI(creature), summons(creature), phase(Cooldown),
+            owner(0), timer(1), lifetime(0), step(0), deaths(0)
+        {
+            for (uint8 i = 0; i < 4; ++i)
+                actors[i] = 0;
+        }
+
+        void Reset() OVERRIDE { DoAction(LousPartingThoughts::Abort); timer = 1; }
+
+        void DoAction(int32 action) OVERRIDE
+        {
+            if (action != LousPartingThoughts::Abort)
+                return;
+            // Set the phase before despawning: removal callbacks must not
+            // re-enter cleanup while SummonList is being traversed.
+            phase = Cooldown;
+            timer = 60000;
+            owner = 0;
+            participants.clear();
+            summons.DespawnAll();
+            for (uint8 i = 0; i < 4; ++i)
+                actors[i] = 0;
+            deaths = 0;
+            lifetime = 0;
+            step = 0;
+        }
+
+        void JustSummoned(Creature* summon) OVERRIDE
+        {
+            summons.Summon(summon);
+            summon->SetReactState(REACT_PASSIVE);
+            summon->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        }
+
+        void SummonedCreatureDespawn(Creature* summon) OVERRIDE
+        {
+            if ((phase == Conversation || phase == Combat) && summon->IsAlive())
+                DoAction(LousPartingThoughts::Abort);
+        }
+
+        void SetGUID(uint64 guid, int32 /*id*/) OVERRIDE
+        {
+            if (phase != Waiting)
+                return;
+            Player* player = ObjectAccessor::GetPlayer(*me, guid);
+            if (!Eligible(player, 30.0f))
+                return;
+            for (uint8 i = 0; i < 4; ++i)
+            {
+                Creature* thug = ObjectAccessor::GetCreature(*me, actors[i]);
+                if (!thug || !thug->IsAlive())
+                {
+                    DoAction(LousPartingThoughts::Abort);
+                    return;
+                }
+            }
+            owner = guid;
+            participants.push_back(guid);
+            if (Group* group = player->GetGroup())
+                for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
+                    if (Player* member = itr->GetSource())
+                        if (member != player && Eligible(member, 30.0f))
+                            participants.push_back(member->GetGUID());
+            phase = Conversation;
+            timer = 1;
+            lifetime = 0;
+            step = 0;
+        }
+
+        bool Eligible(Player* player, float distance) const
+        {
+            return player && player->IsAlive() && player->GetQuestStatus(LousPartingThoughts::Quest) == QUEST_STATUS_INCOMPLETE &&
+                me->IsWithinDistInMap(player, distance) && me->IsPhased(player);
+        }
+
+        void SummonedCreatureDies(Creature* summon, Unit* /*killer*/) OVERRIDE
+        {
+            if (phase != Combat)
+                return;
+            for (uint8 i = 0; i < 4; ++i)
+                if (actors[i] == summon->GetGUID() && !(deaths & (1 << i)))
+                {
+                    deaths |= 1 << i;
+                    break;
+                }
+            if (deaths != 15)
+                return;
+            // Credit only the player who started the scene and nearby group
+            // members who were eligible when the conversation began.
+            for (uint64 guid : participants)
+                if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                    if (Eligible(player, 75.0f))
+                        player->CastSpell(player, 79184, true);
+            phase = Aftermath;
+            timer = 1500;
+            step = 0;
+        }
+
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (phase == Waiting)
+                return;
+            Player* player = owner ? ObjectAccessor::GetPlayer(*me, owner) : nullptr;
+            if (phase == Conversation)
+            {
+                lifetime += diff;
+                if (!Eligible(player, 75.0f) || lifetime >= 300000)
+                {
+                    DoAction(LousPartingThoughts::Abort);
+                    return;
+                }
+            }
+            if (phase == Combat)
+            {
+                if (timer > diff) { timer -= diff; return; }
+                timer = 1000;
+                // Combat has no expiry. Keep survivors available even when the
+                // original player dies, leaves, or disconnects.
+                if (!Eligible(player, 75.0f))
+                {
+                    player = nullptr;
+                    for (uint64 guid : participants)
+                        if (Player* member = ObjectAccessor::GetPlayer(*me, guid))
+                            if (Eligible(member, 75.0f)) { player = member; break; }
+                }
+                for (uint8 i = 0; i < 4; ++i)
+                    if (Creature* thug = ObjectAccessor::GetCreature(*me, actors[i]))
+                        if (thug->IsAlive() && !thug->GetVictim())
+                        {
+                            thug->setFaction(14);
+                            thug->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+                            if (player)
+                            {
+                                thug->AddThreat(player, 1.0f);
+                                thug->AI()->AttackStart(player);
+                            }
+                        }
+                return;
+            }
+            if (timer > diff)
+            {
+                timer -= diff;
+                return;
+            }
+            if (phase == Cooldown)
+            {
+                for (uint8 i = 0; i < 4; ++i)
+                {
+                    Creature* thug = me->SummonCreature(LousPartingThoughts::Thug, LousPartingThoughts::Positions[i]);
+                    if (!thug)
+                    {
+                        DoAction(LousPartingThoughts::Abort);
+                        return;
+                    }
+                    actors[i] = thug->GetGUID();
+                }
+                phase = Waiting;
+                return;
+            }
+            if (phase == Aftermath)
+            {
+                if (player)
+                {
+                    switch (step)
+                    {
+                        case 0: case 1: me->PlayDistanceSound(15071, player); break;
+                        case 2: me->PlayDistanceSound(17852, player); break;
+                        case 3: Talk(0, player); break;
+                    }
+                }
+                timer = step == 2 ? 2500 : 1200;
+                if (++step >= 4)
+                    DoAction(LousPartingThoughts::Abort);
+                return;
+            }
+            Creature* thugs[4];
+            for (uint8 i = 0; i < 4; ++i)
+            {
+                thugs[i] = ObjectAccessor::GetCreature(*me, actors[i]);
+                if (!thugs[i] || !thugs[i]->IsAlive())
+                {
+                    DoAction(LousPartingThoughts::Abort);
+                    return;
+                }
+            }
+            uint8 const speaker[] = { 0, 1, 1, 2, 0, 0, 0 };
+            uint32 const delay[] = { 5000, 5000, 8500, 5000, 8500, 5000, 0 };
+            thugs[speaker[step]]->AI()->Talk(step, player);
+            if (step == 4)
+                for (Creature* thug : thugs)
+                    thug->SetFacingToObject(player);
+            timer = delay[step];
+            if (++step == 7)
+            {
+                phase = Combat;
+                for (Creature* thug : thugs)
+                {
+                    thug->AI()->DoAction(2);
+                    thug->setFaction(14);
+                    thug->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+                    thug->SetReactState(REACT_AGGRESSIVE);
+                    thug->AddThreat(player, 1.0f);
+                    thug->AI()->AttackStart(player);
+                    SF_LOG_INFO("server", "LousPartingThoughts start: thug=%u flags=%u faction=%u targetFaction=%u targetFlags=%u gm=%u valid=%u visible=%u unattackable=%u reaction=%u reverseReaction=%u obscured=%u accessible=%u victim=%u", thug->GetGUIDLow(), thug->GetUInt32Value(UNIT_FIELD_FLAGS), thug->getFaction(), player->getFaction(), player->GetUInt32Value(UNIT_FIELD_FLAGS), uint32(player->IsGameMaster()), uint32(thug->IsValidAttackTarget(player)), uint32(thug->CanSeeOrDetect(player)), uint32(player->HasUnitState(UNIT_STATE_UNATTACKABLE)), uint32(thug->GetReactionTo(player)), uint32(player->GetReactionTo(thug)), uint32(thug->HasVisionObscured(player)), uint32(player->isInAccessiblePlaceFor(thug)), thug->GetVictim() ? thug->GetVictim()->GetGUIDLow() : 0);
+                }
+            }
+        }
+
+    private:
+        SummonList summons;
+        Phase phase;
+        uint64 owner, actors[4];
+        std::vector<uint64> participants;
+        uint32 timer, lifetime;
+        uint8 step, deaths;
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class at_lous_parting_thoughts : public AreaTriggerScript
+{
+public:
+    at_lous_parting_thoughts() : AreaTriggerScript("at_lous_parting_thoughts") { }
+    bool OnTrigger(Player* player, AreaTriggerEntry const* /*trigger*/) OVERRIDE
+    {
+        if (player->IsAlive() && player->GetQuestStatus(LousPartingThoughts::Quest) == QUEST_STATUS_INCOMPLETE)
+            if (Creature* trigger = player->FindNearestCreature(LousPartingThoughts::Trigger, 30.0f))
+                trigger->AI()->SetGUID(player->GetGUID());
+        return true;
+    }
+};
+
+
 void AddSC_westfall()
 {
     new npc_transient();
     new npc_two_shoed_lous_old_house();
     new spell_two_shoed_lous_old_house();
+    new npc_lous_parting_thoughts_thug();
+    new npc_lous_parting_thoughts_trigger();
+    new at_lous_parting_thoughts();
 }
