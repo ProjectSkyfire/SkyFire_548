@@ -732,3 +732,43 @@ were extracted from commits):
 - zthoreen 
 - zwerg 
 - zxbiohazardzx 
+
+Additional contributors since the 2017 credits update (including co-authors;
+known aliases are grouped together):
+
+- Alireza Rahimi (AlirezaAbsolut)
+- Amin.MasterkinG (MasterkinG32)
+- Andrej Dobes
+- Artamedes (sun)
+- Asuka (Angel-Asuka)
+- BrewingCoder
+- chongzhe
+- Crypticaz
+- DevPrime
+- DigiD702 (Digid702, poserbiker)
+- gbmv33
+- GMKyle
+- GrenderG
+- Keramat Jokar (Nightprince)
+- krapgras
+- Kurt Fearnley (kfear27)
+- lingxDEV
+- M'Dic
+- Michael
+- NuskyDEV
+- OMKAR MAKHARE (omimakhare)
+- Peyman Yousefi (darkloveir)
+- PlasticLunatic
+- sardi-dev
+- shaunleejx
+- Shoxxo
+- Sid
+- SimplyScary
+- tabudz
+- Tate39
+- Tecc
+- Valber (FableCraze)
+- Vox
+- wowggwp
+- Xavier RENE-CORAIL
+- 彼岸花
