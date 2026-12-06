@@ -24,8 +24,18 @@ namespace Everstill
 {
     enum : uint32 { Travel = 26616, Prisoners = 26646, Sabotage = 26651, Detonation = 26668,
         DockBoat = 43443, Boat = 43450, Camera = 43618, HoldingKey = 59261 };
-    Position const Dock = {-9283.0f, -2357.0f, 58.4f, 4.3f};
+    Position const Dock = {-9310.0f, -2360.0f, 56.46f, 4.34f};
     Position const Shore = {-9463.0f, -2829.0f, 65.0f, 1.5f};
+    bool WaterLevel(Map* map, float x, float y, float& z)
+    {
+        map->LoadGrid(x, y);
+        LiquidData liquid;
+        if (!map->getLiquidStatus(x, y, 90.0f, MAP_LIQUID_TYPE_WATER | MAP_LIQUID_TYPE_OCEAN, &liquid) ||
+            liquid.level - liquid.depth_level < 1.0f)
+            return false;
+        z = liquid.level + 0.3f;
+        return true;
+    }
     bool InLog(Player* player, uint32 id)
     {
         QuestStatus state = player->GetQuestStatus(id);
@@ -55,10 +65,18 @@ namespace Everstill
         if (!player->IsAlive() || player->GetVehicle() || player->IsInCombat() || player->GetMapId() != 0) return;
         if (player->GetQuestStatus(camera ? Detonation : Travel) != QUEST_STATUS_INCOMPLETE) return;
         if (camera && !player->FindNearestCreature(43611, 20.0f)) return;
-        if (!camera && player->GetDistance(Dock) > 20.0f) return;
+        Position start;
+        start.Relocate(player);
+        if (!camera)
+        {
+            Creature* dock = player->FindNearestCreature(DockBoat, 20.0f);
+            if (!dock) return;
+            start.Relocate(dock);
+            if (!WaterLevel(player->GetMap(), start.m_positionX, start.m_positionY, start.m_positionZ)) return;
+        }
         if (player->IsMounted()) player->Dismount();
-        if (Creature* ride = player->SummonCreature(camera ? Camera : Boat, player->GetPositionX(), player->GetPositionY(),
-            player->GetPositionZ(), player->GetOrientation(), TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 180000))
+        if (Creature* ride = player->SummonCreature(camera ? Camera : Boat, start.GetPositionX(), start.GetPositionY(),
+            start.GetPositionZ(), start.GetOrientation(), TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 180000))
             player->EnterVehicle(ride, 0);
     }
 }
@@ -145,16 +163,26 @@ public:
                     path.push_back(G3D::Vector3(-9410.0f, -2540.0f, 58.4f));
                     path.push_back(G3D::Vector3(-9470.0f, -2650.0f, 58.4f));
                     path.push_back(G3D::Vector3(-9490.0f, -2760.0f, 58.4f));
-                    path.push_back(G3D::Vector3(-9470.0f, -2810.0f, 58.4f));
+                    path.push_back(G3D::Vector3(-9480.0f, -2790.0f, 56.46f));
                 }
                 if (!Camera())
                     for (size_t i = 1; i < path.size(); ++i)
                     {
-                        me->GetMap()->LoadGrid(path[i].x, path[i].y);
-                        float level = me->GetMap()->GetWaterOrGroundLevel(path[i].x, path[i].y, 90.0f);
-                        if (level > INVALID_HEIGHT) path[i].z = level + 0.3f;
+                        // Check each segment as well as its endpoints: a liquid
+                        // surface may extend underneath the surrounding hillside.
+                        G3D::Vector3 from = path[i - 1];
+                        G3D::Vector3 to = path[i];
+                        uint32 samples = uint32((to - from).length() / 2.0f) + 1;
+                        for (uint32 n = 1; n <= samples; ++n)
+                        {
+                            G3D::Vector3 point = from + (to - from) * (float(n) / samples);
+                            if (!Everstill::WaterLevel(me->GetMap(), point.x, point.y, point.z))
+                            { Finish(false); return; }
+                            if (n == samples) path[i].z = point.z;
+                        }
                     }
-                movement.MovebyPath(path); movement.SetFly(); movement.SetSmooth();
+                movement.MovebyPath(path); movement.SetFly();
+                if (Camera()) movement.SetSmooth();
                 movement.SetVelocity(Camera() ? 18.0f : 12.0f);
                 timer = std::max<int32>(1000, movement.Launch()) + 1000;
                 ++step;
@@ -162,7 +190,7 @@ public:
             }
             if (!Camera())
             {
-                Finish(me->GetDistance(-9470.0f, -2810.0f, 58.4f) < 15.0f);
+                Finish(me->GetDistance(-9480.0f, -2790.0f, 56.46f) < 15.0f);
                 return;
             }
             if (step <= 10)
@@ -208,9 +236,9 @@ public:
                 me->SetControlled(true, UNIT_STATE_ROOT);
                 Position const& home = me->GetHomePosition();
                 me->GetMap()->LoadGrid(home.GetPositionX(), home.GetPositionY());
-                float level = me->GetMap()->GetWaterOrGroundLevel(home.GetPositionX(), home.GetPositionY(), 90.0f);
-                me->NearTeleportTo(home.GetPositionX(), home.GetPositionY(),
-                    level > INVALID_HEIGHT ? level + 0.3f : home.GetPositionZ(), home.GetOrientation());
+                float level;
+                if (Everstill::WaterLevel(me->GetMap(), home.GetPositionX(), home.GetPositionY(), level))
+                    me->NearTeleportTo(home.GetPositionX(), home.GetPositionY(), level, home.GetOrientation());
             }
             else
             {
