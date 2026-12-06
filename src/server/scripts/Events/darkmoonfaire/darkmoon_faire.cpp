@@ -20,6 +20,8 @@
 #include <list>
 #include <vector>
 
+void AddSC_event_darkmoon_professions();
+void AddSC_event_darkmoon_concert();
 void AddSC_event_darkmoon_deathmatch();
 void AddSC_event_darkmoon_cannon();
 void AddSC_event_darkmoon_whack_a_gnoll();
@@ -527,6 +529,8 @@ void AddSC_event_darkmoon_faire()
     new spell_darkmoon_free_your_mind();
     new spell_darkmoon_moonfang_tears();
     new spell_darkmoon_moonfang_curse();
+    AddSC_event_darkmoon_professions();
+    AddSC_event_darkmoon_concert();
     AddSC_event_darkmoon_cannon();
     AddSC_event_darkmoon_deathmatch();
     AddSC_event_darkmoon_shooting_gallery();

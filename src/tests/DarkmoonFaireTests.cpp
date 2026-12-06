@@ -23,6 +23,27 @@ namespace
         return std::fabs(left - right) < tolerance;
     }
 
+
+    bool TestConcertWindows()
+    {
+        bool passed = true;
+        DarkmoonFaire::ConcertWindow start(3600000);
+        passed &= Expect(!start.Crosses(9400, 3609399), "Concert sound must wait for its cue");
+        passed &= Expect(start.Crosses(9400, 3609400), "Concert sound must fire at its cue");
+        DarkmoonFaire::ConcertWindow played(3609400);
+        passed &= Expect(!played.Crosses(9400, 3609500), "Concert cue must not repeat on later updates");
+        DarkmoonFaire::ConcertWindow loaded(3750000);
+        passed &= Expect(!loaded.Crosses(9400, 3750100), "Loading mid-show must not restart its soundtrack");
+        passed &= Expect(loaded.Crosses(158300, 3760000), "Loading mid-show must retain upcoming cues");
+        DarkmoonFaire::ConcertWindow end(7199900);
+        passed &= Expect(end.Crosses(9400, 7209400), "Concert cues must rearm at the next hour");
+        passed &= Expect(!end.Crosses(13000, 7209400), "Hour rollover must retain cue order");
+        passed &= Expect(!loaded.Crosses(9400, 3600000), "Clock rollback must not fire past cues");
+        passed &= Expect(DarkmoonFaire::GetConcertRevealTime(23625) == 9900 &&
+            DarkmoonFaire::GetConcertRevealTime(23619) == 27990, "Stage entrances must retain the existing choreography");
+        return passed;
+    }
+
     bool TestMysticMageTravel()
     {
         bool passed = true;
@@ -98,6 +119,7 @@ int main()
 {
     bool passed = true;
 
+    passed &= TestConcertWindows();
     passed &= TestMysticMageTravel();
     passed &= TestEventEndTeleportGate();
     passed &= TestEventEndReturnPositions();

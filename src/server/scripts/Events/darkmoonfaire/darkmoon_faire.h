@@ -49,6 +49,36 @@ namespace DarkmoonFaire
     uint16 const GameEventId = 75;
     uint32 const IslandMapId = 974;
 
+    // Absolute hour windows keep separately loaded stage actors in step.
+    struct ConcertWindow
+    {
+        uint64 Hour;
+        uint32 Offset;
+
+        explicit ConcertWindow(uint64 now) : Hour(now / 3600000), Offset(now % 3600000) { }
+
+        bool Crosses(uint32 cue, uint64 now) const
+        {
+            uint64 hour = now / 3600000;
+            uint32 offset = now % 3600000;
+            return hour == Hour ? Offset < cue && cue <= offset
+                : hour > Hour && cue <= offset;
+        }
+    };
+
+    inline uint32 GetConcertRevealTime(uint32 entry)
+    {
+        switch (entry)
+        {
+            case 23619: return 27990;
+            case 23623: return 23990;
+            case 23624: case 23626: return 12990;
+            case 23625: return 9900;
+            default: return 0;
+        }
+    }
+
+
     struct EventReturnPosition
     {
         uint32 MapId;
