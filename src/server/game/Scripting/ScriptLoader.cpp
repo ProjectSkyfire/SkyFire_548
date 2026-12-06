@@ -246,6 +246,7 @@ void AddSC_isle_of_queldanas();
 void AddSC_silverpine_forest();
 void AddSC_stranglethorn_vale();
 void AddSC_undercity();
+void AddSC_redridge_mountains();
 void AddSC_westfall();
 void AddSC_burning_steppes();
 void AddSC_twilight_highlands();
@@ -942,6 +943,7 @@ void AddEasternKingdomsScripts()
     AddSC_silverpine_forest();
     AddSC_stranglethorn_vale();
     AddSC_elwynn_forest();
+    AddSC_redridge_mountains();
     AddSC_westfall();
     AddSC_burning_steppes();
     AddSC_twilight_highlands();
