@@ -58,6 +58,33 @@ namespace DarkmoonFaire
         float Orientation;
     };
 
+    inline uint32 GetMysticMageFare(uint32 level)
+    {
+        if (level <= 10) return 25;
+        if (level <= 40) return 100;
+        if (level <= 55) return 500;
+        if (level <= 70) return 2000;
+        if (level <= 85) return 3000;
+        return 5000;
+    }
+
+    inline uint32 GetMysticMageMenu(uint32 entry)
+    {
+        return entry == 54334 ? 12992 : (entry == 55382 ? 13124 : 0);
+    }
+
+    inline bool CanUseMysticMage(bool eventActive, uint32 entry, bool horde, bool alive)
+    {
+        return eventActive && alive && entry == (horde ? 55382u : 54334u);
+    }
+
+    inline EventReturnPosition const& GetMysticMageDestination(bool horde)
+    {
+        static EventReturnPosition const allianceDestination = { 0, -9517.5f, 82.3f, 59.51f, 2.92168f };
+        static EventReturnPosition const hordeDestination = { 1, -1444.41f, 215.34f, -7.75f, 3.76380f };
+        return horde ? hordeDestination : allianceDestination;
+    }
+
     inline char const* GetMissingGameTokenText()
     {
         return "You need a Darkmoon Game Token to play this game.";

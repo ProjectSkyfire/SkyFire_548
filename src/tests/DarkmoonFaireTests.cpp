@@ -23,6 +23,29 @@ namespace
         return std::fabs(left - right) < tolerance;
     }
 
+    bool TestMysticMageTravel()
+    {
+        bool passed = true;
+        struct Fare { uint32 level; uint32 copper; };
+        Fare const fares[] = {{1,25},{10,25},{11,100},{40,100},{41,500},{55,500},
+            {56,2000},{70,2000},{71,3000},{85,3000},{86,5000},{90,5000}};
+        for (Fare const& fare : fares)
+            passed &= Expect(DarkmoonFaire::GetMysticMageFare(fare.level) == fare.copper, "Mage fare boundary mismatch");
+        passed &= Expect(DarkmoonFaire::CanUseMysticMage(true,54334,false,true), "Alliance mage should offer travel");
+        passed &= Expect(DarkmoonFaire::CanUseMysticMage(true,55382,true,true), "Horde mage should offer travel");
+        passed &= Expect(!DarkmoonFaire::CanUseMysticMage(false,54334,false,true), "Closed event must deny travel");
+        passed &= Expect(!DarkmoonFaire::CanUseMysticMage(true,54334,true,true), "Wrong faction must deny travel");
+        passed &= Expect(!DarkmoonFaire::CanUseMysticMage(true,55382,false,true), "Wrong faction must deny travel");
+        passed &= Expect(!DarkmoonFaire::CanUseMysticMage(true,54334,false,false), "Dead players must not travel");
+        passed &= Expect(!DarkmoonFaire::CanUseMysticMage(true,1,false,true), "Other NPCs must not offer travel");
+        passed &= Expect(DarkmoonFaire::GetMysticMageMenu(54334)==12992 && DarkmoonFaire::GetMysticMageMenu(55382)==13124 && DarkmoonFaire::GetMysticMageMenu(1)==0, "Mage menus must match faction entries");
+        auto const& alliance=DarkmoonFaire::GetMysticMageDestination(false);
+        auto const& horde=DarkmoonFaire::GetMysticMageDestination(true);
+        passed &= Expect(alliance.MapId==0 && NearlyEqual(alliance.X,-9517.5f) && NearlyEqual(alliance.Z,59.51f), "Alliance mage destination must match the staging spell");
+        passed &= Expect(horde.MapId==1 && NearlyEqual(horde.X,-1444.41f) && NearlyEqual(horde.Z,-7.75f), "Horde mage destination must match the staging spell");
+        return passed;
+    }
+
     bool TestEventEndTeleportGate()
     {
         bool passed = true;
@@ -75,6 +98,7 @@ int main()
 {
     bool passed = true;
 
+    passed &= TestMysticMageTravel();
     passed &= TestEventEndTeleportGate();
     passed &= TestEventEndReturnPositions();
 
