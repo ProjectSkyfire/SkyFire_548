@@ -13,6 +13,7 @@
 #include "AccountMgr.h"
 #include "Authentication/AuthDefines.h"
 #include "AddonMgr.h"
+#include "../AuctionHouse/AuctionReplication.h"
 #include <atomic>
 #include <functional>
 #include "Common.h"
@@ -23,6 +24,7 @@
 #include "World.h"
 #include "WorldPacket.h"
 
+class AuctionHouseObject;
 class Creature;
 class CharacterBooster;
 class GameObject;
@@ -520,6 +522,7 @@ public:
     }
     // TODO: auction
     void HandleAuctionListItems(WorldPacket& recvData);
+    void HandleAuctionReplicateItems(WorldPacket& recvData);
     void HandleAuctionListBidderItems(WorldPacket& recvData);
     void HandleAuctionSellItem(WorldPacket& recvData);
     void HandleAuctionRemoveItem(WorldPacket& recvData);
@@ -1309,6 +1312,8 @@ private:
     bool m_usesAuthnetWorldHandoff;
     Skyfire::LockedQueue<WorldPacket*, Skyfire::Mutex> _recvQueue;
     time_t timeLastWhoCommand;
+    Skyfire::AuctionReplication::State _auctionReplication;
+    AuctionHouseObject* _auctionReplicationHouse = nullptr;
     z_stream_s* _compressionStream;
     rbac::RBACData* _RBACData;
     WorldSession(WorldSession const& right) = delete;

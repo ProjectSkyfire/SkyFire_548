@@ -838,3 +838,46 @@ std::string AuctionEntry::BuildAuctionMailBody(uint32 lowGuid, uint64 bid, uint6
     strm << ':' << deposit << ':' << cut;
     return strm.str();
 }
+
+void AuctionHouseObject::BuildReplicationItems(std::vector<Skyfire::AuctionReplication::Row>& rows,
+    uint32& cursor, uint32 end, uint32 count, time_t now)
+{
+    using namespace Skyfire::AuctionReplication;
+    BuildBatch(AuctionsMap, cursor, end, count, [&](AuctionEntry const* entry)
+    {
+        AuctionEntry const& auction = *entry;
+        Item* item = sAuctionMgr->GetAItem(auction.itemGUIDLow);
+        if (!item || auction.expire_time <= now)
+            return false;
+
+        Row row;
+        row.ItemGuid = item->GetGUID();
+        row.Owner = uint64(auction.owner);
+        row.Bidder = uint64(auction.bidder);
+        row.AuctionId = auction.Id;
+        row.ItemId = item->GetEntry();
+        row.Count = item->GetCount();
+        row.Charges = item->GetSpellCharges();
+        row.RandomProperty = item->GetItemRandomPropertyId();
+        row.SuffixFactor = item->GetItemSuffixFactor();
+        row.DurationLeft = uint32((auction.expire_time - now) * IN_MILLISECONDS);
+        row.EndTime = uint32(auction.expire_time);
+        row.MinBid = auction.startbid;
+        row.MinIncrement = auction.bid ? auction.GetAuctionOutBid() : 0;
+        row.Buyout = auction.buyout;
+        row.Bid = auction.bid;
+        for (uint8 slot = 0; slot < MAX_INSPECTED_ENCHANTMENT_SLOT; ++slot)
+        {
+            Enchantment enchantment;
+            enchantment.Id = item->GetEnchantmentId(EnchantmentSlot(slot));
+            if (!enchantment.Id)
+                continue;
+            enchantment.Duration = item->GetEnchantmentDuration(EnchantmentSlot(slot));
+            enchantment.Charges = item->GetEnchantmentCharges(EnchantmentSlot(slot));
+            enchantment.Slot = slot;
+            row.Enchantments.push_back(enchantment);
+        }
+        rows.push_back(row);
+        return true;
+    });
+}

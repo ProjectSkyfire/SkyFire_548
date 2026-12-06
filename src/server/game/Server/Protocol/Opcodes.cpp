@@ -64,6 +64,7 @@ void OpcodeTable::InitializeClientTable()
     DEFINE_OPCODE_HANDLER(CMSG_AUCTION_LIST_OWNER_ITEMS,                0x0361, STATUS_LOGGEDIN,                     PROCESS_THREADUNSAFE, &WorldSession::HandleAuctionListOwnerItems           ); // 5.4.8 18414
     DEFINE_OPCODE_HANDLER(CMSG_AUCTION_LIST_PENDING_SALES,              0x02DA, STATUS_LOGGEDIN,                     PROCESS_THREADUNSAFE, &WorldSession::HandleAuctionListPendingSales         ); // 5.4.8 18414
     DEFINE_OPCODE_HANDLER(CMSG_AUCTION_PLACE_BID,                       0x03C8, STATUS_LOGGEDIN,                     PROCESS_THREADUNSAFE, &WorldSession::HandleAuctionPlaceBid                 ); // 5.4.8 18414
+    DEFINE_OPCODE_HANDLER(CMSG_AUCTION_REPLICATE_ITEMS,                 0x0743, STATUS_LOGGEDIN,                     PROCESS_THREADUNSAFE, &WorldSession::HandleAuctionReplicateItems           ); // 5.4.8 18414
     DEFINE_OPCODE_HANDLER(CMSG_AUCTION_REMOVE_ITEM,                     0x0259, STATUS_LOGGEDIN,                     PROCESS_THREADUNSAFE, &WorldSession::HandleAuctionRemoveItem               ); // 5.4.8 18414
     DEFINE_OPCODE_HANDLER(CMSG_AUCTION_SELL_ITEM,                       0x02EB, STATUS_LOGGEDIN,                     PROCESS_THREADUNSAFE, &WorldSession::HandleAuctionSellItem                 ); // 5.4.8 18414
     DEFINE_OPCODE_HANDLER(CMSG_AUTH_CONTINUED_SESSION,                  0x0F49, STATUS_AUTHED,                       PROCESS_THREADUNSAFE, &WorldSession::Handle_EarlyProccessContinued         ); // 5.4.8 18414
@@ -568,6 +569,7 @@ void OpcodeTable::InitializeServerTable()
     DEFINE_OPCODE_HANDLER(SMSG_AUCTION_LIST_PENDING_SALES,                     0x0B81, STATUS_NEVER    ); // 5.4.8 18414
     DEFINE_OPCODE_HANDLER(SMSG_AUCTION_LIST_RESULT,                            0x0982, STATUS_NEVER    ); // 5.4.8 18414
     DEFINE_OPCODE_HANDLER(SMSG_AUCTION_OWNER_LIST_RESULT,                      0x1785, STATUS_NEVER    ); // 5.4.8 18414
+    DEFINE_OPCODE_HANDLER(SMSG_AUCTION_REPLICATE_RESPONSE,                    0x1AAB, STATUS_NEVER    ); // 5.4.8 18414
     DEFINE_OPCODE_HANDLER(SMSG_AUCTION_OWNER_NOTIFICATION,                     0x1A8E, STATUS_NEVER    ); // 5.4.8 18414
     DEFINE_OPCODE_HANDLER(SMSG_AUCTION_REMOVED_NOTIFICATION,                   0x0000, STATUS_UNHANDLED); // 5.4.8 18414
     DEFINE_OPCODE_HANDLER(SMSG_AURA_UPDATE,                                    0x0072, STATUS_NEVER    ); // 5.4.8 18414

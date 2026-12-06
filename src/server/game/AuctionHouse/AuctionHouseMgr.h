@@ -7,6 +7,7 @@
 #define SF_AUCTION_HOUSE_MGR_H
 
 #include "Common.h"
+#include "AuctionReplication.h"
 #include "DatabaseEnv.h"
 #include "DBCStructure.h"
 #include "Platform/Singleton.h"
@@ -110,6 +111,8 @@ public:
 
     void Update();
 
+    void BuildReplicationItems(std::vector<Skyfire::AuctionReplication::Row>& rows,
+        uint32& cursor, uint32 end, uint32 count, time_t now);
     void BuildListBidderItems(WorldPacket& data, Player* player, uint32& count, uint32& totalcount);
     void BuildListOwnerItems(WorldPacket& data, Player* player, uint32& count, uint32& totalcount);
     void BuildListAuctionItems(WorldPacket& data, Player* player,

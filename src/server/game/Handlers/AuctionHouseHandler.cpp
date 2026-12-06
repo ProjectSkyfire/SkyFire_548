@@ -887,3 +887,49 @@ void WorldSession::HandleAuctionListPendingSales(WorldPacket& recvData)
     }*/
     SendPacket(&data);
 }
+
+void WorldSession::HandleAuctionReplicateItems(WorldPacket& recvData)
+{
+    using namespace Skyfire::AuctionReplication;
+    Request request;
+    request.Read(recvData);
+    Creature* auctioneer = GetPlayer()->GetNPCIfCanInteractWith(request.Auctioneer, UNIT_NPC_FLAG_AUCTIONEER);
+    if (!auctioneer)
+        return;
+
+    if (GetPlayer()->HasUnitState(UNIT_STATE_DIED))
+        GetPlayer()->RemoveAurasByType(SPELL_AURA_FEIGN_DEATH);
+
+    AuctionHouseObject* house = sAuctionMgr->GetAuctionsMap(auctioneer->getFaction());
+    time_t now = time(nullptr);
+    std::vector<Row> rows;
+    Decision decision = _auctionReplication.Decide(request, now, _auctionReplicationHouse == house);
+    uint32 result = decision == Decision::Reset ? 15 : (decision == Decision::Denied ? 2 : 0);
+    // Always answer valid auctioneer requests, including throttled ones: the
+    // client's query gate is already closed while it waits for this response.
+    if (decision == Decision::Begin)
+    {
+        uint32 end = 0;
+        auto itr = house->GetAuctionsEnd();
+        if (itr != house->GetAuctionsBegin())
+            end = (--itr)->first;
+        _auctionReplication.Begin(now, end);
+        _auctionReplicationHouse = house;
+    }
+
+    if (!result)
+    {
+        house->BuildReplicationItems(rows, _auctionReplication.Cursor, _auctionReplication.End, request.Count, now);
+        // A full last batch requires one more empty response. This is how the
+        // client distinguishes end of scan from a continuation.
+        _auctionReplication.Active = rows.size() == request.Count;
+        _auctionReplication.Tombstone = _auctionReplication.Active ? _auctionReplication.End : 0;
+    }
+
+    WorldPacket data(SMSG_AUCTION_REPLICATE_RESPONSE, 24 + rows.size() * 128);
+    WriteResponse(data, result, _auctionReplication, rows);
+    SF_LOG_DEBUG("auction", "Auction replication for %s: result %u, rows %u, cursor %u, end %u, active %u",
+        GetPlayer()->GetName().c_str(), result, uint32(rows.size()), _auctionReplication.Cursor,
+        _auctionReplication.End, uint32(_auctionReplication.Active));
+    SendPacket(&data);
+}
