@@ -16550,6 +16550,28 @@ bool Player::IsAffectedBySpellmod(SpellInfo const* spellInfo, SpellModifier* mod
 void Player::AddSpellMod(SpellModifier* mod, bool apply)
 {
     SF_LOG_DEBUG("spells", "Player::AddSpellMod %d", mod->spellId);
+
+    // Update the list before computing the packet value. For PCT mods, applying
+    // AddPct(+100) then AddPct(-100) on remove yields 0 instead of 1.0, which made
+    // Enraged Regeneration tooltips drop to 0% after Enrage fell off.
+    if (apply)
+        m_spellMods[mod->op].push_back(mod);
+    else
+        m_spellMods[mod->op].remove(mod);
+
+    SendSpellModUpdate(mod);
+
+    if (!apply)
+    {
+        // mods bound to aura will be removed in AuraEffect::~AuraEffect
+        if (!mod->ownerAura)
+            delete mod;
+    }
+}
+
+// Sends the client the current totals of every class mask bit this modifier touches, for its op.
+void Player::SendSpellModUpdate(SpellModifier const* mod)
+{
     Opcodes opcode = Opcodes((mod->type == SPELLMOD_FLAT) ? SMSG_SET_FLAT_SPELL_MODIFIER : SMSG_SET_PCT_SPELL_MODIFIER);
 
     int i = 0;
@@ -16563,14 +16585,6 @@ void Player::AddSpellMod(SpellModifier* mod, bool apply)
 
     if (mod->type == SPELLMOD_FLAT)
         data << uint8(mod->op);
-
-    // Update the list before computing the packet value. For PCT mods, applying
-    // AddPct(+100) then AddPct(-100) on remove yields 0 instead of 1.0 — that made
-    // Enraged Regeneration tooltips drop to 0% after Enrage fell off.
-    if (apply)
-        m_spellMods[mod->op].push_back(mod);
-    else
-        m_spellMods[mod->op].remove(mod);
 
     for (int eff = 0; eff < 128; ++eff)
     {
@@ -16607,13 +16621,19 @@ void Player::AddSpellMod(SpellModifier* mod, bool apply)
 
     data.PutBits(writePos, modTypeCount, 21);
     SendDirectMessage(&data);
+}
 
-    if (!apply)
-    {
-        // mods bound to aura will be removed in AuraEffect::~AuraEffect
-        if (!mod->ownerAura)
-            delete mod;
-    }
+// The client drops its spell modifiers on a world port, so after login and every map change it is told the
+// current totals again (Shamanism kept its Chain Lightning cooldown on the client after a dungeon).
+void Player::SendSpellMods()
+{
+    // Bot sessions have no client to tell.
+    if (GetSession()->IsBot())
+        return;
+
+    for (uint8 op = 0; op < MAX_SPELLMOD; ++op)
+        for (SpellModList::const_iterator itr = m_spellMods[op].begin(); itr != m_spellMods[op].end(); ++itr)
+            SendSpellModUpdate(*itr);
 }
 
 // Restore spellmods in case of failed cast
@@ -19318,6 +19338,8 @@ void Player::SendInitialPacketsAfterAddToMap()
 
     m_battlePetMgr->SendBattlePetJournal();
     m_battlePetMgr->SendBattlePetJournalLock();
+
+    SendSpellMods();
 }
 
 void Player::SendUpdateToOutOfRangeGroupMembers()
