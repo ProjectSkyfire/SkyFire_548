@@ -10,6 +10,9 @@
 #include "ObjectAccessor.h"
 #include "MotionMaster.h"
 #include "TemporarySummon.h"
+#include "ObjectMgr.h"
+#include "GossipDef.h"
+#include <cmath>
 #include <list>
 
 namespace OslowRescue
@@ -282,8 +285,58 @@ public:
     SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
 };
 
+// Tuning the Gnomecorder is a remote conversation through the quest portrait UI.
+class at_redridge_gnomecorder_transmission : public AreaTriggerScript
+{
+public:
+    at_redridge_gnomecorder_transmission() : AreaTriggerScript("at_redridge_gnomecorder_transmission") { }
+
+    bool OnTrigger(Player* player, AreaTriggerEntry const* trigger) OVERRIDE
+    {
+        constexpr uint32 questId = 26512;
+        if (!player->IsAlive() || player->GetQuestStatus(questId) != QUEST_STATUS_INCOMPLETE)
+            return true;
+
+        // This hook receives both entry and exit notifications. Only start while
+        // inside the graveyard volume, including its vertical bounds.
+        double const rotation = -trigger->box_orientation;
+        double const dx = player->GetPositionX() - trigger->x;
+        double const dy = player->GetPositionY() - trigger->y;
+        double const localX = dx * std::cos(rotation) - dy * std::sin(rotation);
+        double const localY = dy * std::cos(rotation) + dx * std::sin(rotation);
+        if (player->GetMapId() != trigger->mapid ||
+            std::fabs(localX) > trigger->box_x * 0.5f + 5.0f ||
+            std::fabs(localY) > trigger->box_y * 0.5f + 5.0f ||
+            std::fabs(player->GetPositionZ() - trigger->z) > trigger->box_z * 0.5f + 5.0f)
+            return true;
+
+        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        if (!quest)
+            return true;
+
+        player->CastSpell(player, 81769, true); // Receiver static, private to this player.
+        player->AreaExploredOrEventHappens(questId);
+        if (player->GetQuestStatus(questId) == QUEST_STATUS_COMPLETE)
+            player->PlayerTalkClass->SendQuestGiverOfferReward(quest, player->GetGUID(), true);
+        return true;
+    }
+};
+
+// Keep quest-only supplies closed once the player no longer needs their loot.
+class go_redridge_supply_crate : public GameObjectScript
+{
+public:
+    go_redridge_supply_crate() : GameObjectScript("go_redridge_supply_crate") { }
+    bool OnGossipHello(Player* player, GameObject* /*crate*/) OVERRIDE
+    {
+        return player->GetQuestStatus(26513) != QUEST_STATUS_INCOMPLETE || !player->HasQuestForItem(58896);
+    }
+};
+
 void AddSC_redridge_mountains()
 {
+    new go_redridge_supply_crate();
+    new at_redridge_gnomecorder_transmission();
     new npc_redridge_foreman_oslow();
     new npc_redridge_subdued_ettin();
     new spell_redridge_ettin_control_orb();
