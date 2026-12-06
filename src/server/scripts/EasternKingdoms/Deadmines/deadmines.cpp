@@ -29,9 +29,11 @@ struct npc_deadmines_prototype_reaper : public ScriptedAI
 {
     npc_deadmines_prototype_reaper(Creature* creature) : ScriptedAI(creature) { }
 
-    void DamageTaken(Unit* /*attacker*/, uint32& /*damage*/) OVERRIDE
+    void OnCharmed(bool /*apply*/) OVERRIDE { }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) OVERRIDE
     {
-        if (HealthBelowPct(90) && me->GetMap()->GetWorldState(WORLDSTATE_PROTOTYPE_PRODIGY))
+        if (me->HealthBelowPctDamaged(90, damage) && me->GetMap()->GetWorldState(WORLDSTATE_PROTOTYPE_PRODIGY))
             me->GetMap()->SetWorldState(WORLDSTATE_PROTOTYPE_PRODIGY, 0);
     }
 
@@ -143,10 +145,50 @@ class spell_deadmines_off_line : public SpellScriptLoader
         }
 };
 
+
+// The lever must not bypass the cannon that opens the Iron Clad Door.
+class go_door_lever_dm : public GameObjectScript
+{
+public:
+    go_door_lever_dm() : GameObjectScript("go_door_lever_dm") { }
+    bool OnGossipHello(Player*, GameObject* go) OVERRIDE
+    {
+        InstanceScript* instance = go->GetInstanceScript();
+        return !instance || instance->GetData(DATA_CANNON_EVENT) == CANNON_NOT_USED;
+    }
+};
+
+// Bloodbath's aura is on the enforcer, but its periodic strike belongs on the
+// current victim. The default periodic trigger would try to strike itself.
+class spell_deadmines_bloodbath : public SpellScriptLoader
+{
+public:
+    spell_deadmines_bloodbath() : SpellScriptLoader("spell_deadmines_bloodbath") { }
+    class Aura : public AuraScript
+    {
+        PrepareAuraScript(Aura);
+        void Tick(AuraEffect const*)
+        {
+            PreventDefaultAction();
+            if (Unit* caster = GetCaster())
+                if (Unit* victim = caster->GetVictim())
+                    caster->CastSpell(victim, GetSpellInfo()->Effects[EFFECT_1].TriggerSpell, true);
+        }
+        void Register() OVERRIDE
+        {
+            OnEffectPeriodic += AuraEffectPeriodicFn(Aura::Tick, EFFECT_1, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+        }
+    };
+    AuraScript* GetAuraScript() const OVERRIDE { return new Aura(); }
+};
+
+
 void AddSC_deadmines()
 {
     new creature_script<npc_deadmines_prototype_reaper>("npc_deadmines_prototype_reaper");
     new go_defias_cannon();
+    new go_door_lever_dm();
+    new spell_deadmines_bloodbath();
     new go_deadmines_teleport();
     new spell_deadmines_off_line();
 }

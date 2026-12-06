@@ -38,6 +38,8 @@ class instance_deadmines : public InstanceMapScript
                 uiFoereaperGUID      = 0;
                 uiAdmiralGUID        = 0;
                 uiCaptainGUID        = 0;
+                uiVanessaGUID        = 0;
+                uiNoteGUID           = 0;
 
                 GoblinTeleporterGUID = 0;
                 HeavyDoorGUID        = 0;
@@ -94,6 +96,12 @@ class instance_deadmines : public InstanceMapScript
                     case NPC_CAPTAIN_COOKIE:
                         uiCaptainGUID = creature->GetGUID();
                         break;
+                    case NPC_VANESSA_VANCLEEF:
+                        uiVanessaGUID = creature->GetGUID();
+                        break;
+                    case NPC_NOTE_FROM_VANESSA:
+                        uiNoteGUID = creature->GetGUID();
+                        break;
                     case NPC_KAGTHA:
                     case NPC_SLINKY_SHARPSHIV:
                     case NPC_MISS_MAYHEM:
@@ -107,6 +115,30 @@ class instance_deadmines : public InstanceMapScript
                         UpdateFactionNpc(creature);
                         break;
                 }
+            }
+
+            // Cookie's note is a summon and is not restored by the creature
+            // respawn system when a saved heroic instance is loaded again.
+            void Update(uint32 diff) OVERRIDE
+            {
+                if (noteCheckTimer > diff)
+                {
+                    noteCheckTimer -= diff;
+                    return;
+                }
+                noteCheckTimer = 2000;
+                if (!instance->IsHeroic() || instance->GetPlayers().isEmpty() ||
+                    GetBossState(DATA_CAPTAIN) != DONE || GetBossState(DATA_VANESSA) == DONE)
+                    return;
+
+                instance->LoadGrid(notePos.GetPositionX(), notePos.GetPositionY());
+                if (uiVanessaEvent == DONE)
+                {
+                    if (Creature* boss = instance->GetCreature(uiVanessaGUID))
+                        boss->SetVisible(true);
+                }
+                else if (uiVanessaEvent == NOT_STARTED && !instance->GetCreature(uiNoteGUID))
+                    instance->SummonCreature(NPC_NOTE_FROM_VANESSA, notePos);
             }
 
             void UpdateFactionNpc(Creature* creature)
@@ -281,6 +313,8 @@ class instance_deadmines : public InstanceMapScript
                         return uiAdmiralGUID;
                     case DATA_CAPTAIN:
                         return uiCaptainGUID;
+                    case GO_IRONCLAD_DOOR:
+                        return IronCladDoorGUID;
                 }
 
                 return 0;
@@ -298,7 +332,7 @@ class instance_deadmines : public InstanceMapScript
                         {
                             if (state == IN_PROGRESS)
                                 go->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
-                            else if (state == DONE)
+                            else
                                 go->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
                         }
                         break;
@@ -307,7 +341,7 @@ class instance_deadmines : public InstanceMapScript
                         {
                             if (state == IN_PROGRESS)
                                 go->SetFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
-                            else if (state == DONE)
+                            else
                                 go->RemoveFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE);
                         }
                         break;
@@ -376,6 +410,9 @@ class instance_deadmines : public InstanceMapScript
             uint64 uiFoereaperGUID;
             uint64 uiAdmiralGUID;
             uint64 uiCaptainGUID;
+            uint64 uiVanessaGUID;
+            uint64 uiNoteGUID;
+            uint32 noteCheckTimer = 2000;
 
             uint64 GoblinTeleporterGUID;
             uint64 HeavyDoorGUID;

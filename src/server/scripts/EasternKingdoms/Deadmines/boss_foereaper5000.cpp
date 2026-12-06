@@ -6,6 +6,8 @@
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "InstanceScript.h"
+#include "Player.h"
+#include "ObjectAccessor.h"
 #include "deadmines.h"
 
 enum ScriptTexts
@@ -47,6 +49,7 @@ enum Events
     EVENT_HARVEST           = 4,
     EVENT_HARVEST1          = 5,
     EVENT_OVERDRIVE_END     = 6,
+    EVENT_MOLTEN_SLAG       = 7,
 };
 
 enum Points
@@ -149,6 +152,12 @@ class boss_foereaper5000 : public CreatureScript
                 {
                     switch (eventId)
                     {
+                        case EVENT_MOLTEN_SLAG:
+                            // Slag climbs up from the foundry floor, not the boss platform.
+                            me->SummonCreature(NPC_MOLTEN_SLAG, -205.4688f, -567.2049f, 21.06016f, 0.0f,
+                                TempSummonType::TEMPSUMMON_CORPSE_DESPAWN);
+                            events.ScheduleEvent(EVENT_MOLTEN_SLAG, urand(21000, 22000));
+                            break;
                         case EVENT_OVERDRIVE:
                             DoCast(me, SPELL_OVERDRIVE);
                             Talk(SAY_SPELL3);
@@ -240,6 +249,8 @@ class boss_foereaper5000 : public CreatureScript
                 events.ScheduleEvent(EVENT_REAPER_STRIKE, urand(5000, 8000));
                 events.ScheduleEvent(EVENT_OVERDRIVE, urand(10000, 15000));
                 events.ScheduleEvent(EVENT_HARVEST, urand(25000, 30000));
+                if (IsHeroic())
+                    events.ScheduleEvent(EVENT_MOLTEN_SLAG, 17000);
                 DoZoneInCombat();
             }
 
@@ -300,8 +311,66 @@ class npc_foereaper_targeting_bunny : public CreatureScript
         }
 };
 
+// Heroic Molten Slag: the controlled Prototype Reaper is deliberately excluded
+// from fixate selection; players use that vehicle to intercept the slag.
+class npc_foereaper_molten_slag : public CreatureScript
+{
+public:
+    npc_foereaper_molten_slag() : CreatureScript("npc_foereaper_molten_slag") { }
+    struct AI : public ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint32 timer = 3000;
+        uint64 target = 0;
+        void IsSummonedBy(Unit*) OVERRIDE
+        {
+            me->SetReactState(REACT_PASSIVE);
+            DoZoneInCombat();
+            DoCast(me, 91815, true);
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            InstanceScript* instance = me->GetInstanceScript();
+            if (!instance || instance->GetBossState(DATA_FOEREAPER) != IN_PROGRESS)
+            {
+                me->DespawnOrUnsummon();
+                return;
+            }
+            if (timer <= diff)
+            {
+                std::list<Player*> players;
+                me->GetPlayerListInGrid(players, 150.0f);
+                players.remove_if([this](Player* player) { return !player->IsAlive() || player->IsGameMaster() ||
+                    player->GetVehicleBase() || !me->IsValidAttackTarget(player); });
+                if (!players.empty())
+                {
+                    auto itr = players.begin();
+                    std::advance(itr, urand(0, uint32(players.size() - 1)));
+                    target = (*itr)->GetGUID();
+                    me->Attack(*itr, true);
+                    me->GetMotionMaster()->MoveChase(*itr);
+                    (*itr)->CastSpell(me, 91829, true);
+                }
+                timer = 12000;
+            }
+            else
+                timer -= diff;
+            if (Player* player = ObjectAccessor::GetPlayer(*me, target))
+                if (!player->IsAlive() || player->GetVehicleBase())
+                {
+                    me->AttackStop();
+                    timer = 0;
+                }
+            DoMeleeAttackIfReady();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return GetInstanceAI<AI>(creature); }
+};
+
+
 void AddSC_boss_foereaper5000()
 {
     new boss_foereaper5000();
+    new npc_foereaper_molten_slag();
     new npc_foereaper_targeting_bunny();
 }

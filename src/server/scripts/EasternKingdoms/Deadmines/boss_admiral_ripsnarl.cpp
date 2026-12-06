@@ -151,6 +151,9 @@ class boss_admiral_ripsnarl : public CreatureScript
 
                 me->SetReactState(REACT_AGGRESSIVE);
                 me->SetVisible(true);
+                me->RemoveAurasDueToSpell(SPELL_THRIST_OF_BLOOD);
+                me->RemoveAurasDueToSpell(SPELL_THRIST_OF_BLOOD_AURA);
+                vanished = false;
 
                 stage = 0;
                 SetFog(false);
@@ -190,6 +193,7 @@ class boss_admiral_ripsnarl : public CreatureScript
                     instance->DoResetAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_BE_SPELL_TARGET2, ACHIEVEMENT_CRITERIA_CONDITION_UNK13, 28179);
                 }
 
+                DoCast(me, SPELL_THRIST_OF_BLOOD, true);
                 Talk(SAY_AGGRO);
                 events.ScheduleEvent(EVENT_SWIPE, urand(5000, 10000));
                 if (IsHeroic())
@@ -215,6 +219,9 @@ class boss_admiral_ripsnarl : public CreatureScript
                     instance->DoRemoveAurasDueToSpellOnPlayers(SPELL_RIPSNARL_ACHIEVEMENT);
                 }
 
+                me->RemoveAurasDueToSpell(SPELL_THRIST_OF_BLOOD);
+                me->RemoveAurasDueToSpell(SPELL_THRIST_OF_BLOOD_AURA);
+                vanished = false;
                 Talk(SAY_DEATH);
                 SetFog(false);
             }
@@ -235,7 +242,7 @@ class boss_admiral_ripsnarl : public CreatureScript
                 if (me->HasUnitState(UNIT_STATE_CASTING))
                     return;
 
-                if (me->HealthBelowPct(75) && stage == 0)
+                if (!vanished && me->HealthBelowPct(75) && stage == 0)
                 {
                     stage = 1;
                     EnterSpecialPhase();
@@ -245,25 +252,25 @@ class boss_admiral_ripsnarl : public CreatureScript
                     SetFog(true);
                     return;
                 }
-                else if (me->HealthBelowPct(50) && stage == 1)
+                else if (!vanished && me->HealthBelowPct(50) && stage == 1)
                 {
                     stage = 2;
                     EnterSpecialPhase();
                     return;
                 }
-                else if (me->HealthBelowPct(25) && stage == 2)
+                else if (!vanished && me->HealthBelowPct(25) && stage == 2)
                 {
                     stage = 3;
                     EnterSpecialPhase();
                     me->SummonCreature(NPC_DUMMY_2, centershipPos);
                     return;
                 }
-                else if (IsHeroic() && me->HealthBelowPct(10) && stage == 3)
+                else if (!vanished && IsHeroic() && me->HealthBelowPct(10) && stage == 3)
                 {
                     stage = 4;
                     for (uint8 i = 0; i < 3; i++)
                         if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 0.0f, true))
-                            DoCast(target, SPELL_VAPOR_SUMMON);
+                            DoCast(target, SPELL_VAPOR_SUMMON, true);
                     return;
                 }
 
@@ -272,10 +279,16 @@ class boss_admiral_ripsnarl : public CreatureScript
                     switch (eventId)
                     {
                         case EVENT_SWIPE:
+                            if (vanished)
+                            {
+                                events.ScheduleEvent(EVENT_SWIPE, 1000);
+                                break;
+                            }
                             DoCastVictim(SPELL_SWIPE);
                             events.ScheduleEvent(EVENT_SWIPE, urand(8000, 10000));
                             break;
                         case EVENT_CONTINUE:
+                            vanished = false;
                             me->SetVisible(true);
                             me->SetReactState(REACT_AGGRESSIVE);
                             if (IsHeroic())
@@ -305,9 +318,11 @@ class boss_admiral_ripsnarl : public CreatureScript
 
         private:
             uint8 stage;
+            bool vanished = false;
 
             void EnterSpecialPhase()
             {
+                vanished = true;
                 me->AttackStop();
                 me->SetReactState(REACT_PASSIVE);
                 events.CancelEvent(EVENT_GO_FOR_THE_THROAT);

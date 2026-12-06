@@ -40,8 +40,8 @@ enum NPCs
     NPC_CRIME_SCENE_BOT      = 46613,
     // Trash
     NPC_MINING_POWDER        = 48284,
-    NPC_DEFIAS_WATCHER       = 47403,
-    NPC_DEFIAS_REAPER        = 47404,
+    NPC_DEFIAS_WATCHER       = 47404,
+    NPC_DEFIAS_REAPER        = 47403,
 
     // Misc
     NPC_FROST_BLOSSOM_BUNNY  = 47284,
