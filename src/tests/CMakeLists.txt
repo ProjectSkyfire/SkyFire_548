@@ -943,3 +943,7 @@ target_include_directories(krazz_cannon_trajectory_tests PRIVATE
   ${CMAKE_SOURCE_DIR}/src/server/scripts/EasternKingdoms/TwilightHighlands
 )
 add_test(NAME krazz_cannon_trajectory_tests COMMAND krazz_cannon_trajectory_tests)
+
+add_executable(deadmines_teleporter_rules_tests DeadminesTeleporterRulesTests.cpp)
+target_include_directories(deadmines_teleporter_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/EasternKingdoms/Deadmines)
+add_test(NAME deadmines_teleporter_rules_tests COMMAND deadmines_teleporter_rules_tests)

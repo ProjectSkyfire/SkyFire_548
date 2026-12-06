@@ -11,6 +11,8 @@
 #include "SpellAuraEffects.h"
 #include "Player.h"
 #include "deadmines.h"
+#include "deadmines_teleporter_rules.h"
+#include "WorldSession.h"
 
 #define GOSSIP_SENDER_DEADMINES_PORT 36
 
@@ -57,37 +59,51 @@ class go_deadmines_teleport : public GameObjectScript
     public:
         go_deadmines_teleport() : GameObjectScript("go_deadmines_teleport") { }
 
+        static uint8 CompletedDestinations(InstanceScript* instance)
+        {
+            uint8 completed = 0;
+            uint32 const bosses[] = { DATA_GLUBTOK, DATA_HELIX, DATA_FOEREAPER, DATA_ADMIRAL };
+            for (uint8 action = 1; action < 4; ++action)
+                if (instance->GetBossState(bosses[action]) == DONE)
+                    completed |= 1u << action;
+            return completed;
+        }
+
         bool OnGossipHello(Player* player, GameObject* go) OVERRIDE
         {
+            if (player->IsInCombat())
+            {
+                player->GetSession()->SendNotification("You cannot use the teleporter while in combat.");
+                return true;
+            }
             if (InstanceScript* instance = go->GetInstanceScript())
             {
-                if (instance->GetBossState(DATA_GLUBTOK) == DONE)
-                    player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "Teleport to entrance.", GOSSIP_SENDER_DEADMINES_PORT, 0);
-
-                if (instance->GetBossState(DATA_ADMIRAL) == DONE)
-                    player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "Teleport to Ironclad Cove.", GOSSIP_SENDER_DEADMINES_PORT, 3);
-                else if (instance->GetBossState(DATA_FOEREAPER) == DONE)
-                    player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "Teleport to The Foundry.", GOSSIP_SENDER_DEADMINES_PORT, 2);
-                else if (instance->GetBossState(DATA_HELIX) == DONE)
-                    player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "Teleport to The Mast Room.", GOSSIP_SENDER_DEADMINES_PORT, 1);
+                char const* const labels[] = { "Teleport to entrance.", "Teleport to The Mast Room.",
+                    "Teleport to The Foundry.", "Teleport to Ironclad Cove." };
+                uint8 completed = CompletedDestinations(instance);
+                for (uint32 action = 0; action < 4; ++action)
+                    if (DeadminesTeleporter::Allowed(action, completed, false))
+                        player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, labels[action], GOSSIP_SENDER_DEADMINES_PORT, action);
+                player->SEND_GOSSIP_MENU(player->GetGossipTextId(go), go->GetGUID());
             }
-
-            player->SEND_GOSSIP_MENU(player->GetGossipTextId(go), go->GetGUID());
             return true;
         }
 
-        bool OnGossipSelect(Player* player, GameObject* /*go*/, uint32 /*sender*/, uint32 action) OVERRIDE
+        bool OnGossipSelect(Player* player, GameObject* go, uint32 sender, uint32 action) OVERRIDE
         {
             player->PlayerTalkClass->ClearMenus();
             player->CLOSE_GOSSIP_MENU();
-
-            if (action >= 4)
-                return false;
-
+            if (player->IsInCombat())
+            {
+                player->GetSession()->SendNotification("You cannot use the teleporter while in combat.");
+                return true;
+            }
+            InstanceScript* instance = go->GetInstanceScript();
+            if (sender != GOSSIP_SENDER_DEADMINES_PORT || !instance ||
+                !DeadminesTeleporter::Allowed(action, CompletedDestinations(instance), false))
+                return true;
             Position const& loc = deadmines_locs[action];
-            if (!player->IsInCombat())
-                player->NearTeleportTo(loc.GetPositionX(), loc.GetPositionY(), loc.GetPositionZ(), loc.GetOrientation(), false);
-
+            player->NearTeleportTo(loc.GetPositionX(), loc.GetPositionY(), loc.GetPositionZ(), loc.GetOrientation(), false);
             return true;
         }
 };
