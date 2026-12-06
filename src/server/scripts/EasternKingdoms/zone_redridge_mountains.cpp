@@ -520,10 +520,30 @@ public:
         explicit AI(Creature* creature) : ScriptedAI(creature) { }
         uint64 owner = 0;
         uint32 check = 1000;
+        void Reset() OVERRIDE
+        {
+            me->SetReactState(REACT_PASSIVE);
+            if (me->GetEntry() == 43275 && !me->ToTempSummon())
+            {
+                // The captive must remain above the pool until the lever is used.
+                me->SetInhabitType(INHABIT_AIR);
+                me->SetDisableGravity(true);
+                me->SetHover(true);
+                me->SetControlled(true, UNIT_STATE_ROOT);
+                me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER);
+                Position const& home = me->GetHomePosition();
+                me->NearTeleportTo(home.GetPositionX(), home.GetPositionY(), home.GetPositionZ(), home.GetOrientation());
+            }
+        }
         void IsSummonedBy(Unit* summoner) OVERRIDE
         {
             owner = summoner->GetGUID();
             me->SetOwnerGUID(owner);
+            me->SetInhabitType(INHABIT_GROUND | INHABIT_WATER);
+            me->SetControlled(false, UNIT_STATE_ROOT);
+            me->SetHover(false);
+            me->SetDisableGravity(false);
+            me->SetFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER);
             me->RemoveAurasDueToSpell(81079);
             me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
             me->SetStandState(UNIT_STAND_STATE_STAND);
