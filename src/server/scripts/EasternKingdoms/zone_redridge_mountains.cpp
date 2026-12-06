@@ -14,6 +14,10 @@
 #include "GossipDef.h"
 #include <cmath>
 #include <list>
+#include <map>
+#include <mutex>
+#include "GameObject.h"
+#include "Map.h"
 
 namespace OslowRescue
 {
@@ -333,8 +337,293 @@ public:
     }
 };
 
+namespace BravoCompany
+{
+    uint32 const RescueQuests[4] = {26587, 26560, 26561, 26562};
+    uint32 const Companions[4] = {43300, 43305, 43303, 43302};
+    uint32 const Summons[4] = {80893, 80940, 80941, 80943};
+    uint32 const Detection[4] = {81004, 81010, 81019, 81080};
+
+    bool Rewarded(Player* player, uint32 quest) { return player->GetQuestRewardStatus(quest); }
+    bool InLog(Player* player, uint32 quest)
+    {
+        QuestStatus status = player->GetQuestStatus(quest);
+        return status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE;
+    }
+    Creature* Owned(Player* player, uint32 entry)
+    {
+        std::list<Creature*> list;
+        GetCreatureListWithEntryInGrid(list, player, entry, 120.0f);
+        for (Creature* creature : list)
+            if (creature->IsAlive() && creature->GetOwnerGUID() == player->GetGUID())
+                return creature;
+        return nullptr;
+    }
+    bool Active(Player* player)
+    {
+        return player->GetZoneId() == 44 && player->IsAlive() && !Rewarded(player, 26563) &&
+            (InLog(player, 26586) || Rewarded(player, 26586) || InLog(player, 26587) || Rewarded(player, 26587));
+    }
+    void Sync(Player* player)
+    {
+        bool active = Active(player);
+        for (uint8 i = 0; i != 4; ++i)
+        {
+            Creature* member = Owned(player, Companions[i]);
+            bool rescued = active && Rewarded(player, RescueQuests[i]);
+            if (rescued && !member)
+                player->CastSpell(player, Summons[i], true);
+            else if (!rescued && member)
+                member->DespawnOrUnsummon();
+
+            bool visible = active && !Rewarded(player, RescueQuests[i]) &&
+                (i == 0 || Rewarded(player, RescueQuests[i - 1]));
+            if (i == 3 && Owned(player, 43275))
+                visible = false; // The freed, personal Danforth replaces the suspended actor.
+            if (visible && !player->HasAura(Detection[i]))
+                player->CastSpell(player, Detection[i], true);
+            else if (!visible)
+                player->RemoveAurasDueToSpell(Detection[i]);
+        }
+
+        // Keep the rescued foreman available at the bridge for his follow-up.
+        if (player->IsAlive() && player->GetMapId() == 0 && Rewarded(player, 26520) && !Rewarded(player, 26569) &&
+            player->GetDistance(-9273.9f, -2287.73f, 68.25f) < 80.0f && !Owned(player, 43194))
+            if (Creature* oslow = player->SummonCreature(43194, -9268.0f, -2282.0f, 68.25f, 3.0f,
+                TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 300000))
+                oslow->SetOwnerGUID(player->GetGUID());
+    }
+}
+
+class player_redridge_bravo_company : public PlayerScript
+{
+public:
+    player_redridge_bravo_company() : PlayerScript("player_redridge_bravo_company") { }
+    std::map<uint64, uint32> timers;
+    std::mutex timerMutex;
+    void OnUpdate(Player* player, uint32 diff) OVERRIDE
+    {
+        {
+            std::lock_guard<std::mutex> lock(timerMutex);
+            uint32& timer = timers[player->GetGUID()];
+            if (timer > diff) { timer -= diff; return; }
+            timer = 5000;
+        }
+        BravoCompany::Sync(player);
+    }
+    void OnLogout(Player* player) OVERRIDE
+    {
+        std::lock_guard<std::mutex> lock(timerMutex);
+        timers.erase(player->GetGUID());
+    }
+    void OnQuestAdd(Player* player, Quest const* quest) OVERRIDE
+    {
+        if (quest->GetQuestId() >= 26560 && quest->GetQuestId() <= 26587)
+            BravoCompany::Sync(player);
+    }
+    void OnQuestReward(Player* player, Quest const* quest, Object* giver) OVERRIDE
+    {
+        uint32 id = quest->GetQuestId();
+        if (id == 26587 || id == 26560)
+            if (giver && giver->ToCreature())
+                if (GameObject* cage = giver->ToCreature()->FindNearestGameObject(id == 26587 ? 204383 : 204393, 15.0f))
+                    cage->UseDoorOrButton(10000);
+        if (id == 26562 && giver && giver->ToCreature() && giver->ToCreature()->ToTempSummon())
+            giver->ToCreature()->DespawnOrUnsummon(1000);
+        if (id == 26520 || id == 26569 || (id >= 26560 && id <= 26587))
+            BravoCompany::Sync(player);
+    }
+};
+
+class npc_redridge_bravo_companion : public CreatureScript
+{
+public:
+    npc_redridge_bravo_companion() : CreatureScript("npc_redridge_bravo_companion") { }
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        return creature->GetOwnerGUID() && creature->GetOwnerGUID() != player->GetGUID();
+    }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        uint32 check = 1000;
+        uint32 fireball = 1000;
+        uint32 flamestrike = 6000;
+        void Follow(Player* player)
+        {
+            uint8 slot = 0;
+            for (uint8 i = 0; i != 4; ++i)
+                if (me->GetEntry() == BravoCompany::Companions[i]) slot = i;
+            me->SetWalk(false);
+            me->SetSpeed(MOVE_RUN, player->GetSpeedRate(MOVE_RUN), true);
+            me->GetMotionMaster()->MoveFollow(player, 3.0f + slot, 1.0f + slot * 1.4f);
+        }
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            owner = summoner->GetGUID();
+            me->SetOwnerGUID(owner);
+            me->setFaction(summoner->getFaction());
+            me->SetReactState(REACT_DEFENSIVE);
+            if (Player* player = summoner->ToPlayer()) Follow(player);
+        }
+        void EnterEvadeMode() OVERRIDE
+        {
+            me->CombatStop(true);
+            me->DeleteThreatList();
+            if (Player* player = ObjectAccessor::GetPlayer(*me, owner)) Follow(player);
+        }
+        void JustDied(Unit* /*killer*/) OVERRIDE { me->DespawnOrUnsummon(1000); }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (check <= diff)
+            {
+                check = 1000;
+                if (!player || !BravoCompany::Active(player) || !me->IsWithinDistInMap(player, 120.0f))
+                { me->DespawnOrUnsummon(); return; }
+                if (!me->IsInCombat()) Follow(player);
+            }
+            else check -= diff;
+            if (player && !me->GetVictim())
+                if (Unit* target = player->getAttackerForHelper())
+                    if (me->IsValidAttackTarget(target) && me->IsWithinDistInMap(target, 40.0f)) AttackStart(target);
+            if (!UpdateVictim()) return;
+            if (me->GetEntry() == 43300)
+            {
+                if (me->HasUnitState(UNIT_STATE_CASTING)) return;
+                if (fireball > diff) fireball -= diff; else fireball = 0;
+                if (flamestrike > diff) flamestrike -= diff; else flamestrike = 0;
+                if (!flamestrike) { DoCastVictim(81030); flamestrike = 12000; }
+                else if (!fireball) { DoCastVictim(81029); fireball = 3000; }
+            }
+            DoMeleeAttackIfReady();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+// Only the released, owned Danforth accepts the turn-in. Other prisoners retain
+// the native quest dialogue and become companions when their rescue is rewarded.
+class npc_redridge_bravo_prisoner : public CreatureScript
+{
+public:
+    npc_redridge_bravo_prisoner() : CreatureScript("npc_redridge_bravo_prisoner") { }
+    bool OnGossipHello(Player* player, Creature* prisoner) OVERRIDE
+    {
+        if (prisoner->GetOwnerGUID())
+            return prisoner->GetOwnerGUID() != player->GetGUID();
+        return prisoner->GetEntry() == 43275;
+    }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        uint32 check = 1000;
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            owner = summoner->GetGUID();
+            me->SetOwnerGUID(owner);
+            me->RemoveAurasDueToSpell(81079);
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_NON_ATTACKABLE);
+            me->SetStandState(UNIT_STAND_STATE_STAND);
+            me->SetReactState(REACT_PASSIVE);
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (!owner) return;
+            if (check > diff) { check -= diff; return; }
+            check = 1000;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (!player || !player->IsAlive() || !me->IsWithinDistInMap(player, 100.0f) ||
+                !BravoCompany::InLog(player, 26562)) me->DespawnOrUnsummon();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class go_redridge_bravo_rescue : public GameObjectScript
+{
+public:
+    go_redridge_bravo_rescue() : GameObjectScript("go_redridge_bravo_rescue") { }
+    bool OnGossipHello(Player* player, GameObject* object) OVERRIDE
+    {
+        switch (object->GetEntry())
+        {
+            case 204388:
+                return player->GetQuestStatus(26573) != QUEST_STATUS_INCOMPLETE ||
+                    (!player->HasQuestForItem(58956) && !player->HasQuestForItem(58957));
+            case 204389:
+                return player->GetQuestStatus(26587) != QUEST_STATUS_INCOMPLETE || !player->HasQuestForItem(58950);
+            case 204383:
+            case 204393:
+            {
+                uint32 quest = object->GetEntry() == 204383 ? 26587 : 26560;
+                uint32 key = object->GetEntry() == 204383 ? 58950 : 58969;
+                if (BravoCompany::InLog(player, quest) && player->HasItemCount(key))
+                    object->UseDoorOrButton(10000);
+                return true;
+            }
+            case 204403:
+            {
+                if (!BravoCompany::InLog(player, 26562) || !player->HasItemCount(59033) || BravoCompany::Owned(player, 43275))
+                    return true;
+                Creature* bound = nullptr;
+                std::list<Creature*> prisoners;
+                GetCreatureListWithEntryInGrid(prisoners, object, 43275, 40.0f);
+                for (Creature* prisoner : prisoners)
+                    if (!prisoner->GetOwnerGUID() && prisoner->IsAlive()) { bound = prisoner; break; }
+                if (!bound) return true;
+                object->UseDoorOrButton(10000);
+                if (Creature* freed = player->SummonCreature(43275, bound->GetPositionX(), bound->GetPositionY(),
+                    bound->GetPositionZ(), bound->GetOrientation(), TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 300000))
+                {
+                    float z = player->GetMap()->GetWaterOrGroundLevel(bound->GetPositionX(),
+                        bound->GetPositionY(), bound->GetPositionZ());
+                    if (z > INVALID_HEIGHT && z < bound->GetPositionZ())
+                        freed->GetMotionMaster()->MoveJump(bound->GetPositionX(), bound->GetPositionY(), z, 5.0f, 3.0f);
+                    player->RemoveAurasDueToSpell(81080);
+                    freed->HandleEmoteCommand(EMOTE_ONESHOT_ROAR);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+class npc_redridge_rescued_oslow : public CreatureScript
+{
+public:
+    npc_redridge_rescued_oslow() : CreatureScript("npc_redridge_rescued_oslow") { }
+    bool OnGossipHello(Player* player, Creature* oslow) OVERRIDE
+    {
+        return oslow->GetOwnerGUID() != player->GetGUID() || !BravoCompany::Rewarded(player, 26520);
+    }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint32 check = 1000;
+        void Reset() OVERRIDE { me->SetReactState(REACT_PASSIVE); }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (check > diff) { check -= diff; return; }
+            check = 1000;
+            Player* player = ObjectAccessor::GetPlayer(*me, me->GetOwnerGUID());
+            if (!player || !player->IsAlive() || !me->IsWithinDistInMap(player, 100.0f) || BravoCompany::Rewarded(player, 26569))
+                me->DespawnOrUnsummon();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
 void AddSC_redridge_mountains()
 {
+    new player_redridge_bravo_company();
+    new npc_redridge_bravo_companion();
+    new npc_redridge_bravo_prisoner();
+    new npc_redridge_rescued_oslow();
+    new go_redridge_bravo_rescue();
     new go_redridge_supply_crate();
     new at_redridge_gnomecorder_transmission();
     new npc_redridge_foreman_oslow();
