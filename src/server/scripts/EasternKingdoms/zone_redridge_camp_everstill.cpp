@@ -226,6 +226,19 @@ public:
     struct AI : ScriptedAI
     {
         explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE
+        {
+            if (me->GetEntry() == 43607)
+                return player->GetQuestRewardStatus(Everstill::Detonation) && !player->GetQuestRewardStatus(26708);
+            if (me->GetEntry() == 43733)
+            {
+                if (!player->GetQuestRewardStatus(26694))
+                    return false;
+                bool atPost = player->GetQuestStatus(26708) == QUEST_STATUS_COMPLETE || player->GetQuestRewardStatus(26708);
+                return (me->GetHomePosition().GetPositionX() > -9400.0f) == atPost;
+            }
+            return true;
+        }
         void Reset() OVERRIDE
         {
             me->SetReactState(REACT_PASSIVE);
