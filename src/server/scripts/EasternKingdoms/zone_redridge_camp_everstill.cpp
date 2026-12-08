@@ -260,7 +260,7 @@ public:
         if (go->GetEntry() == 204424 || go->GetEntry() == 204425)
             return player->GetQuestStatus(26636) != QUEST_STATUS_INCOMPLETE ||
                 !player->HasQuestForItem(go->GetEntry() == 204424 ? 59152 : 59153);
-        if (go->GetEntry() == 9001001)
+        if (go->GetEntry() == 9001001 || go->GetEntry() == 204437)
             return player->GetQuestStatus(Everstill::Prisoners) != QUEST_STATUS_INCOMPLETE || player->HasItemCount(Everstill::HoldingKey);
         if (player->GetQuestStatus(Everstill::Prisoners) != QUEST_STATUS_INCOMPLETE || !player->HasItemCount(Everstill::HoldingKey))
             return true;
