@@ -3122,6 +3122,12 @@ void SpellMgr::LoadSpellInfoCorrections()
                 spellInfo->Effects[EFFECT_0].SpellClassMask = flag128(685904631, 1151048, 0, 0);
                 break;
 
+            case 60503: // Taste for Blood (buff)
+                // Its one proc charge was spent by the Overpower hit and removed every stack at once; Overpower
+                // takes one stack itself (spell_warr_overpower).
+                spellInfo->ProcCharges = 0;
+                spellInfo->ProcFlags = 0;
+                break;
             case 28200: // Ascendance (Talisman of Ascendance trinket)
                 spellInfo->ProcCharges = 6;
                 break;
