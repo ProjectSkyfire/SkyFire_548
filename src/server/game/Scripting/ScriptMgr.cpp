@@ -1874,8 +1874,12 @@ void ScriptMgr::OnGlobalAfterCast(Spell* spell)
 uint32 ScriptMgr::OnGlobalCheckCast(Spell* spell)
 {
     for (auto const& script : ScriptRegistry<GlobalScript>::ScriptPointerList)
-        if (uint32 result = script.second->OnCheckCast(spell)) return result;
-    return 0;
+    {
+        uint32 result = script.second->OnCheckCast(spell);
+        if (result != uint32(SpellCastResult::SPELL_CAST_OK))
+            return result;
+    }
+    return uint32(SpellCastResult::SPELL_CAST_OK);
 }
 
 void ScriptMgr::OnGlobalSpellCast(Spell* spell, bool skipCheck)

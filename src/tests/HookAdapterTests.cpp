@@ -21,6 +21,8 @@ class Probe : public GlobalScript
 public:
     bool blockSend = false, blockReceive = false, replaceOpcode = false;
     unsigned sends = 0, receives = 0, lifecycle = 0;
+    uint32 castResult = uint32(SpellCastResult::SPELL_CAST_OK);
+    uint32 OnCheckCast(Spell*) override { return castResult; }
     Probe() : GlobalScript("hook_adapter_probe") { }
     bool OnPacketSendFilter(WorldSession*, WorldPacket const&) override { ++sends; return !blockSend; }
     bool OnPacketReceiveFilter(WorldSession*, WorldPacket& packet) override
@@ -39,6 +41,13 @@ public:
     void OnBGCreate(Battleground*) override { ++lifecycle; }
     void OnBGDestroy(Battleground*) override { ++lifecycle; }
 };
+class CastProbe : public GlobalScript
+{
+public:
+    uint32 castResult = uint32(SpellCastResult::SPELL_CAST_OK);
+    CastProbe() : GlobalScript("hook_cast_probe") { }
+    uint32 OnCheckCast(Spell*) override { return castResult; }
+};
 class Allow : public GlobalScript
 {
 public:
@@ -52,8 +61,17 @@ int main()
     Check(sScriptMgr->OnAdapterTradeAccept(nullptr, nullptr), "Empty registry blocked trade");
     Check(sScriptMgr->OnAdapterSendMail(nullptr, 0), "Empty registry blocked mail");
     Check(sScriptMgr->OnAdapterGroupAccept(nullptr, nullptr), "Empty registry blocked group acceptance");
+    Check(sScriptMgr->OnGlobalCheckCast(nullptr) == uint32(SpellCastResult::SPELL_CAST_OK), "Empty cast registry rejected a valid spell");
     auto probe = new Probe();
     new Allow();
+    Check(sScriptMgr->OnGlobalCheckCast(nullptr) == uint32(SpellCastResult::SPELL_CAST_OK), "Default hook rejected a valid spell");
+    probe->castResult = uint32(SpellCastResult::SPELL_FAILED_NOT_READY);
+    Check(sScriptMgr->OnGlobalCheckCast(nullptr) == probe->castResult, "Spell rejection was lost");
+    probe->castResult = uint32(SpellCastResult::SPELL_CAST_OK);
+    auto later = new CastProbe();
+    later->castResult = uint32(SpellCastResult::SPELL_FAILED_BAD_TARGETS);
+    Check(sScriptMgr->OnGlobalCheckCast(nullptr) == later->castResult, "Earlier success hid a later spell rejection");
+    later->castResult = uint32(SpellCastResult::SPELL_CAST_OK);
     Check(!sScriptMgr->OnAdapterTradeAccept(nullptr, nullptr), "Later allow overrode a trade veto");
     Check(!sScriptMgr->OnAdapterSendMail(nullptr, 0), "Later allow overrode a mail veto");
     Check(!sScriptMgr->OnAdapterGroupAccept(nullptr, nullptr), "Later allow overrode an invite veto");
@@ -89,5 +107,6 @@ int main()
     Check(probe->lifecycle == 4, "Battleground lifecycle dispatch missing");
     sScriptMgr->Unload();
     Check(sScriptMgr->OnAdapterTradeAccept(nullptr, nullptr), "Unload retained a veto handler");
+    Check(sScriptMgr->OnGlobalCheckCast(nullptr) == uint32(SpellCastResult::SPELL_CAST_OK), "Unloaded cast hooks rejected a valid spell");
     std::cout << "Native hook adapters, vetoes, payload replacement, and gossip lifecycle passed\n";
 }

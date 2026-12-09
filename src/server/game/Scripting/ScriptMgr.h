@@ -350,7 +350,7 @@ public:
     virtual bool OnAreaTrigger(Player* player, AreaTriggerEntry const* trigger) { return false; }
     virtual void OnBeforeCast(Spell* spell) {  }
     virtual void OnAfterCast(Spell* spell) {  }
-    virtual uint32 OnCheckCast(Spell* spell) { return 0; }
+    virtual uint32 OnCheckCast(Spell* spell) { return uint32(SpellCastResult::SPELL_CAST_OK); }
     virtual void OnSpellCast(Spell* spell, bool skipCheck) {  }
     virtual void OnObjectAreaTargetSelect(Spell* spell, uint8 index, std::list<WorldObject*>& targets) {  }
     virtual void OnObjectTargetSelect(Spell* spell, uint8 index, WorldObject*& target) {  }
