@@ -195,6 +195,8 @@ struct Mail
         return false;
     }
 
+    bool IsPendingAuctionSalePaymentFor(uint32 playerGuid, time_t now) const;
+
     bool HasItems() const { return !items.empty(); }
 };
 

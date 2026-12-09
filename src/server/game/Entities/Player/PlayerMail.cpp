@@ -4,6 +4,7 @@
 */
 
 #include "Player.h"
+#include "DatabaseEnv.h"
 #include "Item.h"
 #include "Mail.h"
 #include "WorldPacket.h"
@@ -101,4 +102,38 @@ void Player::AddMItem(Item* it)
 bool Player::RemoveMItem(uint32 id)
 {
     return mMitems.erase(id) ? true : false;
+}
+
+
+uint32 Player::DeliverPendingAuctionPayments()
+{
+    if (!m_mailsLoaded)
+        _LoadMail();
+
+    time_t now = time(nullptr);
+    uint32 delivered = 0;
+    SQLTransaction trans = CharacterDatabase.BeginTransaction();
+    for (Mail* mail : m_mail)
+    {
+        if (!mail->IsPendingAuctionSalePaymentFor(GetGUIDLow(), now))
+            continue;
+
+        PreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_UPD_AUCTION_MAIL_DELIVERY);
+        stmt->setUInt32(0, uint32(now));
+        stmt->setUInt32(1, mail->messageID);
+        stmt->setUInt32(2, GetGUIDLow());
+        trans->Append(stmt);
+        mail->deliver_time = now;
+        mail->state = MailState::MAIL_STATE_CHANGED;
+        ++delivered;
+    }
+
+    if (delivered)
+    {
+        CharacterDatabase.CommitTransaction(trans);
+        m_mailsUpdated = true;
+        UpdateNextMailTimeAndUnreads();
+        SendNewMail();
+    }
+    return delivered;
 }

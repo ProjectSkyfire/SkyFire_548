@@ -268,3 +268,18 @@ void MailDraft::SendMailTo(SQLTransaction& trans, MailReceiver const& receiver, 
         deleteIncludedItems(temp);
     }
 }
+
+
+bool Mail::IsPendingAuctionSalePaymentFor(uint32 playerGuid, time_t now) const
+{
+    if (receiver != playerGuid || messageType != MAIL_AUCTION || !money || COD || HasItems() ||
+        state == MailState::MAIL_STATE_DELETED || deliver_time <= now || expire_time <= now)
+        return false;
+
+    // Auction subjects are item:random-property:response:auction:count.
+    auto first = subject.find(':');
+    auto second = first == std::string::npos ? first : subject.find(':', first + 1);
+    auto third = second == std::string::npos ? second : subject.find(':', second + 1);
+    return third != std::string::npos && subject.substr(second + 1, third - second - 1) ==
+        std::to_string(std::to_underlying(MailAuctionAnswer::AUCTION_SUCCESSFUL));
+}
