@@ -16,16 +16,16 @@ public:
     {
         static std::vector<ChatCommand> mailCommands =
         {
-            { "now", rbac::RBAC_PERM_COMMAND_SEND_MAIL, false, &HandleMailNow,
+            { "now", rbac::RBAC_PERM_COMMAND_AUCTION_MAIL_NOW, false, &HandleMailNow,
                 "Syntax: .auction mail now - Deliver your pending auction-sale payments immediately." },
         };
         static std::vector<ChatCommand> auctionCommands =
         {
-            { "mail", rbac::RBAC_PERM_COMMAND_SEND_MAIL, false, nullptr, "", mailCommands },
+            { "mail", rbac::RBAC_PERM_COMMAND_AUCTION_MAIL_NOW, false, nullptr, "", mailCommands },
         };
         static std::vector<ChatCommand> commands =
         {
-            { "auction", rbac::RBAC_PERM_COMMAND_SEND_MAIL, false, nullptr, "", auctionCommands },
+            { "auction", rbac::RBAC_PERM_COMMAND_AUCTION_MAIL_NOW, false, nullptr, "", auctionCommands },
         };
         return commands;
     }
@@ -33,7 +33,7 @@ public:
     static bool HandleMailNow(ChatHandler* handler, char const* args)
     {
         WorldSession* session = handler->GetSession();
-        if (!session || session->GetSecurity() < AccountTypes::SEC_GAMEMASTER || (args && *args))
+        if (!session || !session->HasPermission(rbac::RBAC_PERM_COMMAND_AUCTION_MAIL_NOW) || (args && *args))
             return false;
 
         // Always the caller, regardless of the currently selected character.
