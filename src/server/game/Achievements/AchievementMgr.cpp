@@ -2009,6 +2009,7 @@ void AchievementMgr<Player>::CompletedAchievement(AchievementEntry const* achiev
         draft.SendMailTo(trans, GetOwner(), MailSender(MAIL_CREATURE, reward->sender));
         CharacterDatabase.CommitTransaction(trans);
     }
+    sScriptMgr->OnAdapterAchievementComplete(GetOwner(), achievement->ID);
 }
 
 template<>

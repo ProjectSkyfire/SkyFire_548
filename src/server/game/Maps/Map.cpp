@@ -487,7 +487,8 @@ bool Map::EnsureGridLoaded(const Cell& cell)
         // Add resurrectable corpses to world object list in grid
         sObjectAccessor->AddCorpsesToGrid(GridCoord(cell.GridX(), cell.GridY()), grid->GetGridType(cell.CellX(), cell.CellY()), this);
         Balance();
-        return true;
+        sScriptMgr->OnAdapterGridLoad(this);
+    return true;
     }
 
     return false;
@@ -1543,6 +1544,7 @@ bool Map::UnloadGrid(NGridType& ngrid, bool unloadAll)
         GridMaps[gx][gy] = NULL;
     }
     SF_LOG_DEBUG("maps", "Unloading grid[%u, %u] for map %u finished", x, y, GetId());
+    sScriptMgr->OnAdapterGridUnload(this);
     return true;
 }
 
@@ -3377,6 +3379,7 @@ BattlegroundMap::~BattlegroundMap()
 {
     if (m_bg)
     {
+        sScriptMgr->OnAdapterBGDestroy(m_bg);
         //unlink to prevent crash, always unlink all pointer reference before destruction
         m_bg->SetBgMap(NULL);
         m_bg = NULL;

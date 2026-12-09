@@ -555,6 +555,30 @@ public:
     void ReSetTimer() { m_timer = m_casttime > 0 ? m_casttime : 0; }
     bool IsNextMeleeSwingSpell() const;
     bool IsTriggered() const { return _triggeredCastFlags & TRIGGERED_FULL_MASK; }
+    bool IsIgnoringCooldowns() const { return (_triggeredCastFlags & TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD) != 0; }
+    bool IsProcDisabled() const { return (_triggeredCastFlags & TRIGGERED_DISALLOW_PROC_EVENTS) != 0; }
+    bool IsTriggeredByAura(SpellInfo const* info) const { return m_triggeredByAuraSpell == info; }
+    uint8 GetRuneState() const { return m_runesState; }
+    void SetRuneState(uint8 state) { m_runesState = state; }
+    uint32 GetUnitTargetCountForEffect(uint8 index) const
+    {
+        if (index >= MAX_SPELL_EFFECTS) return 0;
+        uint32 count = 0; for (auto const& target : m_UniqueTargetInfo) if (target.effectMask & (1u << index)) ++count;
+        return count;
+    }
+    uint32 GetGameObjectTargetCountForEffect(uint8 index) const
+    {
+        if (index >= MAX_SPELL_EFFECTS) return 0;
+        uint32 count = 0; for (auto const& target : m_UniqueGOTargetInfo) if (target.effectMask & (1u << index)) ++count;
+        return count;
+    }
+    uint32 GetItemTargetCountForEffect(uint8 index) const
+    {
+        if (index >= MAX_SPELL_EFFECTS) return 0;
+        uint32 count = 0; for (auto const& target : m_UniqueItemInfo) if (target.effectMask & (1u << index)) ++count;
+        return count;
+    }
+
     bool IsChannelActive() const { return m_caster->GetUInt32Value(UNIT_FIELD_CHANNEL_SPELL) != 0; }
     bool IsAutoActionResetSpell() const;
 

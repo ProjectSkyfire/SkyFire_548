@@ -223,6 +223,7 @@ void WorldSession::HandleLootMoneyOpcode(WorldPacket& /*recvData*/)
             for (std::vector<Player*>::const_iterator i = playersNear.begin(); i != playersNear.end(); ++i)
             {
                 (*i)->ModifyMoney(goldPerPlayer);
+                sScriptMgr->OnAdapterLootMoney(*i, goldPerPlayer);
                 (*i)->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_LOOT_MONEY, goldPerPlayer);
 
                 if (Guild* guild = sGuildMgr->GetGuildById((*i)->GetGuildId()))
@@ -239,6 +240,7 @@ void WorldSession::HandleLootMoneyOpcode(WorldPacket& /*recvData*/)
         else
         {
             player->ModifyMoney(loot->gold);
+            sScriptMgr->OnAdapterLootMoney(player, loot->gold);
             player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_LOOT_MONEY, loot->gold);
 
             if (Guild* guild = sGuildMgr->GetGuildById(player->GetGuildId()))

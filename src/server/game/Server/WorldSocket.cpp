@@ -281,8 +281,9 @@ bool WorldSocket::IsValidSocket(void) const
     return m_Socket && m_Socket->is_open();
 }
 
-int WorldSocket::SendPacket(WorldPacket const& pct)
+int WorldSocket::SendPacket(WorldPacket const& pct, bool filter)
 {
+    if (filter && !sScriptMgr->OnAdapterPacketSendFilter(nullptr, pct)) return 0;
     GuardType Guard(m_SendLock);
 
     if (m_Closed)
@@ -814,6 +815,10 @@ int WorldSocket::ProcessIncoming(WorldPacket* new_pct)
         if (session)
             SF_LOG_TRACE("network.opcode", "C->S: %s %s", session->GetPlayerInfo().c_str(), opcodeName.c_str());
     });
+
+    if (opcode == CMSG_PING || opcode == CMSG_AUTH_SESSION || opcode == CMSG_AUTH_CONTINUED_SESSION ||
+        opcode == CMSG_KEEP_ALIVE || opcode == CMSG_LOG_DISCONNECT || opcode == MSG_VERIFY_CONNECTIVITY || opcode == CMSG_ENABLE_NAGLE)
+        if (!sScriptMgr->OnAdapterPacketReceiveFilter(nullptr, *new_pct)) return 0;
 
     try
     {

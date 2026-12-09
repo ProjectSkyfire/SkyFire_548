@@ -1,3 +1,5 @@
+#include <memory>
+#include <unordered_map>
 /*
 * This file is part of Project SkyFire https://www.projectskyfire.org.
 * See LICENSE.md file for Copyright information
@@ -242,6 +244,9 @@ class Map : public GridRefManager<NGridType>
 {
     friend class MapReference;
 public:
+    // Module-owned data follows the object's lifetime without linking the core to Lua.
+    std::unordered_map<std::string, std::shared_ptr<void>> scriptData;
+
     Map(uint32 id, time_t, uint32 InstanceId, uint8 SpawnMode, Map* _parent = NULL);
     virtual ~Map();
 

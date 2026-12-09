@@ -653,6 +653,22 @@ void WorldSession::HandleGossipSelectOptionOpcode(WorldPacket& recvData)
 
     GossipSelectOptionRequest request = ReadGossipSelectOptionRequest(recvData, _player);
 
+    if (IS_ITEM_GUID(request.guid) || uint64(request.guid) == _player->GetGUID())
+    {
+        auto& menu = _player->PlayerTalkClass->GetGossipMenu();
+        if (_player->PlayerTalkClass->GetGossipSource() != uint64(request.guid) ||
+            menu.GetMenuId() != request.menuId || !menu.GetItem(request.gossipListId)) return;
+        uint32 sender = menu.GetMenuItemSender(request.gossipListId);
+        uint32 action = menu.GetMenuItemAction(request.gossipListId);
+        if (IS_ITEM_GUID(request.guid))
+        {
+            if (Item* item = _player->GetItemByGuid(request.guid))
+                sScriptMgr->OnAdapterItemGossipSelected(_player, item, sender, action, request.code);
+        }
+        else sScriptMgr->OnAdapterPlayerGossipSelected(_player, request.menuId, sender, action, request.code);
+        return;
+    }
+
     Creature* unit = NULL;
     GameObject* go = NULL;
     if (IS_CRE_OR_VEH_GUID(request.guid))

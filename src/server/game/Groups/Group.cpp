@@ -169,6 +169,7 @@ bool Group::Create(Player* leader)
     else if (!AddMember(leader))
         return false;
 
+    sScriptMgr->OnAdapterGroupCreate(this, m_leaderGuid, uint8(m_groupType));
     return true;
 }
 

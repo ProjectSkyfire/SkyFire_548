@@ -3,6 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
+#include "ScriptMgr.h"
 #include "AccountMgr.h"
 #include "DatabaseEnv.h"
 #include "DBCStores.h"
@@ -599,6 +600,7 @@ void WorldSession::HandleSendMail(WorldPacket& recvData)
 
     player->SendMailResult(0, MAIL_SEND, MAIL_OK);
 
+    if (!sScriptMgr->OnAdapterSendMail(player, receiverGuid)) { player->SendMailResult(0, MAIL_SEND, MAIL_ERR_INTERNAL_ERROR); return; }
     player->ModifyMoney(-int64(reqmoney));
     player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GOLD_SPENT_FOR_MAIL, cost);
 

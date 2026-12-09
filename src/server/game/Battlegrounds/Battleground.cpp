@@ -153,6 +153,7 @@ m_PrematureCountDown(false), m_PrematureCountDownTimer(0), m_HonorMode(BGHonorMo
 
 Battleground::~Battleground()
 {
+    if (FindBgMap()) sScriptMgr->OnAdapterBGDestroy(this);
     // remove objects and creatures
     // (this is done automatically in mapmanager update, when the instance is reset after the reset time)
     uint32 size = uint32(BgCreatures.size());
@@ -492,6 +493,7 @@ inline void Battleground::_ProcessJoin(uint32 diff)
 
         SendWarningToAll(StartMessageIds[BG_STARTING_EVENT_FOURTH]);
         SetStatus(STATUS_IN_PROGRESS);
+        sScriptMgr->OnAdapterBGStart(this);
         SetStartDelayTime(StartDelayTimes[BG_STARTING_EVENT_FOURTH]);
 
         // Remove preparation
@@ -947,6 +949,7 @@ void Battleground::EndBattleground(uint32 winner)
 
     if (winmsg_id)
         SendMessageToAll(winmsg_id, ChatMsg::CHAT_MSG_BG_SYSTEM_NEUTRAL);
+    sScriptMgr->OnAdapterBGEnd(this, winner);
 }
 
 uint32 Battleground::GetBonusHonorFromKill(uint32 kills) const

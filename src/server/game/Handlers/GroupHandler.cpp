@@ -3,6 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
+#include "ScriptMgr.h"
 #include "Common.h"
 #include "DatabaseEnv.h"
 #include "Group.h"
@@ -265,6 +266,7 @@ void WorldSession::HandleGroupInviteResponseOpcode(WorldPacket& recvData)
     if (accept)
     {
         // Remove player from invitees in any case
+        if (!sScriptMgr->OnAdapterGroupAccept(group, GetPlayer())) return;
         group->RemoveInvite(GetPlayer());
 
         if (group->GetLeaderGUID() == GetPlayer()->GetGUID())

@@ -1474,6 +1474,7 @@ bool Player::CanShareQuest(uint32 quest_id) const
 
 void Player::SetQuestStatus(uint32 quest_id, QuestStatus status)
 {
+    bool const changed = GetQuestStatus(quest_id) != status;
     if (sObjectMgr->GetQuestTemplate(quest_id))
     {
         m_QuestStatus[quest_id].Status = status;
@@ -1506,6 +1507,7 @@ void Player::SetQuestStatus(uint32 quest_id, QuestStatus status)
 
     UpdateForQuestWorldObjects();
     UpdatePhasing();
+    if (changed && sObjectMgr->GetQuestTemplate(quest_id)) sScriptMgr->OnAdapterQuestStatusChanged(this, quest_id, uint8(status));
 }
 
 void Player::RemoveActiveQuest(uint32 quest_id)

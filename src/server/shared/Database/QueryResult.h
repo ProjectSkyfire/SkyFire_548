@@ -24,6 +24,12 @@ public:
     bool NextRow();
     uint64 GetRowCount() const { return _rowCount; }
     uint32 GetFieldCount() const { return _fieldCount; }
+    MYSQL_FIELD const& GetFieldMetadata(uint32 index) const
+    {
+        ASSERT(index < _fieldCount);
+        return _fields[index];
+    }
+
 
     Field* Fetch() const { return _currentRow; }
     const Field& operator [] (uint32 index) const

@@ -23,6 +23,13 @@ class Battlefield;
 class BattlegroundMap;
 class Channel;
 class ChatCommand;
+class DamageInfo;
+class Battleground;
+struct SpellDestination;
+class Aura;
+class AuraEffect;
+class DispelInfo;
+class ProcEventInfo;
 class Creature;
 class CreatureAI;
 class DynamicObject;
@@ -317,6 +324,114 @@ public:
 
     // Called when a player leaves the map.
     virtual void OnPlayerLeave(TMap* /*map*/, Player* /*player*/) { }
+};
+
+// Global lifecycle hooks for modules, independent of database-bound map scripts.
+class GlobalScript : public ScriptObject
+{
+protected:
+    GlobalScript(char const* name);
+public:
+    virtual bool OnCommand(Player* /*player*/, char const* /*text*/) { return true; }
+    virtual void OnMapCreate(Map* /*map*/) { }
+    virtual void OnMapDestroy(Map* /*map*/) { }
+    virtual void OnMapUpdate(Map* /*map*/, uint32 /*diff*/) { }
+    virtual InstanceScript* GetInstanceScript(InstanceMap* /*map*/) { return nullptr; }
+    virtual CreatureAI* GetCreatureAI(Creature* /*creature*/) { return nullptr; }
+    virtual GameObjectAI* GetGameObjectAI(GameObject* /*object*/) { return nullptr; }
+    virtual bool OnGossipHello(Player* player, Creature* creature) { return false; }
+    virtual bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) { return false; }
+    virtual bool OnGossipSelectCode(Player* player, Creature* creature, uint32 sender, uint32 action, const char* code) { return false; }
+    virtual bool OnQuestAccept(Player* player, Creature* creature, Quest const* quest) { return false; }
+    virtual bool OnQuestReward(Player* player, Creature* creature, Quest const* quest, uint32 opt) { return false; }
+    virtual bool OnQuestAccept(Player* player, Item* item, Quest const* quest) { return false; }
+    virtual bool OnItemUse(Player* player, Item* item, SpellCastTargets const& targets) { return false; }
+    virtual bool OnItemExpire(Player* player, ItemTemplate const* proto) { return false; }
+    virtual bool OnAreaTrigger(Player* player, AreaTriggerEntry const* trigger) { return false; }
+    virtual void OnBeforeCast(Spell* spell) {  }
+    virtual void OnAfterCast(Spell* spell) {  }
+    virtual uint32 OnCheckCast(Spell* spell) { return 0; }
+    virtual void OnSpellCast(Spell* spell, bool skipCheck) {  }
+    virtual void OnObjectAreaTargetSelect(Spell* spell, uint8 index, std::list<WorldObject*>& targets) {  }
+    virtual void OnObjectTargetSelect(Spell* spell, uint8 index, WorldObject*& target) {  }
+    virtual void OnDestinationTargetSelect(Spell* spell, uint8 index, SpellDestination& target) {  }
+    virtual void OnBeforeSpellHit(Spell* spell, uint8 miss) {  }
+    virtual void OnSpellHit(Spell* spell) {  }
+    virtual void OnAfterSpellHit(Spell* spell) {  }
+    virtual bool OnEffectLaunch(Spell* spell, uint8 index, uint8 mode, bool preventDefault) { return preventDefault; }
+    virtual bool OnEffectLaunchTarget(Spell* spell, uint8 index, uint8 mode, bool preventDefault) { return preventDefault; }
+    virtual bool OnEffectHit(Spell* spell, uint8 index, uint8 mode, bool preventDefault) { return preventDefault; }
+    virtual bool OnEffectHitTarget(Spell* spell, uint8 index, uint8 mode, bool preventDefault) { return preventDefault; }
+    virtual void OnAuraDispel(Aura* aura, DispelInfo* info) {  }
+    virtual bool OnAuraApplication(Aura* aura, AuraEffect const* effect, Unit* target, uint8 mode, bool apply) { return false; }
+    virtual bool OnPeriodicTick(Aura* aura, AuraEffect const* effect, Unit* target) { return false; }
+    virtual void OnPeriodicUpdate(Aura* aura, AuraEffect const* effect) {  }
+    virtual void OnAuraCalcAmount(Aura* aura, AuraEffect const* effect, int32& amount, bool& recalculate) {  }
+    virtual void OnCalcPeriodic(Aura* aura, AuraEffect const* effect, bool& periodic, int32& amplitude) {  }
+    virtual bool OnAuraCanProc(Aura* aura, ProcEventInfo& info) { return true; }
+    virtual bool OnAuraProc(Aura* aura, ProcEventInfo& info) { return false; }
+    virtual bool OnChat(Player* player, ChatMsg type, Language lang, std::string& msg) { return true; }
+    virtual bool OnChat(Player* player, ChatMsg type, Language lang, std::string& msg, Player* receiver) { return true; }
+    virtual bool OnChat(Player* player, ChatMsg type, Language lang, std::string& msg, Group* group) { return true; }
+    virtual bool OnChat(Player* player, ChatMsg type, Language lang, std::string& msg, Guild* guild) { return true; }
+    virtual bool OnChat(Player* player, ChatMsg type, Language lang, std::string& msg, Channel* channel) { return true; }
+    virtual void OnRepop(Player* player) {  }
+    virtual void OnLearnSpell(Player* player, uint32 spell) {  }
+    virtual void OnLearnTalents(Player* player, uint32 talent, uint32 rank, uint32 spell) {  }
+    virtual void OnUpdateArea(Player* player, uint32 oldArea, uint32 newArea) {  }
+    virtual void OnSkillChange(Player* player, uint32 skill, uint32& value) {  }
+    virtual void OnPlayerEnterCombat(Player* player, Unit* enemy) {  }
+    virtual void OnPlayerLeaveCombat(Player* player) {  }
+    virtual void OnPlayerKilledByEnvironment(Player* player, uint8 type) {  }
+    virtual void OnAchievementComplete(Player* player, uint32 achievement) {  }
+    virtual void OnDiscoverArea(Player* player, uint32 area) {  }
+    virtual void OnQuestStatusChanged(Player* player, uint32 quest, uint8 status) {  }
+    virtual void OnQuestAbandon(Player* player, uint32 quest) {  }
+    virtual void OnResurrected(Player* player) {  }
+    virtual bool OnPacketReceiveFilter(WorldSession* session, WorldPacket& packet) { return true; }
+    virtual bool OnPacketSendFilter(WorldSession* session, WorldPacket const& packet) { return true; }
+    virtual void OnBGCreate(Battleground* bg) {  }
+    virtual void OnBGStart(Battleground* bg) {  }
+    virtual void OnBGDestroy(Battleground* bg) {  }
+    virtual void OnBGEnd(Battleground* bg, uint32 winner) {  }
+    virtual void OnGroupCreate(Group* group, uint64 leader, uint8 type) {  }
+    virtual bool OnGroupAccept(Group* group, Player* player) { return true; }
+    virtual bool OnTradeInit(Player* player, Player* target) { return true; }
+    virtual bool OnTradeAccept(Player* player, Player* target) { return true; }
+    virtual bool OnSendMail(Player* player, uint64 recipient) { return true; }
+    virtual void OnItemAdded(Player* player, Item* item) {  }
+    virtual void OnItemRemoved(Player* player, Item* item) {  }
+    virtual void OnItemEquipped(Player* player, Item* item, uint8 slot) {  }
+    virtual void OnItemUnequipped(Player* player, Item* item, uint8 slot) {  }
+    virtual uint32 OnCanUseItem(Player const* player, uint32 item) { return 0; }
+    virtual void OnLootReceived(Player* player, Item* item, uint32 count) {  }
+    virtual void OnLootMoney(Player* player, uint32 amount) {  }
+    virtual void OnCreatureAdded(Creature* object) {  }
+    virtual void OnCreatureRemoved(Creature* object) {  }
+    virtual void OnCreatureDeleted(Creature* object) {  }
+    virtual void OnGameObjectAdded(GameObject* object) {  }
+    virtual void OnGameObjectRemoved(GameObject* object) {  }
+    virtual void OnGameObjectDeleted(GameObject* object) {  }
+    virtual void OnMapPlayerEnter(Map* map, Player* player) {  }
+    virtual void OnMapPlayerLeave(Map* map, Player* player) {  }
+    virtual void OnObjectDamaged(GameObject* object, Player* player) {  }
+    virtual void OnObjectDestroyed(GameObject* object, Player* player) {  }
+    virtual void OnObjectStateChanged(GameObject* object, uint32 state) {  }
+    virtual void OnObjectLootChanged(GameObject* object, uint32 state) {  }
+    virtual bool OnObjectUse(Player* player, GameObject* object) { return false; }
+    virtual void OnDummyItem(Unit* caster, uint32 spell, uint8 index, Item* target) {  }
+    virtual void OnDummyCreature(Unit* caster, uint32 spell, uint8 index, Creature* target) {  }
+    virtual void OnDummyGameObject(Unit* caster, uint32 spell, uint8 index, GameObject* target) {  }
+    virtual void OnWeatherChanged(Weather* weather, uint32 state, float grade) {  }
+    virtual void OnCreatureDialog(Player* player, Creature* object) {  }
+    virtual void OnGameObjectDialog(Player* player, GameObject* object) {  }
+    virtual void OnEffectCalcAbsorb(Spell* spell, DamageInfo const& info, uint32& resist, int32& absorb) {  }
+    virtual void OnItemGossipSelected(Player* player, Item* item, uint32 sender, uint32 action, std::string const& code) {  }
+    virtual void OnPlayerGossipSelected(Player* player, uint32 menu, uint32 sender, uint32 action, std::string const& code) {  }
+    virtual void OnGameEventStart(uint32 event) {  }
+    virtual void OnGameEventStop(uint32 event) {  }
+    virtual void OnGridLoad(Map* map) {  }
+    virtual void OnGridUnload(Map* map) {  }
 };
 
 class WorldMapScript : public ScriptObject, public MapScript<Map>
@@ -986,8 +1101,88 @@ public: /* Initialization */
     /* OutdoorPvPScript */
     OutdoorPvP* CreateOutdoorPvP(OutdoorPvPData const* data);
 
+    void OnGlobalBeforeCast(Spell* spell);
+    void OnGlobalAfterCast(Spell* spell);
+    uint32 OnGlobalCheckCast(Spell* spell);
+    void OnGlobalSpellCast(Spell* spell, bool skipCheck);
+    void OnGlobalObjectAreaTargetSelect(Spell* spell, uint8 index, std::list<WorldObject*>& targets);
+    void OnGlobalObjectTargetSelect(Spell* spell, uint8 index, WorldObject*& target);
+    void OnGlobalDestinationTargetSelect(Spell* spell, uint8 index, SpellDestination& target);
+    void OnGlobalBeforeSpellHit(Spell* spell, uint8 miss);
+    void OnGlobalSpellHit(Spell* spell);
+    void OnGlobalAfterSpellHit(Spell* spell);
+    bool OnGlobalEffectLaunch(Spell* spell, uint8 index, uint8 mode, bool preventDefault);
+    bool OnGlobalEffectLaunchTarget(Spell* spell, uint8 index, uint8 mode, bool preventDefault);
+    bool OnGlobalEffectHit(Spell* spell, uint8 index, uint8 mode, bool preventDefault);
+    bool OnGlobalEffectHitTarget(Spell* spell, uint8 index, uint8 mode, bool preventDefault);
+    void OnGlobalAuraDispel(Aura* aura, DispelInfo* info);
+    bool OnGlobalAuraApplication(Aura* aura, AuraEffect const* effect, Unit* target, uint8 mode, bool apply);
+    bool OnGlobalPeriodicTick(Aura* aura, AuraEffect const* effect, Unit* target);
+    void OnGlobalPeriodicUpdate(Aura* aura, AuraEffect const* effect);
+    void OnGlobalAuraCalcAmount(Aura* aura, AuraEffect const* effect, int32& amount, bool& recalculate);
+    void OnGlobalCalcPeriodic(Aura* aura, AuraEffect const* effect, bool& periodic, int32& amplitude);
+    bool OnGlobalAuraCanProc(Aura* aura, ProcEventInfo& info);
+    bool OnGlobalAuraProc(Aura* aura, ProcEventInfo& info);
+    void OnAdapterRepop(Player* player);
+    void OnAdapterLearnSpell(Player* player, uint32 spell);
+    void OnAdapterLearnTalents(Player* player, uint32 talent, uint32 rank, uint32 spell);
+    void OnAdapterUpdateArea(Player* player, uint32 oldArea, uint32 newArea);
+    void OnAdapterSkillChange(Player* player, uint32 skill, uint32& value);
+    void OnAdapterPlayerEnterCombat(Player* player, Unit* enemy);
+    void OnAdapterPlayerLeaveCombat(Player* player);
+    void OnAdapterPlayerKilledByEnvironment(Player* player, uint8 type);
+    void OnAdapterAchievementComplete(Player* player, uint32 achievement);
+    void OnAdapterDiscoverArea(Player* player, uint32 area);
+    void OnAdapterQuestStatusChanged(Player* player, uint32 quest, uint8 status);
+    void OnAdapterQuestAbandon(Player* player, uint32 quest);
+    void OnAdapterResurrected(Player* player);
+    bool OnAdapterPacketReceiveFilter(WorldSession* session, WorldPacket& packet);
+    bool OnAdapterPacketSendFilter(WorldSession* session, WorldPacket const& packet);
+    void OnAdapterBGCreate(Battleground* bg);
+    void OnAdapterBGStart(Battleground* bg);
+    void OnAdapterBGDestroy(Battleground* bg);
+    void OnAdapterBGEnd(Battleground* bg, uint32 winner);
+    void OnAdapterGroupCreate(Group* group, uint64 leader, uint8 type);
+    bool OnAdapterGroupAccept(Group* group, Player* player);
+    bool OnAdapterTradeInit(Player* player, Player* target);
+    bool OnAdapterTradeAccept(Player* player, Player* target);
+    bool OnAdapterSendMail(Player* player, uint64 recipient);
+    void OnAdapterItemAdded(Player* player, Item* item);
+    void OnAdapterItemRemoved(Player* player, Item* item);
+    void OnAdapterItemEquipped(Player* player, Item* item, uint8 slot);
+    void OnAdapterItemUnequipped(Player* player, Item* item, uint8 slot);
+    uint32 OnAdapterCanUseItem(Player const* player, uint32 item);
+    void OnAdapterLootReceived(Player* player, Item* item, uint32 count);
+    void OnAdapterLootMoney(Player* player, uint32 amount);
+    void OnAdapterCreatureAdded(Creature* object);
+    void OnAdapterCreatureRemoved(Creature* object);
+    void OnAdapterCreatureDeleted(Creature* object);
+    void OnAdapterGameObjectAdded(GameObject* object);
+    void OnAdapterGameObjectRemoved(GameObject* object);
+    void OnAdapterGameObjectDeleted(GameObject* object);
+    void OnAdapterMapPlayerEnter(Map* map, Player* player);
+    void OnAdapterMapPlayerLeave(Map* map, Player* player);
+    void OnAdapterObjectDamaged(GameObject* object, Player* player);
+    void OnAdapterObjectDestroyed(GameObject* object, Player* player);
+    void OnAdapterObjectStateChanged(GameObject* object, uint32 state);
+    void OnAdapterObjectLootChanged(GameObject* object, uint32 state);
+    bool OnAdapterObjectUse(Player* player, GameObject* object);
+    void OnAdapterDummyItem(Unit* caster, uint32 spell, uint8 index, Item* target);
+    void OnAdapterDummyCreature(Unit* caster, uint32 spell, uint8 index, Creature* target);
+    void OnAdapterDummyGameObject(Unit* caster, uint32 spell, uint8 index, GameObject* target);
+    void OnAdapterWeatherChanged(Weather* weather, uint32 state, float grade);
+    void OnAdapterCreatureDialog(Player* player, Creature* object);
+    void OnAdapterGameObjectDialog(Player* player, GameObject* object);
+    void OnAdapterEffectCalcAbsorb(Spell* spell, DamageInfo const& info, uint32& resist, int32& absorb);
+    void OnAdapterItemGossipSelected(Player* player, Item* item, uint32 sender, uint32 action, std::string const& code);
+    void OnAdapterPlayerGossipSelected(Player* player, uint32 menu, uint32 sender, uint32 action, std::string const& code);
+    void OnAdapterGameEventStart(uint32 event);
+    void OnAdapterGameEventStop(uint32 event);
+    void OnAdapterGridLoad(Map* map);
+    void OnAdapterGridUnload(Map* map);
     /* CommandScript */
     std::vector<ChatCommand> GetChatCommands();
+    bool OnBeforeCommand(Player* player, char const* text);
 
     /* WeatherScript */
     void OnWeatherChange(Weather* weather, WeatherState state, float grade);
@@ -1037,11 +1232,11 @@ public: /* Initialization */
     void OnPlayerDuelRequest(Player* target, Player* challenger);
     void OnPlayerDuelStart(Player* player1, Player* player2);
     void OnPlayerDuelEnd(Player* winner, Player* loser, DuelCompleteType type);
-    void OnPlayerChat(Player* player, ChatMsg type, Language lang, std::string& msg);
-    void OnPlayerChat(Player* player, ChatMsg type, Language lang, std::string& msg, Player* receiver);
-    void OnPlayerChat(Player* player, ChatMsg type, Language lang, std::string& msg, Group* group);
-    void OnPlayerChat(Player* player, ChatMsg type, Language lang, std::string& msg, Guild* guild);
-    void OnPlayerChat(Player* player, ChatMsg type, Language lang, std::string& msg, Channel* channel);
+    bool OnPlayerChat(Player* player, ChatMsg type, Language lang, std::string& msg);
+    bool OnPlayerChat(Player* player, ChatMsg type, Language lang, std::string& msg, Player* receiver);
+    bool OnPlayerChat(Player* player, ChatMsg type, Language lang, std::string& msg, Group* group);
+    bool OnPlayerChat(Player* player, ChatMsg type, Language lang, std::string& msg, Guild* guild);
+    bool OnPlayerChat(Player* player, ChatMsg type, Language lang, std::string& msg, Channel* channel);
     void OnPlayerEmote(Player* player, uint32 emote);
     void OnPlayerTextEmote(Player* player, uint32 textEmote, uint32 emoteNum, uint64 guid);
     void OnPlayerSpellCast(Player* player, Spell* spell, bool skipCheck);

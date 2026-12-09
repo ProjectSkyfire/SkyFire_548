@@ -3,6 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
+#include "ScriptMgr.h"
 #include "Player.h"
 #include "Bag.h"
 #include "Battleground.h"
@@ -1711,6 +1712,7 @@ InventoryResult Player::CanUseItem(Item* pItem, bool not_loading) const
 
 InventoryResult Player::CanUseItem(ItemTemplate const* proto) const
 {
+    if (proto) if (uint32 result = sScriptMgr->OnAdapterCanUseItem(this, proto->ItemId)) return InventoryResult(result);
     // Used by group, function NeedBeforeGreed, to know if a prototype can be used by a player
 
     if (proto)
@@ -1898,6 +1900,7 @@ Item* Player::StoreItem(ItemPosCountVec const& dest, Item* pItem, bool update)
 
         lastItem = _StoreItem(pos, pItem, count, true, update);
     }
+    if (lastItem) sScriptMgr->OnAdapterItemAdded(this, lastItem);
     return lastItem;
 }
 
@@ -2016,7 +2019,9 @@ Item* Player::EquipNewItem(uint16 pos, uint32 item, bool update)
     {
         ItemAddedQuestCheck(item, 1);
         UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_RECEIVE_EPIC_ITEM, item, 1);
-        return EquipItem(pos, pItem, update);
+        Item* equipped = EquipItem(pos, pItem, update);
+        if (equipped) sScriptMgr->OnAdapterItemAdded(this, equipped);
+        return equipped;
     }
 
     return NULL;
@@ -2149,6 +2154,7 @@ Item* Player::EquipItem(uint16 pos, Item* pItem, bool update)
     UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_EQUIP_ITEM, pItem->GetEntry());
     UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_EQUIP_EPIC_ITEM, pItem->GetEntry(), slot);
 
+    sScriptMgr->OnAdapterItemEquipped(this, pItem, slot);
     return pItem;
 }
 
@@ -2229,7 +2235,9 @@ void Player::RemoveItem(uint8 bag, uint8 slot, bool update)
     {
         SF_LOG_DEBUG("entities.player.items", "STORAGE: RemoveItem bag = %u, slot = %u, item = %u", bag, slot, pItem->GetEntry());
 
-        RemoveEnchantmentDurations(pItem);
+        sScriptMgr->OnAdapterItemRemoved(this, pItem);
+    if (bag == INVENTORY_SLOT_BAG_0 && slot < EQUIPMENT_SLOT_END) sScriptMgr->OnAdapterItemUnequipped(this, pItem, slot);
+    RemoveEnchantmentDurations(pItem);
         RemoveItemDurations(pItem);
         RemoveTradeableItem(pItem);
 
@@ -2364,7 +2372,9 @@ void Player::DestroyItem(uint8 bag, uint8 slot, bool update)
             CharacterDatabase.Execute(stmt);
         }
 
-        RemoveEnchantmentDurations(pItem);
+        sScriptMgr->OnAdapterItemRemoved(this, pItem);
+        if (bag == INVENTORY_SLOT_BAG_0 && slot < EQUIPMENT_SLOT_END) sScriptMgr->OnAdapterItemUnequipped(this, pItem, slot);
+    RemoveEnchantmentDurations(pItem);
         RemoveItemDurations(pItem);
 
         pItem->SetNotRefundable(this);

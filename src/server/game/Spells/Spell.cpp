@@ -2838,6 +2838,20 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
 
         // Add bonuses and fill damageInfo struct
         caster->CalculateSpellDamageTaken(&damageInfo, m_damage, m_spellInfo, m_attackType, target->crit);
+        {
+            uint32 total = uint32(std::min<uint64>(uint64(damageInfo.damage) + damageInfo.absorb + damageInfo.resist + damageInfo.blocked, UINT32_MAX));
+            DamageInfo context(caster, unitTarget, total, m_spellInfo, m_spellSchoolMask, SPELL_DIRECT_DAMAGE, m_attackType);
+            context.BlockDamage(damageInfo.blocked);
+            context.ResistDamage(damageInfo.resist);
+            context.AbsorbDamage(damageInfo.absorb);
+            uint32 resist = damageInfo.resist;
+            int32 absorb = int32(std::min<uint32>(damageInfo.absorb, INT32_MAX));
+            sScriptMgr->OnAdapterEffectCalcAbsorb(this, context, resist, absorb);
+            uint32 remaining = total - std::min(total, damageInfo.blocked);
+            damageInfo.resist = std::min(resist, remaining);
+            damageInfo.absorb = std::min<uint32>(uint32(std::max<int32>(absorb, 0)), remaining - damageInfo.resist);
+            damageInfo.damage = remaining - damageInfo.resist - damageInfo.absorb;
+        }
         caster->DealDamageMods(damageInfo.target, damageInfo.damage, &damageInfo.absorb);
 
         // Send log damage message to client
@@ -3644,6 +3658,8 @@ void Spell::cast(bool skipCheck)
         cancel();
         return;
     }
+
+    sScriptMgr->OnGlobalSpellCast(this, skipCheck);
 
     if (Player* playerCaster = m_caster->ToPlayer())
     {
@@ -8307,6 +8323,7 @@ void Spell::CallScriptBeforeCastHandlers()
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalBeforeCast(this);
 }
 
 void Spell::CallScriptOnCastHandlers()
@@ -8333,6 +8350,7 @@ void Spell::CallScriptAfterCastHandlers()
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalAfterCast(this);
 }
 
 SpellCastResult Spell::CallScriptCheckCastHandlers()
@@ -8351,6 +8369,7 @@ SpellCastResult Spell::CallScriptCheckCastHandlers()
 
         (*scritr)->_FinishScriptCall();
     }
+    if (retVal == SpellCastResult::SPELL_CAST_OK) retVal = SpellCastResult(sScriptMgr->OnGlobalCheckCast(this));
     return retVal;
 }
 
@@ -8426,6 +8445,14 @@ bool Spell::CallScriptEffectHandlers(SpellEffIndex effIndex, SpellEffectHandleMo
 
         (*scritr)->_FinishScriptCall();
     }
+    switch (mode)
+    {
+        case SPELL_EFFECT_HANDLE_LAUNCH: preventDefault = sScriptMgr->OnGlobalEffectLaunch(this, effIndex, uint8(mode), preventDefault); break;
+        case SPELL_EFFECT_HANDLE_LAUNCH_TARGET: preventDefault = sScriptMgr->OnGlobalEffectLaunchTarget(this, effIndex, uint8(mode), preventDefault); break;
+        case SPELL_EFFECT_HANDLE_HIT: preventDefault = sScriptMgr->OnGlobalEffectHit(this, effIndex, uint8(mode), preventDefault); break;
+        case SPELL_EFFECT_HANDLE_HIT_TARGET: preventDefault = sScriptMgr->OnGlobalEffectHitTarget(this, effIndex, uint8(mode), preventDefault); break;
+        default: break;
+    }
     return preventDefault;
 }
 
@@ -8440,6 +8467,7 @@ void Spell::CallScriptBeforeHitHandlers()
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalBeforeSpellHit(this, uint8(SPELL_MISS_NONE));
 }
 
 void Spell::CallScriptOnHitHandlers()
@@ -8453,6 +8481,7 @@ void Spell::CallScriptOnHitHandlers()
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalSpellHit(this);
 }
 
 void Spell::CallScriptAfterHitHandlers()
@@ -8466,6 +8495,7 @@ void Spell::CallScriptAfterHitHandlers()
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalAfterSpellHit(this);
 }
 
 void Spell::CallScriptObjectAreaTargetSelectHandlers(std::list<WorldObject*>& targets, SpellEffIndex effIndex)
@@ -8480,6 +8510,7 @@ void Spell::CallScriptObjectAreaTargetSelectHandlers(std::list<WorldObject*>& ta
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalObjectAreaTargetSelect(this, effIndex, targets);
 }
 
 void Spell::CallScriptObjectTargetSelectHandlers(WorldObject*& target, SpellEffIndex effIndex)
@@ -8494,6 +8525,7 @@ void Spell::CallScriptObjectTargetSelectHandlers(WorldObject*& target, SpellEffI
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalObjectTargetSelect(this, effIndex, target);
 }
 
 void Spell::CallScriptDestinationTargetSelectHandlers(SpellDestination& target, SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType)
@@ -8508,6 +8540,7 @@ void Spell::CallScriptDestinationTargetSelectHandlers(SpellDestination& target, 
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalDestinationTargetSelect(this, effIndex, target);
 }
 
 bool Spell::CheckScriptEffectImplicitTargets(uint32 effIndex, uint32 effIndexToCheck)

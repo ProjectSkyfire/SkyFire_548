@@ -407,6 +407,7 @@ ThreatManager::ThreatManager(Unit* owner) : iCurrentVictim(NULL), iOwner(owner),
 
 void ThreatManager::clearReferences()
 {
+    ClearFixate();
     iThreatContainer.clearReferences();
     iThreatOfflineContainer.clearReferences();
     iCurrentVictim = NULL;
@@ -476,6 +477,16 @@ void ThreatManager::modifyThreatPercent(Unit* victim, int32 percent)
 Unit* ThreatManager::getHostilTarget()
 {
     iThreatContainer.update();
+    if (iFixateGuid)
+    {
+        for (HostileReference* ref : iThreatContainer.getThreatList())
+            if (ref->getUnitGuid() == iFixateGuid && ref->getTarget() && ref->getTarget()->IsAlive())
+            {
+                setCurrentVictim(ref);
+                return ref->getTarget();
+            }
+        ClearFixate();
+    }
     HostileReference* nextVictim = iThreatContainer.selectNextVictim(GetOwner()->ToCreature(), getCurrentVictim());
     setCurrentVictim(nextVictim);
     return getCurrentVictim() != NULL ? getCurrentVictim()->getTarget() : NULL;
@@ -603,4 +614,19 @@ void ThreatManager::resetAllAggro()
         (*itr)->setThreat(0);
 
     setDirty(true);
+}
+
+void ThreatManager::ClearThreat(Unit* victim)
+{
+    if (!victim) return;
+    if (iFixateGuid == victim->GetGUID()) ClearFixate();
+    HostileReference* ref = iThreatContainer.getReferenceByTarget(victim);
+    if (!ref) ref = iThreatOfflineContainer.getReferenceByTarget(victim);
+    if (ref) { ref->removeReference(); delete ref; }
+}
+
+void ThreatManager::FixateTarget(Unit* victim)
+{
+    if (victim && iThreatContainer.getReferenceByTarget(victim))
+        iFixateGuid = victim->GetGUID();
 }

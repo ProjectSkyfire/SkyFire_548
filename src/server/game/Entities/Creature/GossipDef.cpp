@@ -145,12 +145,14 @@ PlayerMenu::~PlayerMenu()
 
 void PlayerMenu::ClearMenus()
 {
+    _gossipSource = 0;
     _gossipMenu.ClearMenu();
     _questMenu.ClearMenu();
 }
 
 void PlayerMenu::SendGossipMenu(uint32 titleTextId, uint64 objectGUID) const
 {
+    _gossipSource = objectGUID;
     std::string updatedQuestTitles[0x20];
     ObjectGuid guid = ObjectGuid(objectGUID);
 
@@ -235,6 +237,7 @@ void PlayerMenu::SendGossipMenu(uint32 titleTextId, uint64 objectGUID) const
 
 void PlayerMenu::SendCloseGossip() const
 {
+    _gossipSource = 0;
     WorldPacket data(SMSG_GOSSIP_COMPLETE, 0);
     _session->SendPacket(&data);
 }

@@ -72,7 +72,7 @@ public:
     /// Send A packet on the socket, this function is reentrant.
     /// @param pct packet to send
     /// @return -1 of failure
-    int SendPacket(const WorldPacket& pct);
+    int SendPacket(WorldPacket const& pct, bool filter = true);
 
     /// Writes a readable marker into the per-session packet log.
     void LogPacketMarker(std::string const& marker);

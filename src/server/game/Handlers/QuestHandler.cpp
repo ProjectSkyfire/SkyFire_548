@@ -615,6 +615,7 @@ void WorldSession::HandleQuestLogRemoveQuest(WorldPacket& recvData)
                 CancelEyeOfAcherusQuest(_player);
 
             _player->RemoveActiveQuest(questId);
+            sScriptMgr->OnAdapterQuestAbandon(_player, questId);
 
             _player->RemoveTimedAchievement(ACHIEVEMENT_TIMED_TYPE_QUEST, questId);
 

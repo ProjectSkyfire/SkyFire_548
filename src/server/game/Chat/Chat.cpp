@@ -412,6 +412,9 @@ bool ChatHandler::ParseCommands(char const* text)
     if (text[0] == '!' || text[0] == '.')
         ++text;
 
+    if (!sScriptMgr->OnBeforeCommand(m_session ? m_session->GetPlayer() : nullptr, text))
+        return true;
+
     if (!ExecuteCommandInTable(getCommandTable(), text, fullcmd))
     {
         if (m_session && !m_session->HasPermission(rbac::RBAC_PERM_COMMANDS_NOTIFY_COMMAND_NOT_FOUND_ERROR))

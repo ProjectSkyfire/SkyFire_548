@@ -3,6 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
+#include "ScriptMgr.h"
 #include "Battlefield.h"
 #include "BattlefieldMgr.h"
 #include "Battleground.h"
@@ -348,6 +349,7 @@ void Unit::SetInCombatState(bool PvP, Unit* enemy)
     if (IsInCombat())
         return;
 
+    if (Player* player = ToPlayer()) sScriptMgr->OnAdapterPlayerEnterCombat(player, enemy);
     SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IN_COMBAT);
 
     if (Creature* creature = ToCreature())
@@ -396,6 +398,8 @@ void Unit::SetInCombatState(bool PvP, Unit* enemy)
 
 void Unit::ClearInCombat()
 {
+    bool wasInCombat = IsInCombat();
+
     m_CombatTimer = 0;
     RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IN_COMBAT);
 
@@ -423,6 +427,7 @@ void Unit::ClearInCombat()
         ToPlayer()->UpdatePotionCooldown();
 
     RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PET_IN_COMBAT);
+    if (wasInCombat) if (Player* player = ToPlayer()) sScriptMgr->OnAdapterPlayerLeaveCombat(player);
 }
 
 void Unit::SetContestedPvP(Player* attackedPlayer)

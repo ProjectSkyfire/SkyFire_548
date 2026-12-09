@@ -58,6 +58,8 @@ m_model(NULL), m_goValue(), m_AI(NULL)
 
 GameObject::~GameObject()
 {
+    if (m_uint32Values)
+        sScriptMgr->OnAdapterGameObjectDeleted(this);
     delete m_AI;
     delete m_model;
     //if (m_uint32Values)                                      // field array can be not exist if GameOBject not loaded
@@ -151,11 +153,14 @@ void GameObject::AddToWorld()
 
         EnableCollision(toggledState);
         WorldObject::AddToWorld();
+        sScriptMgr->OnAdapterGameObjectAdded(this);
     }
 }
 
 void GameObject::RemoveFromWorld()
 {
+    if (IsInWorld()) sScriptMgr->OnAdapterGameObjectRemoved(this);
+
     ///- Remove the gameobject from the accessor
     if (IsInWorld())
     {
@@ -1444,6 +1449,7 @@ void GameObject::Use(Unit* user)
     if (HasFlag(GAMEOBJECT_FIELD_FLAGS, GO_FLAG_NOT_SELECTABLE))
         return;
 
+    if (Player* player = user->ToPlayer()) if (sScriptMgr->OnAdapterObjectUse(player, this)) return;
     // by default spell caster is user
     Unit* spellCaster = user;
     uint32 spellId = 0;

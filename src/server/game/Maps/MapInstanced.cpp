@@ -3,6 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
+#include "ScriptMgr.h"
 #include "Battleground.h"
 #include "Group.h"
 #include "InstanceSaveMgr.h"
@@ -236,6 +237,7 @@ BattlegroundMap* MapInstanced::CreateBattleground(uint32 InstanceId, Battlegroun
 
     m_InstancedMaps[InstanceId] = map;
     sTransportMgr->SpawnLocalTransports(map);
+    sScriptMgr->OnAdapterBGCreate(bg);
     return map;
 }
 

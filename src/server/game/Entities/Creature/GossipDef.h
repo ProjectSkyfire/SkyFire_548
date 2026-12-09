@@ -251,6 +251,7 @@ public:
 
     bool Empty() const { return _gossipMenu.Empty() && _questMenu.Empty(); }
 
+    uint64 GetGossipSource() const { return _gossipSource; }
     void ClearMenus();
     uint32 GetGossipOptionSender(uint32 selection) const { return _gossipMenu.GetMenuItemSender(selection); }
     uint32 GetGossipOptionAction(uint32 selection) const { return _gossipMenu.GetMenuItemAction(selection); }
@@ -276,6 +277,7 @@ public:
     static void AddQuestLevelToTitle(std::string& title, int32 level);
 
 private:
+    mutable uint64 _gossipSource = 0;
     GossipMenu _gossipMenu;
     bool ShowQuestDebugRewards() const;
     QuestMenu  _questMenu;

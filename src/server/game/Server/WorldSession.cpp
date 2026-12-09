@@ -228,6 +228,8 @@ uint32 WorldSession::GetGuidLow() const
 /// Send a packet to the client
 void WorldSession::SendPacket(WorldPacket const* packet, bool forced /*= false*/)
 {
+    if (!sScriptMgr->OnAdapterPacketSendFilter(this, *packet)) return;
+
     if (m_packetObserver)
         m_packetObserver(*packet);
 
@@ -297,7 +299,7 @@ void WorldSession::SendPacket(WorldPacket const* packet, bool forced /*= false*/
     }
 #endif                                                      // !SKYFIRE_DEBUG
 
-    if (socket->SendPacket(*packet) == -1)
+    if (socket->SendPacket(*packet, false) == -1)
         socket->CloseSocket();
 }
 
@@ -394,7 +396,8 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
                     else if (_player->IsInWorld())
                     {
                         sScriptMgr->OnPacketReceive(m_Socket, WorldPacket(*packet));
-                        (this->*opHandle->Handler)(*packet);
+                        if (sScriptMgr->OnAdapterPacketReceiveFilter(this, *packet)) (this->*opHandle->Handler)(*packet);
+                        else packet->rfinish();
                         LogUnprocessedTail(packet);
                     }
                     // lag can cause STATUS_LOGGEDIN opcodes to arrive after the player started a transfer
@@ -407,7 +410,8 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
                     {
                         // not expected _player or must checked in packet hanlder
                         sScriptMgr->OnPacketReceive(m_Socket, WorldPacket(*packet));
-                        (this->*opHandle->Handler)(*packet);
+                        if (sScriptMgr->OnAdapterPacketReceiveFilter(this, *packet)) (this->*opHandle->Handler)(*packet);
+                        else packet->rfinish();
                         LogUnprocessedTail(packet);
                     }
                     break;
@@ -419,7 +423,8 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
                     else
                     {
                         sScriptMgr->OnPacketReceive(m_Socket, WorldPacket(*packet));
-                        (this->*opHandle->Handler)(*packet);
+                        if (sScriptMgr->OnAdapterPacketReceiveFilter(this, *packet)) (this->*opHandle->Handler)(*packet);
+                        else packet->rfinish();
                         LogUnprocessedTail(packet);
                     }
                     break;
@@ -437,7 +442,8 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
                         m_playerRecentlyLogout = false;
 
                     sScriptMgr->OnPacketReceive(m_Socket, WorldPacket(*packet));
-                    (this->*opHandle->Handler)(*packet);
+                    if (sScriptMgr->OnAdapterPacketReceiveFilter(this, *packet)) (this->*opHandle->Handler)(*packet);
+                        else packet->rfinish();
                     LogUnprocessedTail(packet);
                     break;
                 case STATUS_NEVER:

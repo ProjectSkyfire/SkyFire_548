@@ -232,6 +232,8 @@ void GameEventMgr::StartInternalEvent(uint16 event_id)
 
 bool GameEventMgr::StartEvent(uint16 event_id, bool overwrite)
 {
+    bool const wasActive = IsActiveEvent(event_id);
+
     GameEventData& data = mGameEvent[event_id];
     if (data.state == GAMEEVENT_NORMAL || data.state == GAMEEVENT_INTERNAL)
     {
@@ -243,6 +245,7 @@ bool GameEventMgr::StartEvent(uint16 event_id, bool overwrite)
             if (data.end <= data.start)
                 data.end = data.start + data.length;
         }
+        if (!wasActive) sScriptMgr->OnAdapterGameEventStart(event_id);
         return false;
     }
     else
@@ -266,12 +269,15 @@ bool GameEventMgr::StartEvent(uint16 event_id, bool overwrite)
         if (overwrite && conditions_met)
             sWorld->ForceGameEventUpdate();
 
+        if (!wasActive) sScriptMgr->OnAdapterGameEventStart(event_id);
         return conditions_met;
     }
 }
 
 void GameEventMgr::StopEvent(uint16 event_id, bool overwrite)
 {
+    bool const wasActive = IsActiveEvent(event_id);
+
     GameEventData& data = mGameEvent[event_id];
     bool serverwide_evt = data.state != GAMEEVENT_NORMAL && data.state != GAMEEVENT_INTERNAL;
 
@@ -308,6 +314,7 @@ void GameEventMgr::StopEvent(uint16 event_id, bool overwrite)
             CharacterDatabase.CommitTransaction(trans);
         }
     }
+    if (wasActive) sScriptMgr->OnAdapterGameEventStop(event_id);
 }
 
 void GameEventMgr::LoadFromDB()

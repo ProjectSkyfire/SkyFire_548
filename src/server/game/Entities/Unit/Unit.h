@@ -191,7 +191,7 @@ enum UnitBytes1_Flags
     UNIT_BYTE1_FLAG_ALL = 0xFF
 };
 
-// byte value (UNIT_FIELD_ANIM_TIER, 3) — client animation tier for creatures
+// byte value (UNIT_FIELD_ANIM_TIER, 3) â€” client animation tier for creatures
 enum AnimTier : uint8
 {
     ANIM_TIER_GROUND    = 0,
@@ -890,7 +890,7 @@ private:
     uint32 m_resist;
     uint32 m_block;
 public:
-    explicit DamageInfo(Unit* _attacker, Unit* _victim, uint32 _damage, SpellInfo const* _spellInfo, SpellSchoolMask _schoolMask, DamageEffectType _damageType);
+    explicit DamageInfo(Unit* _attacker, Unit* _victim, uint32 _damage, SpellInfo const* _spellInfo, SpellSchoolMask _schoolMask, DamageEffectType _damageType, WeaponAttackType attackType = WeaponAttackType::BASE_ATTACK);
     explicit DamageInfo(CalcDamageInfo& dmgInfo);
 
     void ModifyDamage(int32 amount);
@@ -961,6 +961,14 @@ public:
     uint32 GetHeal() const
     {
         return m_heal;
+    }
+
+    uint32 GetAbsorb() const { return m_absorb; }
+    uint32 GetEffectiveHeal() const { return m_heal > m_overheal ? m_heal - m_overheal : 0; }
+    void SetEffectiveHeal(uint32 heal)
+    {
+        m_overheal = m_heal > heal ? m_heal - heal : 0;
+        if (heal > m_heal) m_heal = heal;
     }
 
     uint32 GetOverheal() const

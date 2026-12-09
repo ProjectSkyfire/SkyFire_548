@@ -1169,6 +1169,7 @@ uint32 Player::EnvironmentalDamage(EnviromentalDamage type, uint32 damage)
     data << uint32(damage);
     SendMessageToSet(&data, true);
 
+    bool wasAlive = IsAlive();
     uint32 final_damage = DealDamage(this, damage, NULL, SELF_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, NULL, false);
 
     if (!IsAlive())
@@ -1184,6 +1185,7 @@ uint32 Player::EnvironmentalDamage(EnviromentalDamage type, uint32 damage)
         UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_DEATHS_FROM, 1, type);
     }
 
+    if (wasAlive && !IsAlive()) sScriptMgr->OnAdapterPlayerKilledByEnvironment(this, uint8(type));
     return final_damage;
 }
 
@@ -4132,6 +4134,7 @@ void Player::learnSpell(uint32 spell_id, bool dependent)
 
     if (refreshQuestObjects)
         UpdateForQuestWorldObjects();
+    if (learning) sScriptMgr->OnAdapterLearnSpell(this, spell_id);
 }
 
 void Player::removeSpell(uint32 spell_id, bool disabled, bool learn_low_rank)
@@ -5495,6 +5498,7 @@ void Player::ResurrectPlayer(float restore_percent, bool applySickness)
             }
         }
     }
+    sScriptMgr->OnAdapterResurrected(this);
 }
 
 void Player::KillPlayer()
@@ -5800,6 +5804,8 @@ uint32 Player::DurabilityRepair(uint16 pos, bool cost, float discountMod, bool g
 
 void Player::RepopAtGraveyard()
 {
+    sScriptMgr->OnAdapterRepop(this);
+
     // note: this can be called also when the player is alive
     // for example from WorldSession::HandleMovementOpcodes
 
@@ -6352,6 +6358,9 @@ bool Player::UpdateSkill(uint32 skill_id, uint32 step)
         if (new_value > max)
             new_value = max;
 
+        uint32 hookValue = new_value;
+        sScriptMgr->OnAdapterSkillChange(this, skill_id, hookValue);
+        new_value = uint16(std::clamp<uint32>(hookValue, 1, max));
         SetUInt16Value(PLAYER_FIELD_SKILL_RANKS + field, offset, new_value);
         if (itr->second.uState != SkillUpdateState::SKILL_NEW)
             itr->second.uState = SkillUpdateState::SKILL_CHANGED;
@@ -6488,7 +6497,10 @@ bool Player::UpdateSkillPro(uint16 skillId, int32 chance, uint32 step)
     if (new_value > max)
         new_value = max;
 
-    SetUInt16Value(PLAYER_FIELD_SKILL_RANKS + field, offset, new_value);
+    uint32 hookValue = new_value;
+        sScriptMgr->OnAdapterSkillChange(this, skillId, hookValue);
+        new_value = uint16(std::clamp<uint32>(hookValue, 1, max));
+        SetUInt16Value(PLAYER_FIELD_SKILL_RANKS + field, offset, new_value);
     if (itr->second.uState != SkillUpdateState::SKILL_NEW)
         itr->second.uState = SkillUpdateState::SKILL_CHANGED;
 
@@ -6551,7 +6563,9 @@ void Player::UpdateSkillsForLevel()
         /// update only level dependent max skill values
         if (max != 1)
         {
-            SetUInt16Value(PLAYER_FIELD_SKILL_RANKS + field, offset, maxSkill);
+            uint32 hookValue = maxSkill;
+            sScriptMgr->OnAdapterSkillChange(this, pskill, hookValue);
+            SetUInt16Value(PLAYER_FIELD_SKILL_RANKS + field, offset, uint16(std::clamp<uint32>(hookValue, 1, maxSkill)));
             SetUInt16Value(PLAYER_FIELD_SKILL_MAX_RANKS + field, offset, maxSkill);
             if (itr->second.uState != SkillUpdateState::SKILL_NEW)
                 itr->second.uState = SkillUpdateState::SKILL_CHANGED;
@@ -6580,7 +6594,9 @@ void Player::UpdateSkillsToMaxSkillsForLevel()
 
         if (max > 1)
         {
-            SetUInt16Value(PLAYER_FIELD_SKILL_RANKS + field, offset, max);
+            uint32 hookValue = max;
+            sScriptMgr->OnAdapterSkillChange(this, pskill, hookValue);
+            SetUInt16Value(PLAYER_FIELD_SKILL_RANKS + field, offset, uint16(std::clamp<uint32>(hookValue, 1, max)));
 
             if (itr->second.uState != SkillUpdateState::SKILL_NEW)
                 itr->second.uState = SkillUpdateState::SKILL_CHANGED;
@@ -6595,6 +6611,9 @@ void Player::SetSkill(uint16 id, uint16 step, uint16 newVal, uint16 maxVal)
     if (!id)
         return;
 
+    uint32 hookValue = newVal;
+    sScriptMgr->OnAdapterSkillChange(this, id, hookValue);
+    newVal = uint16(std::min<uint32>(hookValue, 65535));
     WorldSession* session = GetSession();
     bool const refreshQuestObjects = IsInWorld() && session && !session->PlayerLoading();
     uint16 currVal;
@@ -8335,6 +8354,8 @@ uint32 Player::GetLevelFromDB(uint64 guid)
 
 void Player::UpdateArea(uint32 newArea)
 {
+    uint32 oldArea = m_areaUpdateId;
+
     // FFA_PVP flags are area and not zone id dependent
     // so apply them accordingly
     m_areaUpdateId = newArea;
@@ -8357,6 +8378,7 @@ void Player::UpdateArea(uint32 newArea)
     }
     else
         RemoveByteFlag(UNIT_FIELD_SHAPESHIFT_FORM, 1, UNIT_BYTE2_FLAG_SANCTUARY);
+    if (oldArea != newArea) sScriptMgr->OnAdapterUpdateArea(this, oldArea, newArea);
 }
 
 void Player::UpdateZone(uint32 newZone, uint32 newArea)
@@ -15997,6 +16019,7 @@ void Player::SendExplorationExperience(uint32 Area, uint32 Experience)
     data << uint32(Area);
     data << uint32(Experience);
     GetSession()->SendPacket(&data);
+    sScriptMgr->OnAdapterDiscoverArea(this, Area);
 }
 
 void Player::SendDungeonDifficulty(/*bool IsInGroup*/)
@@ -16318,37 +16341,37 @@ void Player::StopCastingCharm()
 void Player::Say(const std::string& text, const Language language)
 {
     std::string _text(text);
-    sScriptMgr->OnPlayerChat(this, ChatMsg::CHAT_MSG_SAY, language, _text);
+    if (!sScriptMgr->OnPlayerChat(this, ChatMsg::CHAT_MSG_SAY, language, _text)) return;
 
     WorldPacket data;
-    ChatHandler::BuildChatPacket(data, ChatMsg::CHAT_MSG_SAY, language, this, this, text);
+    ChatHandler::BuildChatPacket(data, ChatMsg::CHAT_MSG_SAY, language, this, this, _text);
     SendMessageToSetInRange(&data, sWorld->GetFloatConfig(WorldFloatConfigs::CONFIG_LISTEN_RANGE_SAY), true);
 }
 
 void Player::Yell(const std::string& text, const Language language)
 {
     std::string _text(text);
-    sScriptMgr->OnPlayerChat(this, ChatMsg::CHAT_MSG_YELL, language, _text);
+    if (!sScriptMgr->OnPlayerChat(this, ChatMsg::CHAT_MSG_YELL, language, _text)) return;
 
     WorldPacket data;
-    ChatHandler::BuildChatPacket(data, ChatMsg::CHAT_MSG_YELL, language, this, this, text);
+    ChatHandler::BuildChatPacket(data, ChatMsg::CHAT_MSG_YELL, language, this, this, _text);
     SendMessageToSetInRange(&data, sWorld->GetFloatConfig(WorldFloatConfigs::CONFIG_LISTEN_RANGE_YELL), true);
 }
 
 void Player::TextEmote(const std::string& text)
 {
     std::string _text(text);
-    sScriptMgr->OnPlayerChat(this, ChatMsg::CHAT_MSG_EMOTE, Language::LANG_UNIVERSAL, _text);
+    if (!sScriptMgr->OnPlayerChat(this, ChatMsg::CHAT_MSG_EMOTE, Language::LANG_UNIVERSAL, _text)) return;
 
     WorldPacket data;
-    ChatHandler::BuildChatPacket(data, ChatMsg::CHAT_MSG_EMOTE, Language::LANG_UNIVERSAL, this, this, text);
+    ChatHandler::BuildChatPacket(data, ChatMsg::CHAT_MSG_EMOTE, Language::LANG_UNIVERSAL, this, this, _text);
     SendMessageToSetInRange(&data, sWorld->GetFloatConfig(WorldFloatConfigs::CONFIG_LISTEN_RANGE_TEXTEMOTE), true, !GetSession()->HasPermission(rbac::RBAC_PERM_TWO_SIDE_INTERACTION_CHAT));
 }
 
 void Player::WhisperAddon(const std::string& text, const std::string& prefix, Player* receiver)
 {
-    std::string _text(text);
-    sScriptMgr->OnPlayerChat(this, ChatMsg::CHAT_MSG_WHISPER, Language::LANG_UNIVERSAL, _text, receiver);
+    std::string _text = prefix + "\t" + text;
+    if (!sScriptMgr->OnPlayerChat(this, ChatMsg::CHAT_MSG_WHISPER, Language::LANG_ADDON, _text, receiver)) return;
 
     if (!receiver->GetSession()->IsAddonRegistered(prefix))
         return;
@@ -16370,10 +16393,10 @@ void Player::Whisper(const std::string& text, Language language, uint64 receiver
         return;
 
     std::string _text(text);
-    sScriptMgr->OnPlayerChat(this, ChatMsg::CHAT_MSG_WHISPER, language, _text, rPlayer);
+    if (!sScriptMgr->OnPlayerChat(this, ChatMsg::CHAT_MSG_WHISPER, language, _text, rPlayer)) return;
 
     WorldPacket data;
-    ChatHandler::BuildChatPacket(data, ChatMsg::CHAT_MSG_WHISPER, language, this, this, text);
+    ChatHandler::BuildChatPacket(data, ChatMsg::CHAT_MSG_WHISPER, language, this, this, _text);
     rPlayer->GetSession()->SendPacket(&data);
 
     // rest stuff shouldn't happen in case of addon message
@@ -21982,6 +22005,7 @@ bool Player::LearnTalent(uint16 talentId)
     learnSpell(spellid, false);
 
     SF_LOG_INFO("misc", "TalentID: %u Spell: %u Spec: %u\n", talentId, spellid, GetActiveSpec());
+    sScriptMgr->OnAdapterLearnTalents(this, talentId, 0, spellid);
     return true;
 }
 

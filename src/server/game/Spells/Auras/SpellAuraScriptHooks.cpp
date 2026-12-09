@@ -141,6 +141,7 @@ void Aura::CallScriptDispel(DispelInfo* dispelInfo)
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalAuraDispel(this, dispelInfo);
 }
 
 void Aura::CallScriptAfterDispel(DispelInfo* dispelInfo)
@@ -173,6 +174,7 @@ bool Aura::CallScriptEffectApplyHandlers(AuraEffect const* aurEff, AuraApplicati
         (*scritr)->_FinishScriptCall();
     }
 
+    preventDefault = sScriptMgr->OnGlobalAuraApplication(this, aurEff, aurApp->GetTarget(), uint8(mode), true) || preventDefault;
     return preventDefault;
 }
 
@@ -192,6 +194,7 @@ bool Aura::CallScriptEffectRemoveHandlers(AuraEffect const* aurEff, AuraApplicat
 
         (*scritr)->_FinishScriptCall();
     }
+    preventDefault = sScriptMgr->OnGlobalAuraApplication(this, aurEff, aurApp->GetTarget(), uint8(mode), false) || preventDefault;
     return preventDefault;
 }
 
@@ -240,6 +243,7 @@ bool Aura::CallScriptEffectPeriodicHandlers(AuraEffect const* aurEff, AuraApplic
         (*scritr)->_FinishScriptCall();
     }
 
+    preventDefault = sScriptMgr->OnGlobalPeriodicTick(this, aurEff, aurApp->GetTarget()) || preventDefault;
     return preventDefault;
 }
 
@@ -268,6 +272,7 @@ void Aura::CallScriptEffectUpdatePeriodicHandlers(AuraEffect* aurEff)
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalPeriodicUpdate(this, aurEff);
 }
 
 void Aura::CallScriptEffectCalcAmountHandlers(AuraEffect const* aurEff, int32& amount, bool& canBeRecalculated)
@@ -282,6 +287,7 @@ void Aura::CallScriptEffectCalcAmountHandlers(AuraEffect const* aurEff, int32& a
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalAuraCalcAmount(this, aurEff, amount, canBeRecalculated);
 }
 
 void Aura::CallScriptEffectCalcPeriodicHandlers(AuraEffect const* aurEff, bool& isPeriodic, int32& amplitude)
@@ -296,6 +302,7 @@ void Aura::CallScriptEffectCalcPeriodicHandlers(AuraEffect const* aurEff, bool& 
 
         (*scritr)->_FinishScriptCall();
     }
+    sScriptMgr->OnGlobalCalcPeriodic(this, aurEff, isPeriodic, amplitude);
 }
 
 void Aura::CallScriptEffectCalcTickAmountHandlers(AuraEffect const* eff, AuraApplication const* app, int32& amount)
@@ -413,6 +420,7 @@ bool Aura::CallScriptCheckProcHandlers(AuraApplication const* aurApp, ProcEventI
         (*scritr)->_FinishScriptCall();
     }
 
+    result = sScriptMgr->OnGlobalAuraCanProc(this, eventInfo) && result;
     return result;
 }
 
@@ -449,6 +457,7 @@ bool Aura::CallScriptProcHandlers(AuraApplication const* aurApp, ProcEventInfo& 
         (*scritr)->_FinishScriptCall();
     }
 
+    handled = sScriptMgr->OnGlobalAuraProc(this, eventInfo) || handled;
     return handled;
 }
 
