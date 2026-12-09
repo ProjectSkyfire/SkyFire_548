@@ -722,6 +722,15 @@ void BattlePetMgr::CageBattlePet(ObjectGuid guid)
     Delete(battlePet);
 }
 
+bool BattlePetMgr::HasInjuredBattlePets() const
+{
+    for (BattlePet const* pet : m_battlePetSet)
+        if (pet && pet->GetDbState() != BattlePetDbState::BATTLE_PET_DB_STATE_DELETE
+            && pet->GetCurrentHealth() < pet->GetMaxHealth())
+            return true;
+    return false;
+}
+
 void BattlePetMgr::HealBattlePets(uint8 percent)
 {
     if (!percent)

@@ -12156,6 +12156,10 @@ void Player::PrepareGossipMenu(WorldObject* source, uint32 menuId /*= 0*/, bool 
                     if (!creature->isCanInteractWithBattleMaster(this, false))
                         canTalk = false;
                     break;
+                case GOSSIP_OPTION_HEAL_BATTLE_PETS:
+                    if (!HasSpell(119467) || !GetBattlePetMgr()->HasInjuredBattlePets())
+                        canTalk = false;
+                    break;
                 case GOSSIP_OPTION_STABLEPET:
                     if (getClass() != CLASS_HUNTER)
                         canTalk = false;
@@ -12353,6 +12357,17 @@ void Player::OnGossipSelect(WorldObject* source, uint32 gossipListId, uint32 men
         case GOSSIP_OPTION_ARMORER:
             GetSession()->SendListInventory(guid);
             break;
+        case GOSSIP_OPTION_HEAL_BATTLE_PETS:
+            // Recheck eligibility: another session can heal the account's pets
+            // after this menu was opened. Never charge for an ineligible heal.
+            if (!source->ToCreature() || !source->ToCreature()->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_STABLEMASTER)
+                || !HasSpell(119467) || !GetBattlePetMgr()->HasInjuredBattlePets())
+                return;
+            // This spell heals the journal and grants each regional tutorial's credit.
+            CastSpell(this, 125801, true);
+            PlayerTalkClass->SendCloseGossip();
+            break;
+
         case GOSSIP_OPTION_STABLEPET:
             GetSession()->SendStablePet(guid);
             break;

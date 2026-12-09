@@ -163,6 +163,7 @@ public:
     bool CanCreateBattlePet(uint16 speciesId) const;
     void Delete(BattlePet* battlePet);
     void CageBattlePet(ObjectGuid guid);
+    bool HasInjuredBattlePets() const;
     void HealBattlePets(uint8 percent);
     void StartWildPetBattle(uint64 enemyGuid, uint64 allyPetId, uint32 allyMaxHealth, uint32 allyHealth,
         uint64 enemyPetId, uint32 enemyMaxHealth, uint32 enemyHealth,
