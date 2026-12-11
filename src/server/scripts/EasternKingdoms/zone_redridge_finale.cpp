@@ -23,7 +23,8 @@
 namespace RedridgeFinale
 {
     enum : uint32 { TankQuest = 26708, Showdown = 26713, DragonQuest = 26714,
-        Tank = 43734, Invader = 43775, Dragon = 43496, TankObjective = 266645 };
+        Tank = 43734, TankGunner = 43744, TankGun = 43745, Invader = 43775,
+        Dragon = 43496, TankObjective = 266645, SteamPressureDisplay = 61 };
     uint32 const Members[] = {43812, 43826, 43827, 43828, 43829};
     uint32 const SummonMembers[] = {82002, 82004, 82005, 82007, 82008};
     bool InLog(Player const* player, uint32 quest)
@@ -95,7 +96,7 @@ public:
     {
         explicit AI(Creature* creature) : ScriptedAI(creature), summons(me) { }
         SummonList summons;
-        uint64 owner = 0;
+        uint64 owner = 0, gunGuid = 0, gunnerGuid = 0;
         uint32 wave = 1500, gun = 500, idle = 0;
         bool boarded = false;
         // Keep the encounter AI while the owner controls the driver seat.
@@ -106,18 +107,62 @@ public:
             owner = summoner->GetGUID();me->SetOwnerGUID(owner);
             me->setFaction(summoner->getFaction());me->SetReactState(REACT_PASSIVE);
             me->SetFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP);
+            // Ram consumes energy shown as Steam Pressure. Start each new tank
+            // with a full reserve and retain normal vehicle regeneration.
+            me->setPowerType(POWER_ENERGY);
+            me->SetUInt32Value(UNIT_FIELD_OVERRIDE_DISPLAY_POWER_ID, RedridgeFinale::SteamPressureDisplay);
+            me->SetMaxPower(POWER_ENERGY, 100);
+            me->SetPower(POWER_ENERGY, 100);
+            me->SetFlag(UNIT_FIELD_FLAGS2, UNIT_FLAG2_REGENERATE_POWER);
         }
-        void JustSummoned(Creature* summon) OVERRIDE { summons.Summon(summon); }
+        void JustSummoned(Creature* summon) OVERRIDE
+        {
+            if (summon->GetEntry() == RedridgeFinale::Invader) summons.Summon(summon);
+        }
         void SummonedCreatureDespawn(Creature* summon) OVERRIDE { summons.Despawn(summon); }
+        void RemoveCrew()
+        {
+            if (Creature* gunner = ObjectAccessor::GetCreature(*me, gunnerGuid)) gunner->DespawnOrUnsummon();
+            if (Creature* weapon = ObjectAccessor::GetCreature(*me, gunGuid)) weapon->DespawnOrUnsummon();
+            gunnerGuid = gunGuid = 0;
+        }
+        void BoardCrew()
+        {
+            if (!me->GetVehicleKit()) return;
+            Creature* weapon = ObjectAccessor::GetCreature(*me, gunGuid);
+            if (!weapon)
+            {
+                RemoveCrew();
+                weapon = me->SummonCreature(RedridgeFinale::TankGun, *me, TempSummonType::TEMPSUMMON_MANUAL_DESPAWN);
+                if (!weapon) return;
+                gunGuid = weapon->GetGUID();
+                weapon->EnterVehicle(me, 7);
+            }
+            if (!ObjectAccessor::GetCreature(*me, gunnerGuid))
+                if (Creature* gunner = me->SummonCreature(RedridgeFinale::TankGunner, *me, TempSummonType::TEMPSUMMON_MANUAL_DESPAWN))
+                {
+                    gunnerGuid = gunner->GetGUID();
+                    gunner->EnterVehicle(me, 1);
+                }
+        }
+        void GetPassengerEnterPosition(Unit* passenger, int8, Position& pos) OVERRIDE
+        {
+            // Both roof seats use the tank model's top attachment. Keeshan stands
+            // at the rear of the half-scale gun instead of riding its missing seat.
+            if (passenger->GetEntry() == RedridgeFinale::TankGun) pos.Relocate(0.0f, 0.0f, 0.0f, 0.0f);
+            else if (passenger->GetEntry() == RedridgeFinale::TankGunner) pos.Relocate(-0.83f, 0.0f, 0.0f, 0.0f);
+        }
         void PassengerBoarded(Unit* passenger, int8, bool apply) OVERRIDE
         {
             if (passenger->GetGUID() != owner) return;
             boarded = apply;
-            if (!apply) { summons.DespawnAll(); idle = 0; }
+            if (apply) BoardCrew();
+            else { summons.DespawnAll(); RemoveCrew(); idle = 0; }
         }
         void Cleanup()
         {
             summons.DespawnAll();
+            RemoveCrew();
             if (Player* player = ObjectAccessor::GetPlayer(*me, owner))
                 if (player->GetVehicleBase() == me) { player->ExitVehicle();player->SetClientControl(player, 1); }
             me->DespawnOrUnsummon();
@@ -135,6 +180,7 @@ public:
                 return;
             }
             idle = 0;
+            BoardCrew();
             if (player->GetQuestStatus(RedridgeFinale::TankQuest) == QUEST_STATUS_COMPLETE)
             { summons.DespawnAll();return; }
             if (!RedridgeFinale::InvasionArea(me)) { summons.DespawnAll();return; }
@@ -169,9 +215,44 @@ public:
             else
             {
                 gun = 500;
-                if (target) me->CastSpell(target, 81870, true);
+                if (target)
+                    if (Creature* weapon = ObjectAccessor::GetCreature(*me, gunGuid))
+                        if (weapon->GetVehicleBase() == me)
+                            if (Creature* gunner = ObjectAccessor::GetCreature(*me, gunnerGuid))
+                                if (gunner->GetVehicleBase() == me)
+                                {
+                                    weapon->SetFacingToObject(target);
+                                    // Keep the shot on the gun, but attribute damage to the
+                                    // player-controlled tank for normal kill and quest credit.
+                                    weapon->CastSpell(target, 81870, true, nullptr, nullptr, me->GetGUID());
+                                }
             }
         }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+// Both accessories belong to the driver's personal tank encounter.
+class npc_redridge_tank_passenger : public CreatureScript
+{
+public:
+    npc_redridge_tank_passenger() : CreatureScript("npc_redridge_tank_passenger") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        void OnCharmed(bool /*apply*/) OVERRIDE { }
+        void IsSummonedBy(Unit* tank) OVERRIDE
+        {
+            owner = tank->GetOwnerGUID();
+            me->SetOwnerGUID(owner);
+            me->setFaction(tank->getFaction());
+            me->SetReactState(REACT_PASSIVE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE);
+            me->SetUInt32Value(UNIT_FIELD_NPC_FLAGS, 0);
+        }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return owner == player->GetGUID(); }
+        void UpdateAI(uint32) OVERRIDE { }
     };
     CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
 };
@@ -419,7 +500,7 @@ public:
 
 void AddSC_redridge_finale()
 {
-    new npc_redridge_siege_tank();new npc_redridge_siege_invader();
+    new npc_redridge_siege_tank();new npc_redridge_siege_invader();new npc_redridge_tank_passenger();
     new npc_redridge_finale_companion();new npc_redridge_darkblaze();
     new go_redridge_darkblaze_horn();new player_redridge_finale();
 }

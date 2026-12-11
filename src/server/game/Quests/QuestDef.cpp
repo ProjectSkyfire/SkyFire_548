@@ -7,7 +7,50 @@
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "QuestDef.h"
+#include "QuestRewardDisplay.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "World.h"
+
+namespace
+{
+    template <typename SpellId>
+    SpellId ClientRewardSpell(SpellId spellId, bool debug)
+    {
+        if (spellId <= 0 || debug)
+            return spellId;
+
+        SpellInfo const* spell = sSpellMgr->GetSpellInfo(uint32(spellId));
+        bool phasingEffect = false;
+        bool otherEffects = false;
+        if (spell)
+            for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+            {
+                SpellEffectInfo const& effect = spell->Effects[i];
+                if (!effect.IsEffect())
+                    continue;
+                if (effect.IsAura() && (effect.ApplyAuraName == SPELL_AURA_MOD_INVISIBILITY ||
+                    effect.ApplyAuraName == SPELL_AURA_MOD_INVISIBILITY_DETECT ||
+                    effect.ApplyAuraName == SPELL_AURA_PHASE || effect.ApplyAuraName == SPELL_AURA_PHASE_GROUP))
+                    phasingEffect = true;
+                else
+                    otherEffects = true;
+            }
+        bool hiddenPhasingHelper = spell && Skyfire::QuestRewards::IsHiddenPhasingHelper(
+            (spell->Attributes & SPELL_ATTR0_HIDDEN_CLIENTSIDE) != 0, phasingEffect, otherEffects);
+        return Skyfire::QuestRewards::VisibleSpell(spellId, debug, hiddenPhasingHelper);
+    }
+}
+
+uint32 Quest::GetRewSpellForClient(bool debug) const
+{
+    return ClientRewardSpell(RewardSpell, debug);
+}
+
+int32 Quest::GetRewSpellCastForClient(bool debug) const
+{
+    return ClientRewardSpell(RewardSpellCast, debug);
+}
 
 Quest::Quest(Field* questRecord)
 {

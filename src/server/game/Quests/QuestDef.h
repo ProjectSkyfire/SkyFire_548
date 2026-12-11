@@ -9,7 +9,6 @@
 #include "DatabaseEnv.h"
 #include "DBCEnums.h"
 #include "Define.h"
-#include "QuestRewardDisplay.h"
 #include "SharedDefines.h"
 #include "WorldPacket.h"
 
@@ -316,8 +315,8 @@ public:
     uint32 GetRewMoneyMaxLevel() const; // use in XP calculation at client
     uint32 GetRewSpell() const { return RewardSpell; }
     int32  GetRewSpellCast() const { return RewardSpellCast; }
-    uint32 GetRewSpellForClient(bool debug = false) const { return Skyfire::QuestRewards::VisibleSpell(RewardSpell, debug); }
-    int32 GetRewSpellCastForClient(bool debug = false) const { return Skyfire::QuestRewards::VisibleSpell(RewardSpellCast, debug); }
+    uint32 GetRewSpellForClient(bool debug = false) const;
+    int32 GetRewSpellCastForClient(bool debug = false) const;
     uint32 GetRewMailTemplateId() const { return RewardMailTemplateId; }
     uint32 GetRewMailDelaySecs() const { return RewardMailDelay; }
     uint32 GetPointMapId() const { return PointMapId; }
