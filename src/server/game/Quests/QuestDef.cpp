@@ -8,8 +8,6 @@
 #include "Player.h"
 #include "QuestDef.h"
 #include "QuestRewardDisplay.h"
-#include "SpellInfo.h"
-#include "SpellMgr.h"
 #include "World.h"
 
 namespace
@@ -20,25 +18,8 @@ namespace
         if (spellId <= 0 || debug)
             return spellId;
 
-        SpellInfo const* spell = sSpellMgr->GetSpellInfo(uint32(spellId));
-        bool phasingEffect = false;
-        bool otherEffects = false;
-        if (spell)
-            for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
-            {
-                SpellEffectInfo const& effect = spell->Effects[i];
-                if (!effect.IsEffect())
-                    continue;
-                if (effect.IsAura() && (effect.ApplyAuraName == SPELL_AURA_MOD_INVISIBILITY ||
-                    effect.ApplyAuraName == SPELL_AURA_MOD_INVISIBILITY_DETECT ||
-                    effect.ApplyAuraName == SPELL_AURA_PHASE || effect.ApplyAuraName == SPELL_AURA_PHASE_GROUP))
-                    phasingEffect = true;
-                else
-                    otherEffects = true;
-            }
-        bool hiddenPhasingHelper = spell && Skyfire::QuestRewards::IsHiddenPhasingHelper(
-            (spell->Attributes & SPELL_ATTR0_HIDDEN_CLIENTSIDE) != 0, phasingEffect, otherEffects);
-        return Skyfire::QuestRewards::VisibleSpell(spellId, debug, hiddenPhasingHelper);
+        return Skyfire::QuestRewards::VisibleSpell(spellId, debug,
+            sObjectMgr->IsQuestRewardSpellHidden(uint32(spellId)));
     }
 }
 

@@ -24,6 +24,7 @@
 #include "ObjectAccessor.h"
 #include "ObjectDefines.h"
 #include "QuestDef.h"
+#include "QuestRewardDisplay.h"
 #include "TemporarySummon.h"
 #include "VehicleDefines.h"
 #include "Platform/Singleton.h"
@@ -922,6 +923,8 @@ public:
         return NULL;
     }
 
+    void LoadQuestRewardHiddenSpells();
+    bool IsQuestRewardSpellHidden(uint32 spellId) const { return _questRewardHiddenSpells.Contains(spellId); }
     void LoadQuests();
     void LoadQuestObjectives();
     void LoadQuestObjectiveVisualEffects();
@@ -1486,6 +1489,7 @@ private:
     uint32 m_battlePetId;
 
     QuestMap _questTemplates;
+    Skyfire::QuestRewards::HiddenSpellStore _questRewardHiddenSpells;
     QuestObjectiveLookupMap m_questObjectiveLookup;
 
     typedef UNORDERED_MAP<uint32, GossipText> GossipTextContainer;

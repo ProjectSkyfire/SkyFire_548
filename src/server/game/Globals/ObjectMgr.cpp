@@ -3764,8 +3764,37 @@ void ObjectMgr::BuildPlayerLevelInfo(uint8 race, uint8 _class, uint8 level, Play
     }
 }
 
+void ObjectMgr::LoadQuestRewardHiddenSpells()
+{
+    uint32 oldMSTime = getMSTime();
+    Skyfire::QuestRewards::HiddenSpellStore::SpellIds spells;
+    QueryResult result = WorldDatabase.Query("SELECT spell_id FROM quest_reward_hidden_spell");
+    if (!result && !WorldDatabase.Query("SELECT COUNT(*) FROM quest_reward_hidden_spell"))
+    {
+        SF_LOG_ERROR("server.loading", "Could not load `quest_reward_hidden_spell`; retaining the previous reward display filter.");
+        return;
+    }
+    if (result)
+        do
+        {
+            uint32 spellId = result->Fetch()[0].GetUInt32();
+            if (!sSpellMgr->GetSpellInfo(spellId))
+            {
+                SF_LOG_ERROR("sql.sql", "Spell %u in `quest_reward_hidden_spell` does not exist; skipped.", spellId);
+                continue;
+            }
+            spells.insert(spellId);
+        } while (result->NextRow());
+
+    uint32 count = uint32(spells.size());
+    _questRewardHiddenSpells.Replace(std::move(spells));
+    SF_LOG_INFO("server.loading", ">> Loaded %u hidden quest reward spells in %u ms", count, GetMSTimeDiffToNow(oldMSTime));
+}
+
 void ObjectMgr::LoadQuests()
 {
+    LoadQuestRewardHiddenSpells();
+
     uint32 oldMSTime = getMSTime();
 
     // For reload case
