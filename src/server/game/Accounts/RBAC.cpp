@@ -33,6 +33,9 @@ namespace rbac
         if (sWorld->getIntConfig(WorldIntConfigs::CONFIG_RBAC_FREE_PERMISSION_MODE))
             return true;
 
+        if (ModulePermissionRegistry::IsModulePermission(permission) &&
+            (!sAccountMgr->GetModulePermissions().IsHealthy(permission) || !sAccountMgr->GetRBACPermission(permission)))
+            return false;
         return _globalPerms.find(permission) != _globalPerms.end();
     }
 
@@ -47,8 +50,10 @@ namespace rbac
             return RBACCommandResult::RBAC_ID_DOES_NOT_EXISTS;
         }
 
+        bool moduleOverride = realmId && ModulePermissionRegistry::IsModulePermission(permissionId);
+        auto stored = moduleOverride ? sAccountMgr->GetModulePermissions().Override(GetId(), permissionId, realmId) : std::optional<bool>();
         // Check if already added in denied list
-        if (HasDeniedPermission(permissionId))
+        if (moduleOverride ? stored && !*stored : HasDeniedPermission(permissionId))
         {
             SF_LOG_TRACE("rbac", "RBACData::GrantPermission [Id: %u Name: %s] (Permission %u, RealmId %d). Permission in deny list",
                 GetId(), GetName().c_str(), permissionId, realmId);
@@ -56,13 +61,20 @@ namespace rbac
         }
 
         // Already added?
-        if (HasGrantedPermission(permissionId))
+        if (moduleOverride ? stored && *stored : HasGrantedPermission(permissionId))
         {
             SF_LOG_TRACE("rbac", "RBACData::GrantPermission [Id: %u Name: %s] (Permission %u, RealmId %d). Permission already granted",
                 GetId(), GetName().c_str(), permissionId, realmId);
             return RBACCommandResult::RBAC_CANT_ADD_ALREADY_ADDED;
         }
 
+        if (realmId && !SavePermission(permissionId, true, realmId))
+            return RBACCommandResult::RBAC_SAVE_FAILED;
+        if (realmId && ModulePermissionRegistry::IsModulePermission(permissionId))
+        {
+            LoadFromDB();
+            return RBACCommandResult::RBAC_OK;
+        }
         AddGrantedPermission(permissionId);
 
         // Do not save to db when loading data from DB (realmId = 0)
@@ -70,7 +82,6 @@ namespace rbac
         {
             SF_LOG_TRACE("rbac", "RBACData::GrantPermission [Id: %u Name: %s] (Permission %u, RealmId %d). Ok and DB updated",
                 GetId(), GetName().c_str(), permissionId, realmId);
-            SavePermission(permissionId, true, realmId);
             CalculateNewPermissions();
         }
         else
@@ -91,8 +102,10 @@ namespace rbac
             return RBACCommandResult::RBAC_ID_DOES_NOT_EXISTS;
         }
 
+        bool moduleOverride = realmId && ModulePermissionRegistry::IsModulePermission(permissionId);
+        auto stored = moduleOverride ? sAccountMgr->GetModulePermissions().Override(GetId(), permissionId, realmId) : std::optional<bool>();
         // Check if already added in granted list
-        if (HasGrantedPermission(permissionId))
+        if (moduleOverride ? stored && *stored : HasGrantedPermission(permissionId))
         {
             SF_LOG_TRACE("rbac", "RBACData::DenyPermission [Id: %u Name: %s] (Permission %u, RealmId %d). Permission in grant list",
                 GetId(), GetName().c_str(), permissionId, realmId);
@@ -100,13 +113,20 @@ namespace rbac
         }
 
         // Already added?
-        if (HasDeniedPermission(permissionId))
+        if (moduleOverride ? stored && !*stored : HasDeniedPermission(permissionId))
         {
             SF_LOG_TRACE("rbac", "RBACData::DenyPermission [Id: %u Name: %s] (Permission %u, RealmId %d). Permission already denied",
                 GetId(), GetName().c_str(), permissionId, realmId);
             return RBACCommandResult::RBAC_CANT_ADD_ALREADY_ADDED;
         }
 
+        if (realmId && !SavePermission(permissionId, false, realmId))
+            return RBACCommandResult::RBAC_SAVE_FAILED;
+        if (realmId && ModulePermissionRegistry::IsModulePermission(permissionId))
+        {
+            LoadFromDB();
+            return RBACCommandResult::RBAC_OK;
+        }
         AddDeniedPermission(permissionId);
 
         // Do not save to db when loading data from DB (realmId = 0)
@@ -114,7 +134,6 @@ namespace rbac
         {
             SF_LOG_TRACE("rbac", "RBACData::DenyPermission [Id: %u Name: %s] (Permission %u, RealmId %d). Ok and DB updated",
                 GetId(), GetName().c_str(), permissionId, realmId);
-            SavePermission(permissionId, false, realmId);
             CalculateNewPermissions();
         }
         else
@@ -124,26 +143,47 @@ namespace rbac
         return RBACCommandResult::RBAC_OK;
     }
 
-    void RBACData::SavePermission(uint32 permission, bool granted, int32 realmId) const
+    bool RBACData::SavePermission(uint32 permission, bool granted, int32 realmId) const
     {
+        if (ModulePermissionRegistry::IsModulePermission(permission))
+        {
+            bool saved = sAccountMgr->GetModulePermissions().Save(GetId(), permission, realmId, granted);
+            if (!saved) SF_LOG_ERROR("rbac", "%s", sAccountMgr->GetModulePermissions().Error().c_str());
+            return saved;
+        }
         PreparedStatement* stmt = LoginDatabase.GetPreparedStatement(LOGIN_INS_RBAC_ACCOUNT_PERMISSION);
         stmt->setUInt32(0, GetId());
         stmt->setUInt32(1, permission);
         stmt->setBool(2, granted);
         stmt->setInt32(3, realmId);
         LoginDatabase.Execute(stmt);
+        return true;
     }
 
     RBACCommandResult RBACData::RevokePermission(uint32 permissionId, int32 realmId /* = 0*/)
     {
-        // Check if it's present in any list
-        if (!HasGrantedPermission(permissionId) && !HasDeniedPermission(permissionId))
+        bool module = ModulePermissionRegistry::IsModulePermission(permissionId);
+        bool stored = realmId && module &&
+            (sAccountMgr->GetModulePermissions().Override(GetId(), permissionId, realmId).has_value() ||
+             sAccountMgr->GetModulePermissions().Override(GetId(), permissionId, -1).has_value());
+        // Module revocation removes an override, not a configured default role.
+        if (realmId && module ? !stored : !HasGrantedPermission(permissionId) && !HasDeniedPermission(permissionId))
         {
             SF_LOG_TRACE("rbac", "RBACData::RevokePermission [Id: %u Name: %s] (Permission %u, RealmId %d). Not granted or revoked",
                 GetId(), GetName().c_str(), permissionId, realmId);
             return RBACCommandResult::RBAC_CANT_REVOKE_NOT_IN_LIST;
         }
 
+        if (realmId && module && !sAccountMgr->GetModulePermissions().Revoke(GetId(), permissionId, realmId))
+        {
+            SF_LOG_ERROR("rbac", "%s", sAccountMgr->GetModulePermissions().Error().c_str());
+            return RBACCommandResult::RBAC_SAVE_FAILED;
+        }
+        if (realmId && module)
+        {
+            LoadFromDB();
+            return RBACCommandResult::RBAC_OK;
+        }
         RemoveGrantedPermission(permissionId);
         RemoveDeniedPermission(permissionId);
 
@@ -152,11 +192,14 @@ namespace rbac
         {
             SF_LOG_TRACE("rbac", "RBACData::RevokePermission [Id: %u Name: %s] (Permission %u, RealmId %d). Ok and DB updated",
                 GetId(), GetName().c_str(), permissionId, realmId);
-            PreparedStatement* stmt = LoginDatabase.GetPreparedStatement(LOGIN_DEL_RBAC_ACCOUNT_PERMISSION);
-            stmt->setUInt32(0, GetId());
-            stmt->setUInt32(1, permissionId);
-            stmt->setInt32(2, realmId);
-            LoginDatabase.Execute(stmt);
+            if (!module)
+            {
+                PreparedStatement* stmt = LoginDatabase.GetPreparedStatement(LOGIN_DEL_RBAC_ACCOUNT_PERMISSION);
+                stmt->setUInt32(0, GetId());
+                stmt->setUInt32(1, permissionId);
+                stmt->setInt32(2, realmId);
+                LoginDatabase.Execute(stmt);
+            }
 
             CalculateNewPermissions();
         }
@@ -190,6 +233,13 @@ namespace rbac
             } while (result->NextRow());
         }
 
+        // Module account overrides are local files, separate from auth grants and definitions.
+        for (auto const& [permission, granted] : sAccountMgr->GetModulePermissions().AccountPermissions(GetId(), GetRealmId()))
+        {
+            if (granted) GrantPermission(permission);
+            else DenyPermission(permission);
+        }
+
         // Add default permissions
         RBACPermissionContainer const& permissions = sAccountMgr->GetRBACDefaultPermissions(_secLevel);
         for (RBACPermissionContainer::const_iterator itr = permissions.begin(); itr != permissions.end(); ++itr)
@@ -208,7 +258,7 @@ namespace rbac
         ExpandPermissions(_globalPerms);
         RBACPermissionContainer revoked = GetDeniedPermissions();
         ExpandPermissions(revoked);
-        RemovePermissions(_globalPerms, revoked);
+        RemovePermissions(revoked, _globalPerms);
     }
 
     void RBACData::AddPermissions(RBACPermissionContainer const& permsFrom, RBACPermissionContainer& permsTo)

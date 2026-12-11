@@ -18,6 +18,8 @@
 #include "SRP6.h"
 #include "Util.h"
 #include "WorldSession.h"
+#include "World.h"
+#include <filesystem>
 
 AccountMgr::AccountMgr() { }
 
@@ -87,6 +89,13 @@ AccountOpResult AccountMgr::DeleteAccount(uint32 accountId)
 
     if (!result)
         return AccountOpResult::AOR_NAME_NOT_EXIST;
+
+    // Module grants have no auth-table foreign keys; remove them before deleting an account.
+    if (!sAccountMgr->GetModulePermissions().RemoveAccount(accountId))
+    {
+        SF_LOG_ERROR("rbac", "%s", sAccountMgr->GetModulePermissions().Error().c_str());
+        return AccountOpResult::AOR_DB_INTERNAL_ERROR;
+    }
 
     // Obtain accounts characters
     stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_CHARS_BY_ACCOUNT_ID);
@@ -430,6 +439,8 @@ bool AccountMgr::IsConsoleAccount(AccountTypes gmlevel)
 void AccountMgr::LoadRBAC()
 {
     ClearRBAC();
+    if (!_modulePermissions.Reload())
+        SF_LOG_ERROR("rbac", "%s", _modulePermissions.Error().c_str());
 
     SF_LOG_DEBUG("rbac", "AccountMgr::LoadRBAC");
     uint32 oldMSTime = getMSTime();
@@ -545,6 +556,12 @@ void AccountMgr::UpdateAccountAccess(rbac::RBACData* rbac, uint32 accountId, uin
 rbac::RBACPermission const* AccountMgr::GetRBACPermission(uint32 permissionId) const
 {
     SF_LOG_TRACE("rbac", "AccountMgr::GetRBACPermission: %u", permissionId);
+    if (rbac::ModulePermissionRegistry::IsModulePermission(permissionId))
+    {
+        if (_permissions.count(permissionId)) return nullptr; // Reject auth/module ID collisions.
+        auto module = _modulePermissionObjects.find(permissionId);
+        return module == _modulePermissionObjects.end() ? nullptr : module->second.get();
+    }
     rbac::RBACPermissionsContainer::const_iterator it = _permissions.find(permissionId);
     if (it != _permissions.end())
         return it->second;
@@ -578,8 +595,68 @@ void AccountMgr::ClearRBAC()
     _defaultPermissions.clear();
 }
 
-rbac::RBACPermissionContainer const& AccountMgr::GetRBACDefaultPermissions(uint8 secLevel)
+rbac::RBACPermissionContainer AccountMgr::GetRBACDefaultPermissions(uint8 secLevel)
 {
     SF_LOG_TRACE("rbac", "AccountMgr::GetRBACDefaultPermissions: secLevel %u - size: %u", secLevel, uint32(_defaultPermissions[secLevel].size()));
-    return _defaultPermissions[secLevel];
+    rbac::RBACPermissionContainer permissions = _defaultPermissions[secLevel];
+    for (uint32 permission : _modulePermissions.Defaults(secLevel))
+        if (GetRBACPermission(permission)) permissions.insert(permission);
+    return permissions;
+}
+
+
+rbac::RBACPermissionsContainer AccountMgr::GetRBACPermissionList() const
+{
+    rbac::RBACPermissionsContainer permissions = _permissions;
+    for (auto const& [id, permission] : _modulePermissionObjects)
+        if (!permissions.count(id)) permissions.emplace(id, permission.get());
+    return permissions;
+}
+
+bool AccountMgr::RegisterModulePermissions(std::string const& module, std::vector<rbac::ModulePermissionDefinition> const& definitions)
+{
+    try
+    {
+        auto defaultPath = std::filesystem::path(sConfigMgr->GetFilename()).parent_path() / "module_rbac";
+        auto statePath = sConfigMgr->GetStringDefault("ModuleRBAC.StatePath", "");
+        if (statePath.empty()) statePath = defaultPath.string();
+        if (!_modulePermissions.Configure(statePath) ||
+            !_modulePermissions.Register(module, definitions))
+        {
+            SF_LOG_ERROR("rbac", "%s", _modulePermissions.Error().c_str());
+            return false;
+        }
+        uint32 block = definitions.front().Id / 100;
+        for (auto const& definition : _modulePermissions.Definitions())
+        {
+            if (definition.Id / 100 != block) continue;
+            if (_permissions.count(definition.Id))
+            {
+                SF_LOG_ERROR("rbac", "Module permission %u collides with an auth permission and will be denied.", definition.Id);
+                continue;
+            }
+            auto permission = std::make_unique<rbac::RBACPermission>(definition.Id, definition.Name);
+            if (definition.Id % 100 >= 90)
+                for (auto const& command : definitions)
+                    if (command.DefaultSecurity <= int(definition.Id % 100 - 90)) permission->AddLinkedPermission(command.Id);
+            _modulePermissionObjects[definition.Id] = std::move(permission);
+        }
+        sWorld->ReloadRBAC();
+        return true;
+    }
+    catch (std::exception const& error)
+    {
+        SF_LOG_ERROR("rbac", "Module permission registration failed: %s", error.what());
+        return false;
+    }
+}
+
+
+int AccountMgr::GetModulePermissionSecurity(char const* option, int fallback)
+{
+    auto value = sConfigMgr->GetStringDefault(option, "");
+    if (value.empty()) return fallback >= 0 && fallback <= 4 ? fallback : 4;
+    if (auto security = rbac::ModulePermissionRegistry::ParseSecurityLevel(value)) return *security;
+    SF_LOG_ERROR("rbac", "Invalid security level for %s; explicit grants are required until corrected.", option);
+    return 4;
 }

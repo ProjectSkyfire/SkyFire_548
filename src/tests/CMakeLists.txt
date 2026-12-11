@@ -979,3 +979,20 @@ if(TARGET worldserver)
     skyfire_copy_windows_runtime_dependencies(auction_replication_tests)
   endif()
 endif()
+
+# Module permission storage is independent of auth SQL and the game runtime.
+add_executable(module_permission_tests
+  ModulePermissionTests.cpp
+  ${CMAKE_SOURCE_DIR}/src/server/game/Accounts/ModulePermissions.cpp
+)
+target_include_directories(module_permission_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Accounts)
+add_test(NAME module_permission_tests COMMAND module_permission_tests)
+
+if(TARGET worldserver)
+  add_executable(module_rbac_integration_tests ModuleRBACIntegrationTests.cpp)
+  target_include_directories(module_rbac_integration_tests PRIVATE $<TARGET_PROPERTY:game,INCLUDE_DIRECTORIES>)
+  get_target_property(MODULE_RBAC_TEST_LIBRARIES worldserver LINK_LIBRARIES)
+  target_link_libraries(module_rbac_integration_tests ${MODULE_RBAC_TEST_LIBRARIES})
+  add_test(NAME module_rbac_integration_tests COMMAND module_rbac_integration_tests)
+  set_tests_properties(module_rbac_integration_tests PROPERTIES SKIP_RETURN_CODE 77)
+endif()

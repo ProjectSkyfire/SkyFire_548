@@ -3335,3 +3335,11 @@ Boost.StartLevel = 90
 
 #
 ###################################################################################################
+
+# ModuleRBAC.StatePath
+#     Private, writable directory for module-owned RBAC account grants and denials.
+#     Permission definitions/defaults are supplied by each installed module.
+#     No auth database migration or module permission rows are required.
+#     Empty uses module_rbac beside worldserver.conf. One writer per directory.
+#     Back up this directory with your configs. Changing it requires a restart.
+ModuleRBAC.StatePath = ""

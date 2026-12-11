@@ -187,6 +187,11 @@ public:
             case rbac::RBACCommandResult::RBAC_ID_DOES_NOT_EXISTS:
                 handler->PSendSysMessage(LANG_RBAC_WRONG_PARAMETER_ID, command->id);
                 break;
+            case rbac::RBACCommandResult::RBAC_SAVE_FAILED:
+                handler->SendSysMessage("Module permission could not be saved. Check ModuleRBAC.StatePath and the server log.");
+                handler->SetSentErrorMessage(true);
+                delete command;
+                return false;
             default:
                 break;
         }
@@ -226,6 +231,11 @@ public:
             case rbac::RBACCommandResult::RBAC_ID_DOES_NOT_EXISTS:
                 handler->PSendSysMessage(LANG_RBAC_WRONG_PARAMETER_ID, command->id);
                 break;
+            case rbac::RBACCommandResult::RBAC_SAVE_FAILED:
+                handler->SendSysMessage("Module permission could not be saved. Check ModuleRBAC.StatePath and the server log.");
+                handler->SetSentErrorMessage(true);
+                delete command;
+                return false;
             default:
                 break;
         }
@@ -261,6 +271,11 @@ public:
             case rbac::RBACCommandResult::RBAC_ID_DOES_NOT_EXISTS:
                 handler->PSendSysMessage(LANG_RBAC_WRONG_PARAMETER_ID, command->id);
                 break;
+            case rbac::RBACCommandResult::RBAC_SAVE_FAILED:
+                handler->SendSysMessage("Module permission could not be saved. Check ModuleRBAC.StatePath and the server log.");
+                handler->SetSentErrorMessage(true);
+                delete command;
+                return false;
             default:
                 break;
         }

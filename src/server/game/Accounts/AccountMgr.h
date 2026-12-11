@@ -10,6 +10,8 @@
 #include "Common.h"
 #include "Platform/Singleton.h"
 #include "RBAC.h"
+#include "ModulePermissions.h"
+#include <memory>
 
 // AccountOpResult, MAX_ACCOUNT_STR, and MAX_EMAIL_STR live in the shared,
 // dependency-free Auth/AccountOpResult module - deliberately not the full
@@ -80,13 +82,18 @@ public:
     void LoadRBAC();
     rbac::RBACPermission const* GetRBACPermission(uint32 permission) const;
 
-    rbac::RBACPermissionsContainer const& GetRBACPermissionList() const { return _permissions; }
-    rbac::RBACPermissionContainer const& GetRBACDefaultPermissions(uint8 secLevel);
+    rbac::RBACPermissionsContainer GetRBACPermissionList() const;
+    rbac::RBACPermissionContainer GetRBACDefaultPermissions(uint8 secLevel);
+    static int GetModulePermissionSecurity(char const* option, int fallback);
+    bool RegisterModulePermissions(std::string const& module, std::vector<rbac::ModulePermissionDefinition> const& definitions);
+    rbac::ModulePermissionRegistry& GetModulePermissions() { return _modulePermissions; }
 
 private:
     void ClearRBAC();
     rbac::RBACPermissionsContainer _permissions;
     rbac::RBACDefaultPermissionsContainer _defaultPermissions;
+    rbac::ModulePermissionRegistry _modulePermissions;
+    std::map<uint32, std::unique_ptr<rbac::RBACPermission>> _modulePermissionObjects;
 };
 
 #define sAccountMgr Skyfire::Singleton<AccountMgr, Skyfire::NullMutex>::instance()
