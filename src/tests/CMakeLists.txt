@@ -100,6 +100,7 @@ target_include_directories(database_setup_tests PRIVATE
 add_test(NAME database_setup_tests COMMAND database_setup_tests)
 
 add_executable(realm_socket_tests
+  ${CMAKE_SOURCE_DIR}/src/server/shared/Packets/ByteBuffer.cpp
   ${CMAKE_SOURCE_DIR}/src/server/authserver/Server/RealmSocket.cpp
   ${CMAKE_SOURCE_DIR}/src/server/shared/Debugging/Errors.cpp
   ${CMAKE_SOURCE_DIR}/src/server/shared/Packets/PacketLogServer.cpp
