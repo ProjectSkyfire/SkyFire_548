@@ -210,6 +210,7 @@ set(scripts_STAT_SRCS
   EasternKingdoms/zone_stranglethorn_vale.cpp
   EasternKingdoms/zone_undercity.cpp
   EasternKingdoms/zone_redridge_camp_everstill.cpp
+  EasternKingdoms/zone_redridge_finale.cpp
   EasternKingdoms/zone_redridge_mountains.cpp
   EasternKingdoms/zone_westfall.cpp
 )

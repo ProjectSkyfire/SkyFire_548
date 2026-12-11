@@ -996,3 +996,7 @@ if(TARGET worldserver)
   add_test(NAME module_rbac_integration_tests COMMAND module_rbac_integration_tests)
   set_tests_properties(module_rbac_integration_tests PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
+add_executable(redridge_finale_rules_tests RedridgeFinaleRulesTests.cpp)
+target_include_directories(redridge_finale_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/EasternKingdoms)
+add_test(NAME redridge_finale_rules_tests COMMAND redridge_finale_rules_tests)

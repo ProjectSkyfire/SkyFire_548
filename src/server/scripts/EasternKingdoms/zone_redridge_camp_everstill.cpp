@@ -20,12 +20,18 @@
 #include <mutex>
 #include <list>
 
+void StartRedridgeSiegeTank(Player* player);
+void AddSC_redridge_finale();
+
 namespace Everstill
 {
     enum : uint32 { Travel = 26616, Prisoners = 26646, Sabotage = 26651, Detonation = 26668,
         DockBoat = 43443, Boat = 43450, Camera = 43618, HoldingKey = 59261 };
     Position const Dock = {-9310.0f, -2360.0f, 56.46f, 4.34f};
     Position const Shore = {-9463.0f, -2829.0f, 65.0f, 1.5f};
+    Position const CameraStart = {-9670.0f, -3380.0f, 230.0f, 1.25f};
+    Position const CameraFocus = {-9550.0f, -3230.0f, 85.0f, 0.0f};
+    enum : uint32 { CameraChannel = 82557 };
     bool WaterLevel(Map* map, float x, float y, float& z)
     {
         map->LoadGrid(x, y);
@@ -65,6 +71,15 @@ namespace Everstill
         if (!player->IsAlive() || player->GetVehicle() || player->IsInCombat() || player->GetMapId() != 0) return;
         if (player->GetQuestStatus(camera ? Detonation : Travel) != QUEST_STATUS_INCOMPLETE) return;
         if (camera && !player->FindNearestCreature(43611, 20.0f)) return;
+        if (camera)
+        {
+            if (Owned(player, Camera)) return;
+            if (player->IsMounted()) player->Dismount();
+            // The native summon supplies its camera-specific ride aura (81619),
+            // including its phase and client presentation, instead of generic ride 46598.
+            player->CastSpell(player, 81607, true);
+            return;
+        }
         Position start;
         start.Relocate(player);
         if (!camera)
@@ -81,6 +96,18 @@ namespace Everstill
     }
 }
 
+// Camera targets and visual emitters belong to one viewing player.
+class RedridgeCameraTargetAI : public ScriptedAI
+{
+public:
+    explicit RedridgeCameraTargetAI(Creature* creature) : ScriptedAI(creature) { }
+    bool CanBeSeenBy(Player const* player) const OVERRIDE
+    { return player->GetGUID() == me->GetOwnerGUID(); }
+};
+
+CreatureAI* GetRedridgeCameraTargetAI(Creature* creature)
+{ return new RedridgeCameraTargetAI(creature); }
+
 // Both guided sequences restore control and a safe exit position on cancellation.
 class npc_redridge_guided_ride : public CreatureScript
 {
@@ -94,30 +121,98 @@ public:
         Position exit;
         uint32 timer = 1000;
         uint32 elapsed = 0;
+        uint32 passengerDisplay = 0;
+        uint64 cameraFocus = 0;
+        std::list<uint64> cameraTargets;
         uint8 step = 0;
         bool boarded = false, finished = false, cancelled = false;
         bool Camera() const { return me->GetEntry() == Everstill::Camera; }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE
+        { return !Camera() || player->GetGUID() == owner; }
+        Creature* CameraTarget(float x, float y, float z, uint32 duration)
+        {
+            Creature* target = me->SummonTrigger(x, y, z, 0.0f, duration, &GetRedridgeCameraTargetAI);
+            if (!target) return nullptr;
+            target->SetOwnerGUID(owner);
+            target->SetDisplayId(11686);
+            target->SetReactState(REACT_PASSIVE);
+            target->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE);
+            // The camera is more than the normal continent visibility distance above
+            // the valley. Keep its focus and ground effects visible for the flyover.
+            target->setActive(true);
+            cameraTargets.push_back(target->GetGUID());
+            return target;
+        }
+        void ClearCameraTargets()
+        {
+            if (!Camera()) return;
+            me->InterruptNonMeleeSpells(true);
+            for (uint64 guid : cameraTargets)
+                if (Creature* target = ObjectAccessor::GetCreature(*me, guid)) target->DespawnOrUnsummon();
+            cameraTargets.clear(); cameraFocus = 0;
+        }
+        // The control seat charms the vehicle. Preserve the scene AI so boarding,
+        // movement, cancellation and completion continue to run with a passenger.
+        void OnCharmed(bool /*apply*/) OVERRIDE { }
         void IsSummonedBy(Unit* summoner) OVERRIDE
         {
             owner = summoner->GetGUID(); origin.Relocate(summoner); exit.Relocate(origin);
             me->SetOwnerGUID(owner); me->SetReactState(REACT_PASSIVE);
             me->SetDisableGravity(true); me->SetCanFly(true);
+            if (Camera())
+            {
+                me->SetDisplayId(11686);
+                me->setActive(true);
+                // Cut to the aerial position before the native ride aura boards the
+                // player; flying up from Keeshan clips the camera through the cliff.
+                me->NearTeleportTo(Everstill::CameraStart.GetPositionX(), Everstill::CameraStart.GetPositionY(),
+                    Everstill::CameraStart.GetPositionZ(), Everstill::CameraStart.GetOrientation());
+                if (Creature* focus = CameraTarget(Everstill::CameraFocus.GetPositionX(),
+                    Everstill::CameraFocus.GetPositionY(), Everstill::CameraFocus.GetPositionZ(), 40000))
+                    cameraFocus = focus->GetGUID();
+                else cancelled = true;
+            }
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+        }
+        void RestoreAppearance(Player* player)
+        {
+            // Do not overwrite an appearance changed independently during the scene.
+            if (passengerDisplay && player->GetDisplayId() == 11686)
+                player->SetDisplayId(passengerDisplay);
+            passengerDisplay = 0;
+        }
+        void Unsummoned() OVERRIDE
+        {
+            ClearCameraTargets();
+            if (Player* player = ObjectAccessor::GetPlayer(*me, owner)) RestoreAppearance(player);
         }
         void GetPassengerExitPosition(Unit* passenger, int8, Position& pos) OVERRIDE
         { if (passenger->GetGUID() == owner) pos.Relocate(exit); }
         void PassengerBoarded(Unit* passenger, int8, bool apply) OVERRIDE
         {
             if (passenger->GetGUID() != owner || finished) return;
-            if (!apply) { cancelled = true; return; }
+            if (!apply)
+            {
+                if (Player* player = passenger->ToPlayer()) RestoreAppearance(player);
+                cancelled = true; return;
+            }
+            // The camera seat has a swimming ride animation and does not hide its
+            // passenger. Hide only this scene's avatar, preserving any existing morph.
+            if (Camera() && !passengerDisplay)
+            {
+                passengerDisplay = passenger->GetDisplayId();
+                passenger->SetDisplayId(11686);
+            }
             boarded = true; timer = 1000;
         }
         void Finish(bool credit)
         {
             if (finished) return;
             finished = true;
+            ClearCameraTargets();
             if (Player* player = ObjectAccessor::GetPlayer(*me, owner))
             {
+                RestoreAppearance(player);
                 if (credit && !Camera())
                 {
                     exit.Relocate(Everstill::Shore);
@@ -144,6 +239,8 @@ public:
                 (!boarded && elapsed > 5000) || (boarded && player->GetVehicleBase() != me))
             { Finish(false); return; }
             if (!boarded) return;
+            if (Camera() && step && !me->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+            { Finish(false); return; }
             if (timer > diff) { timer -= diff; return; }
             if (step == 0)
             {
@@ -153,9 +250,9 @@ public:
                 path.push_back(G3D::Vector3(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ()));
                 if (Camera())
                 {
-                    path.push_back(G3D::Vector3(-9670.0f, -3380.0f, 185.0f));
-                    path.push_back(G3D::Vector3(-9670.0f, -3250.0f, 220.0f));
-                    path.push_back(G3D::Vector3(-9600.0f, -3180.0f, 210.0f));
+                    path.push_back(G3D::Vector3(-9660.0f, -3300.0f, 240.0f));
+                    path.push_back(G3D::Vector3(-9610.0f, -3200.0f, 240.0f));
+                    path.push_back(G3D::Vector3(-9550.0f, -3150.0f, 230.0f));
                 }
                 else
                 {
@@ -182,9 +279,21 @@ public:
                         }
                     }
                 movement.MovebyPath(path); movement.SetFly();
-                if (Camera()) movement.SetSmooth();
+                if (Camera())
+                {
+                    movement.SetSmooth();
+                    Creature* focus = ObjectAccessor::GetCreature(*me, cameraFocus);
+                    if (!focus) { Finish(false); return; }
+                    player->UpdateVisibilityOf(focus);
+                    // This native channel tracks the target throughout the flight,
+                    // including camera pitch. Spline final facing only turns at arrival.
+                    me->CastSpell(focus, Everstill::CameraChannel, false);
+                    movement.SetFacing(focus);
+                }
                 movement.SetVelocity(Camera() ? 18.0f : 12.0f);
-                timer = std::max<int32>(1000, movement.Launch()) + 1000;
+                int32 travelTime = movement.Launch();
+                // Detonation unfolds during the flyover, not after the flight ends.
+                timer = Camera() ? 5000 : std::max<int32>(1000, travelTime) + 1000;
                 ++step;
                 return;
             }
@@ -195,14 +304,21 @@ public:
             }
             if (step <= 10)
             {
-                // Play the native explosion visuals without applying their damage
-                // or knockback to nearby players and unrelated world spawns.
+                // Emit both caster and destination visuals on the valley floor.
+                // Emitting from the camera plays the large caster effect in the lens.
+                // No damage, periodic aura or knockback is applied to world objects.
                 float x = -9500.0f - (step % 4) * 65.0f;
                 float y = -3170.0f - (step % 3) * 55.0f;
-                float z = me->GetMap()->GetHeight(me->GetPhaseMask(), x, y, 150.0f);
-                if (z <= INVALID_HEIGHT) z = 65.0f;
-                if (SpellInfo const* visual = sSpellMgr->GetSpellInfo(step == 10 ? 81639 : 81631))
-                    me->SendPlaySpellVisual(visual->SpellVisual[0], x, y, z, 0.0f);
+                me->GetMap()->LoadGrid(x, y);
+                float z = me->GetMap()->GetHeight(me->GetPhaseMask(), x, y, 300.0f);
+                if (z <= INVALID_HEIGHT) { Finish(false); return; }
+                if (Creature* blast = CameraTarget(x, y, z + 0.2f, 17000))
+                {
+                    player->UpdateVisibilityOf(blast);
+                    if (SpellInfo const* visual = sSpellMgr->GetSpellInfo(step == 10 ? 81639 : 81631))
+                        blast->SendPlaySpellVisual(visual->SpellVisual[0], blast->GetGUID(), x, y, z, 0.0f, true);
+                }
+                else { Finish(false); return; }
                 ++step; timer = 1800;
                 return;
             }
@@ -218,6 +334,8 @@ public:
     npc_redridge_everstill_questgiver() : CreatureScript("npc_redridge_everstill_questgiver") { }
     bool OnGossipHello(Player* player, Creature* npc) OVERRIDE
     {
+        if (npc->GetEntry() == 43733 && player->GetQuestStatus(26708) == QUEST_STATUS_INCOMPLETE)
+        { StartRedridgeSiegeTank(player); return true; }
         if (npc->GetEntry() == Everstill::DockBoat) { Everstill::StartRide(player, false); return true; }
         if (npc->GetEntry() == 43611 && player->GetQuestStatus(Everstill::Detonation) == QUEST_STATUS_INCOMPLETE)
         { Everstill::StartRide(player, true); return true; }
@@ -229,7 +347,11 @@ public:
         bool CanBeSeenBy(Player const* player) const OVERRIDE
         {
             if (me->GetEntry() == 43607)
-                return player->GetQuestRewardStatus(Everstill::Detonation) && !player->GetQuestRewardStatus(26708);
+            {
+                QuestStatus shadowhide = player->GetQuestStatus(26692);
+                return player->GetQuestRewardStatus(Everstill::Detonation) &&
+                    (!player->GetQuestRewardStatus(26708) || shadowhide == QUEST_STATUS_INCOMPLETE || shadowhide == QUEST_STATUS_COMPLETE);
+            }
             if (me->GetEntry() == 43733)
             {
                 if (!player->GetQuestRewardStatus(26694))
@@ -487,4 +609,5 @@ void AddSC_redridge_camp_everstill()
     new go_redridge_everstill_mission(); new spell_redridge_field_kit();
     new spell_redridge_field_ability(); new npc_redridge_distraction();
     new npc_redridge_field_jorgensen(); new player_redridge_everstill();
+    AddSC_redridge_finale();
 }
