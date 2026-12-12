@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "zones": [
+    {
+      "zone_id": 10,
+      "name": "Duskwood",
+      "quest_chain_validation": [
+        {
+          "class_id": 3,
+          "class_name": "Hunter",
+          "status": "complete_for_now",
+          "confirmed_on": "2026-12-12",
+          "evidence": "Gameplay tester confirmed completion of the Duskwood quest chain.",
+          "other_class_validation": "Deferred; this status applies to hunters only."
+        }
+      ]
+    }
+  ]
+}
