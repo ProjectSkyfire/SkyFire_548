@@ -420,7 +420,8 @@ namespace MMAP
             // allocate mesh query
             dtNavMeshQuery* query = dtAllocNavMeshQuery();
             ASSERT(query);
-            if (dtStatusFailed(query->init(mmap->GetNavMesh(swaps), 1024)))
+            // Dense city detours can exhaust 1024 nodes before reaching a nearby indoor goal.
+            if (dtStatusFailed(query->init(mmap->GetNavMesh(swaps), 4096)))
             {
                 dtFreeNavMeshQuery(query);
                 SF_LOG_ERROR("maps", "MMAP:GetNavMeshQuery: Failed to initialize dtNavMeshQuery for mapId %04u instanceId %u", mapId, instanceId);
