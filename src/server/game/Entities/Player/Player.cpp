@@ -37,6 +37,7 @@
 #include "GuildMgr.h"
 #include "InstanceSaveMgr.h"
 #include "InstanceScript.h"
+#include "KillReward.h"
 #include "LFGMgr.h"
 #include "Language.h"
 #include "Log.h"
@@ -20676,6 +20677,11 @@ bool Player::GetsRecruitAFriendBonus(bool forXP)
 
 void Player::RewardPlayerAndGroupAtKill(Unit* victim, bool isBattleGround)
 {
+    // isBattleGround is only set for player kills; a creature kill on a battleground map is caught by the map
+    if (!isBattleGround && !GetMap()->IsBattlegroundOrArena())
+        if (Creature* creature = victim->ToCreature())
+            Skyfire::KillReward::Reward(this, creature);
+
     KillRewarder(this, victim, isBattleGround).Reward();
 }
 
