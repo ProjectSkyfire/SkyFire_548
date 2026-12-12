@@ -137,6 +137,12 @@ public:
     Channel(std::string const& name, uint32 channel_id, uint32 Team = 0);
     std::string const& GetName() const { return _name; }
     uint32 GetChannelId() const { return _channelId; }
+    bool HasMember(uint64 guid) const { return IsOn(guid); }
+    bool CanSpeak(uint64 guid) const
+    {
+        auto const member = playersStore.find(guid);
+        return member != playersStore.end() && !member->second.IsMuted();
+    }
     bool IsConstant() const { return _channelId != 0; }
     bool IsAnnounce() const { return _announce; }
     bool IsLFG() const { return GetFlags() & CHANNEL_FLAG_LFG; }
