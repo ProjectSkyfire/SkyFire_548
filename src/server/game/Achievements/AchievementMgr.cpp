@@ -3051,7 +3051,10 @@ bool AchievementMgr<T>::AdditionalRequirementsSatisfied(CriteriaEntry const* cri
                     return false;
                 break;
             case ACHIEVEMENT_CRITERIA_ADDITIONAL_CONDITION_PET_BATTLE_AGAINST_TAMER: // 81
-                return false;
+                if (BattlePetAchievementCriteriaSource(battlePetPayload) != BATTLE_PET_ACHIEVEMENT_SOURCE_NPC ||
+                    !unit || unit->GetEntry() != reqValue)
+                    return false;
+                break;
             case ACHIEVEMENT_CRITERIA_ADDITIONAL_CONDITION_BATTLE_PET_QUALITY: // 89
             {
                 uint32 quality = reqValue;

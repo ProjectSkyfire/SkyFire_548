@@ -75,6 +75,14 @@ struct ActivePetBattlePetState
     uint32 Health = 0;
 };
 
+struct ActivePetBattleNpcPetState : ActivePetBattlePetState
+{
+    uint16 Species = 0;
+    uint8 Level = 0;
+    uint8 Quality = 0;
+    uint8 Breed = 0;
+};
+
 struct ActivePetBattleAuraState
 {
     uint32 IncomingDamageReduction = 0;
@@ -100,6 +108,7 @@ struct ActivePetBattle
     bool IsActive() const { return EnemyGUID != 0; }
     bool IsFinished() const { return Finished; }
     bool IsPvP() const { return PvPBattle; }
+    bool IsNpc() const { return Source == BATTLE_PET_ACHIEVEMENT_SOURCE_NPC; }
     bool IsMatchmaking() const { return Source == BATTLE_PET_ACHIEVEMENT_SOURCE_PVP_MATCHMAKING; }
     BattlePetAchievementSource GetAchievementSource() const { return Source; }
     bool CanAcceptInput(uint32 roundId) const { return CanAcceptRound(roundId); }
@@ -164,6 +173,42 @@ struct ActivePetBattle
         SetAllyPet(AllyFrontPet, allyPetId, allyMaxHealth, allyHealth);
     }
 
+    bool SetNpcEnemyPet(uint8 slot, ActivePetBattleNpcPetState const& pet)
+    {
+        if (slot >= BATTLE_PET_MAX_ACTIVE_TEAM_PETS || !pet.PetID || !pet.Species || !pet.MaxHealth || !pet.Level)
+            return false;
+        NpcTeam[slot] = pet;
+        NpcTeam[slot].Health = NormalizeHealth(pet.Health, pet.MaxHealth);
+        return true;
+    }
+
+    bool SelectNpcFrontPet(uint8 slot)
+    {
+        if (!IsNpc() || slot >= BATTLE_PET_MAX_ACTIVE_TEAM_PETS || !NpcTeam[slot].Health)
+            return false;
+        ActivePetBattleNpcPetState const& pet = NpcTeam[slot];
+        EnemyFrontPet = slot + BATTLE_PET_MAX_ACTIVE_TEAM_PETS;
+        EnemyPetID = pet.PetID;
+        EnemyHealth = pet.Health;
+        EnemyMaxHealth = pet.MaxHealth;
+        EnemySpecies = pet.Species;
+        EnemyLevel = pet.Level;
+        EnemyQuality = pet.Quality;
+        EnemyBreed = pet.Breed;
+        EnemyAura = ActivePetBattleAuraState();
+        return true;
+    }
+
+    bool AdvanceNpcFrontPet()
+    {
+        if (!IsNpc() || EnemyHealth || Finished)
+            return false;
+        for (uint8 slot = 0; slot < BATTLE_PET_MAX_ACTIVE_TEAM_PETS; ++slot)
+            if (NpcTeam[slot].Health)
+                return SelectNpcFrontPet(slot);
+        return false;
+    }
+
     uint32 ApplyAllyDamage(uint32 damage)
     {
         if (!IsAllyPetAlive(AllyFrontPet))
@@ -216,6 +261,17 @@ struct ActivePetBattle
             return EnemyHealth;
 
         damage = ApplyIncomingDamageReduction(EnemyAura, damage);
+        if (IsNpc())
+        {
+            EnemyHealth = damage >= EnemyHealth ? 0 : EnemyHealth - damage;
+            NpcTeam[EnemyFrontPet - BATTLE_PET_MAX_ACTIVE_TEAM_PETS].Health = EnemyHealth;
+            bool alive = false;
+            for (auto const& pet : NpcTeam)
+                alive |= pet.Health != 0;
+            if (!alive)
+                Finish(PET_BATTLE_WINNER_ALLY);
+            return EnemyHealth;
+        }
         return ApplyDamage(EnemyHealth, damage, PET_BATTLE_WINNER_ALLY);
     }
 
@@ -440,7 +496,7 @@ struct ActivePetBattle
         allyTurn.HasFinalRound = IsFinished();
         allyTurn.Winner = Winner;
 
-        if (!IsFinished())
+        if (!IsFinished() && !allyTurn.TargetDied)
         {
             uint32 const appliedEnemyDamage = IsAllyUntargetable() ? 0 : enemyDamage;
             enemyTurn.Accepted = true;
@@ -580,6 +636,9 @@ struct ActivePetBattle
 
     uint8 GetTrapStatus(bool canStoreBattlePet = true, bool enemyTameable = true) const
     {
+        if (IsNpc())
+            return PET_BATTLE_TRAP_STATUS_NPC_PET;
+
         if (!IsActive() || !enemyTameable)
             return PET_BATTLE_TRAP_STATUS_NOT_CAPTURABLE;
 
@@ -660,6 +719,8 @@ struct ActivePetBattle
         return AllyCooldowns[petIndex][abilitySlot].Cooldown;
     }
 
+    uint32 TamerEntry = 0;
+    ActivePetBattleNpcPetState NpcTeam[BATTLE_PET_MAX_ACTIVE_TEAM_PETS];
     uint64 EnemyGUID = 0;
     uint64 AllyPetID = 0;
     uint64 EnemyPetID = 0;

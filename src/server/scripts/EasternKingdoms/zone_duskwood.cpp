@@ -17,6 +17,8 @@ spell_q26720_harris_ampule
 EndContentData */
 
 #include "ScriptMgr.h"
+#include "ScriptedGossip.h"
+#include "BattlePetMgr.h"
 #include "ScriptedCreature.h"
 #include "SpellScript.h"
 #include "Player.h"
@@ -24,6 +26,7 @@ EndContentData */
 #include "SpellMgr.h"
 #include "SpellAuras.h"
 #include "ObjectAccessor.h"
+#include "TemporarySummon.h"
 
 #include <list>
 
@@ -605,10 +608,221 @@ public:
     }
 };
 
+class spell_q26754_morbents_bane : public SpellScriptLoader
+{
+public:
+    spell_q26754_morbents_bane() : SpellScriptLoader("spell_q26754_morbents_bane") { }
+
+    class spell_q26754_morbents_bane_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_q26754_morbents_bane_SpellScript);
+
+        Creature* FindMorbent()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            if (!player)
+                return NULL;
+
+            return player->FindNearestCreature(43761, GetSpellInfo()->GetMaxRange(false), true);
+        }
+
+        SpellCastResult CheckCast()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            if (!player || player->GetQuestStatus(26754) != QUEST_STATUS_INCOMPLETE)
+                return SpellCastResult::SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
+
+            Creature* morbent = FindMorbent();
+            if (!morbent || !player->IsWithinLOSInMap(morbent))
+                return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+
+        void RemoveShield()
+        {
+            if (Creature* morbent = FindMorbent())
+            {
+                morbent->RemoveAurasDueToSpell(8909);
+                morbent->AI()->AttackStart(GetCaster());
+            }
+        }
+
+        void Register() OVERRIDE
+        {
+            OnCheckCast += SpellCheckCastFn(spell_q26754_morbents_bane_SpellScript::CheckCast);
+            OnCast += SpellCastFn(spell_q26754_morbents_bane_SpellScript::RemoveShield);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_q26754_morbents_bane_SpellScript();
+    }
+};
+
+class spell_q26777_soothing_incense : public SpellScriptLoader
+{
+public:
+    spell_q26777_soothing_incense() : SpellScriptLoader("spell_q26777_soothing_incense") { }
+
+    class spell_q26777_soothing_incense_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_q26777_soothing_incense_SpellScript);
+
+        void SootheSpirit(SpellEffIndex /*effIndex*/)
+        {
+            Creature* spirit = GetHitCreature();
+            Creature* cloud = GetCaster()->ToCreature();
+            if (!spirit || spirit->GetEntry() != 43923 || !spirit->IsAlive() ||
+                !cloud || cloud->GetEntry() != 43925)
+                return;
+
+            TempSummon* summon = cloud->ToTempSummon();
+            Unit* summoner = summon ? summon->GetSummoner() : NULL;
+            Player* player = summoner ? summoner->GetCharmerOrOwnerPlayerOrPlayerItself() : NULL;
+            if (!player || player->GetQuestStatus(26777) != QUEST_STATUS_INCOMPLETE)
+                return;
+
+            player->KilledMonsterCredit(43930);
+            spirit->DisappearAndDie();
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectHitTarget += SpellEffectFn(spell_q26777_soothing_incense_SpellScript::SootheSpirit, EFFECT_0, SPELL_EFFECT_DUMMY);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_q26777_soothing_incense_SpellScript();
+    }
+};
+
+class npc_battle_pet_tamer : public CreatureScript
+{
+public:
+    npc_battle_pet_tamer() : CreatureScript("npc_battle_pet_tamer") { }
+
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        player->PrepareGossipMenu(creature, creature->GetCreatureTemplate()->GossipMenuId, true);
+        if (player->GetBattlePetMgr()->CanChallengeNpcPetBattle(creature))
+            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I am ready for a pet battle.", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 1);
+        player->SendPreparedGossip(creature);
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
+    {
+        player->PlayerTalkClass->ClearMenus();
+        player->PlayerTalkClass->SendCloseGossip();
+        if (sender == GOSSIP_SENDER_MAIN && action == GOSSIP_ACTION_INFO_DEF + 1)
+            player->GetBattlePetMgr()->StartNpcPetBattle(creature);
+        return true;
+    }
+};
+
+class npc_duskwood_stitches : public CreatureScript
+{
+public:
+    npc_duskwood_stitches() : CreatureScript("npc_duskwood_stitches") { }
+
+    struct npc_duskwood_stitchesAI : public ScriptedAI
+    {
+        npc_duskwood_stitchesAI(Creature* creature) : ScriptedAI(creature), summons(creature) { }
+        SummonList summons;
+        uint64 riderGuid = 0;
+        uint32 rotTimer = 5000;
+        uint32 riderTimer = 500;
+
+        void Reset() OVERRIDE
+        {
+            summons.DespawnAll();
+            riderGuid = 0;
+            riderTimer = 500;
+            rotTimer = 5000;
+        }
+
+        void JustSummoned(Creature* summon) OVERRIDE { summons.Summon(summon); }
+
+        void GetPassengerEnterPosition(Unit* passenger, int8 /*seat*/, Position& position) OVERRIDE
+        {
+            if (passenger && passenger->GetEntry() == 43915)
+                position.Relocate(0.0f, 0.7f, 0.0f, 0.0f);
+        }
+
+        void DamageTaken(Unit* attacker, uint32& damage) OVERRIDE
+        {
+            if (!attacker || !attacker->GetCharmerOrOwnerPlayerOrPlayerItself())
+                damage = 0;
+            else if (!me->GetVictim() || !me->GetVictim()->GetCharmerOrOwnerPlayerOrPlayerItself())
+                AttackStart(attacker);
+        }
+
+        void DamageDealt(Unit* target, uint32& damage, DamageEffectType /*type*/) OVERRIDE
+        {
+            if (target->GetEntry() == 43903)
+                damage = 0;
+        }
+
+        void JustDied(Unit* /*killer*/) OVERRIDE
+        {
+            if (Creature* rider = ObjectAccessor::GetCreature(*me, riderGuid))
+            {
+                rider->ExitVehicle();
+                rider->setDeathState(DeathState::JUST_DIED);
+                rider->DespawnOrUnsummon(4000);
+            }
+        }
+
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (riderTimer)
+            {
+                if (riderTimer <= diff)
+                {
+                    riderTimer = 0;
+                    if (Creature* rider = me->SummonCreature(43915, me->GetPositionX(), me->GetPositionY(), me->GetPositionZ(), me->GetOrientation(), TempSummonType::TEMPSUMMON_MANUAL_DESPAWN))
+                    {
+                        riderGuid = rider->GetGUID();
+                        rider->SetReactState(REACT_PASSIVE);
+                        rider->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+                        rider->EnterVehicle(me, 0);
+                    }
+                }
+                else
+                    riderTimer -= diff;
+            }
+            if (!UpdateVictim())
+            {
+                if (Creature* guard = me->FindNearestCreature(43903, 25.0f, true))
+                    AttackStart(guard);
+                return;
+            }
+            if (rotTimer <= diff)
+            {
+                DoCast(me, 3106, true);
+                rotTimer = 5000;
+            }
+            else
+                rotTimer -= diff;
+            DoMeleeAttackIfReady();
+        }
+    };
+
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new npc_duskwood_stitchesAI(creature); }
+};
+
 void AddSC_duskwood()
 {
+    new npc_duskwood_stitches();
+    new npc_battle_pet_tamer();
     new npc_lurking_potion();
     new npc_oliver_harris();
     new spell_q26720_harris_ampule();
     new spell_q26674_call_stalvan();
+    new spell_q26754_morbents_bane();
+    new spell_q26777_soothing_incense();
 }

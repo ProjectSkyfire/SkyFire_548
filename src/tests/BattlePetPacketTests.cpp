@@ -2452,9 +2452,55 @@ namespace
     }
 }
 
+    bool TestNpcTamerRequiresDefeatingWholeTeam()
+    {
+        bool passed = true;
+        ActivePetBattle battle;
+        battle.StartWild(123, 1, 500, 500, 2, 100, 100, 880, 7, 1, 7);
+        battle.Source = BATTLE_PET_ACHIEVEMENT_SOURCE_NPC;
+        battle.TamerEntry = 65655;
+        for (uint8 slot = 0; slot < 3; ++slot)
+        {
+            ActivePetBattleNpcPetState pet;
+            pet.PetID = slot + 2;
+            pet.Health = pet.MaxHealth = 100;
+            pet.Species = 880 + slot;
+            pet.Level = 7;
+            pet.Quality = 1;
+            pet.Breed = 7;
+            passed &= Expect(battle.SetNpcEnemyPet(slot, pet), "NPC enemy team slots must accept valid pets");
+        }
+        passed &= Expect(!battle.IsPvP() && battle.IsNpc(), "NPC tamer battles must remain PvE");
+        passed &= Expect(battle.GetTrapStatus() == PET_BATTLE_TRAP_STATUS_NPC_PET, "Tamer pets must never be capturable");
+        for (uint8 slot = 0; slot < 3; ++slot)
+        {
+            ActivePetBattleTurn ally, enemy;
+            passed &= Expect(battle.ApplyAbilityExchange(battle.RoundID, 1000, 1000, 0, 1, 0, 0, 0, ally, enemy), "Tamer rounds must accept valid ability exchanges");
+            passed &= Expect(ally.TargetDied && !enemy.Accepted, "A defeated enemy must not counterattack");
+            passed &= Expect(battle.AllyHealth == 500, "Enemy replacement must not grant a free attack");
+            passed &= Expect(battle.NpcTeam[slot].Health == 0, "Defeated NPC pet health must persist");
+            if (slot < 2)
+            {
+                passed &= Expect(!battle.IsFinished() && !ally.HasFinalRound, "Defeating one tamer pet must not finish the battle");
+                passed &= Expect(battle.AdvanceNpcFrontPet(), "The next living NPC pet must enter the battle");
+                passed &= Expect(battle.EnemyFrontPet == slot + 4 && battle.EnemyHealth == 100, "NPC replacement must use the correct pet and health");
+            }
+        }
+        passed &= Expect(battle.IsFinished() && battle.Winner == PET_BATTLE_WINNER_ALLY, "Victory requires defeating all three NPC pets");
+        passed &= Expect(!battle.AdvanceNpcFrontPet(), "A finished tamer battle must not replace pets");
+        auto payload = BattlePetAchievementCriteriaPayload(1, BATTLE_PET_ACHIEVEMENT_SOURCE_NPC);
+        passed &= Expect(!BattlePetAchievementCriteriaIsPvp(payload) && !BattlePetAchievementCriteriaIsMatchmaking(payload), "Tamer wins must not count as PvP or matchmaking wins");
+        ActivePetBattle single;
+        single.StartWild(123, 1, 500, 500, 2, 100, 100, 880, 7, 1, 7);
+        single.ApplyEnemyDamage(100);
+        passed &= Expect(single.IsFinished() && single.Winner == PET_BATTLE_WINNER_ALLY, "Existing single-enemy wild battles must still finish normally");
+        return passed;
+    }
+
 int main()
 {
-    bool passed = TestPetBattleRequestFailedPacketLayout();
+    bool passed = TestNpcTamerRequiresDefeatingWholeTeam();
+    passed &= TestPetBattleRequestFailedPacketLayout();
     passed &= TestPetBattleQueueStatusPacketWritesRemovedStatus();
     passed &= TestPetBattleQueueStatusPacketWritesSlotResults();
     passed &= TestPetBattleFinalizeLocationPacketLayout();

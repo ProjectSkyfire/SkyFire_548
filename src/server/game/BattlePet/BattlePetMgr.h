@@ -165,6 +165,8 @@ public:
     void CageBattlePet(ObjectGuid guid);
     bool HasInjuredBattlePets() const;
     void HealBattlePets(uint8 percent);
+    bool CanChallengeNpcPetBattle(Creature const* tamer) const;
+    bool StartNpcPetBattle(Creature* tamer);
     void StartWildPetBattle(uint64 enemyGuid, uint64 allyPetId, uint32 allyMaxHealth, uint32 allyHealth,
         uint64 enemyPetId, uint32 enemyMaxHealth, uint32 enemyHealth,
         uint16 enemySpecies = 0, uint8 enemyLevel = 0, uint8 enemyQuality = 0,

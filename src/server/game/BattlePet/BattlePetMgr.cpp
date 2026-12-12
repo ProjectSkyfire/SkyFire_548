@@ -18,6 +18,7 @@
 #include "ObjectMgr.h"
 #include "Opcodes.h"
 #include "Player.h"
+#include "QuestDef.h"
 #include "SpellAuraDefines.h"
 #include "Util.h"
 #include "World.h"
@@ -751,6 +752,114 @@ void BattlePetMgr::HealBattlePets(uint8 percent)
     }
 }
 
+bool BattlePetMgr::CanChallengeNpcPetBattle(Creature const* tamer) const
+{
+    if (!m_owner || !tamer || !m_owner->HasSpell(SPELL_BATTLE_PET_TRAINING_PASSIVE) ||
+        !m_owner->IsAlive() || !tamer->IsAlive() || m_owner->IsInCombat() || tamer->IsInCombat() ||
+        HasActivePetBattle() || IsPetBattlePvpQueued() ||
+        !m_owner->IsWithinDistInMap(tamer, INTERACTION_DISTANCE) || !m_owner->IsWithinLOSInMap(tamer))
+        return false;
+
+    for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+    {
+        uint32 const questId = m_owner->GetQuestSlotQuestId(slot);
+        if (!questId || m_owner->GetQuestStatus(questId) != QUEST_STATUS_INCOMPLETE)
+            continue;
+        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        if (!quest)
+            continue;
+        for (QuestObjective const* objective : quest->m_questObjectives)
+            if (objective->Type == QUEST_OBJECTIVE_TYPE_PET_BATTLE_TAMER && objective->ObjectId == tamer->GetEntry())
+                return true;
+    }
+    return false;
+}
+
+bool BattlePetMgr::StartNpcPetBattle(Creature* tamer)
+{
+    if (!CanChallengeNpcPetBattle(tamer))
+        return false;
+
+    BattlePet* front = GetFirstAliveLoadoutBattlePet();
+    if (!front)
+    {
+        SendPetBattleRequestFailed(HasLoadoutBattlePet() ? PET_BATTLE_REQUEST_FAILED_ALL_PETS_DEAD : PET_BATTLE_REQUEST_FAILED_NO_PETS);
+        return false;
+    }
+
+    QueryResult result = WorldDatabase.PQuery("SELECT slot,species,level,quality,breed FROM battle_pet_tamer_pet WHERE entry=%u ORDER BY slot", tamer->GetEntry());
+    if (!result || result->GetRowCount() > BATTLE_PET_MAX_LOADOUT_SLOTS)
+        return false;
+
+    Skyfire::BattlePetPackets::InitialUpdateTeamData teams[2];
+    ActivePetBattleNpcPetState enemies[BATTLE_PET_MAX_LOADOUT_SLOTS];
+    do
+    {
+        Field* fields = result->Fetch();
+        uint8 const slot = fields[0].GetUInt8();
+        uint16 const species = fields[1].GetUInt16();
+        uint8 const level = fields[2].GetUInt8();
+        uint8 const quality = fields[3].GetUInt8();
+        uint8 const breed = fields[4].GetUInt8();
+        if (slot != teams[1].PetCount || slot >= BATTLE_PET_MAX_LOADOUT_SLOTS ||
+            !sBattlePetSpeciesStore.LookupEntry(species) || !level || level > BATTLE_PET_MAX_LEVEL || quality > 3 || breed < 3 || breed > 12)
+            return false;
+
+        uint64 const id = UI64LIT(0xFA00000000000000) | uint64(slot + 1);
+        teams[1].Pets[slot] = Skyfire::BattlePetPackets::BuildWildInitialUpdatePetData(id, species, level, quality, breed);
+        auto& enemy = enemies[slot];
+        enemy.PetID = id;
+        enemy.MaxHealth = enemy.Health = teams[1].Pets[slot].MaxHealth;
+        enemy.Species = species;
+        enemy.Level = level;
+        enemy.Quality = quality;
+        enemy.Breed = breed;
+        if (!enemy.MaxHealth || !teams[1].Pets[slot].Abilities[0])
+            return false;
+        ++teams[1].PetCount;
+    } while (result->NextRow());
+
+    uint8 allyFront = 0;
+    for (uint8 slot = 0; slot < BATTLE_PET_MAX_LOADOUT_SLOTS; ++slot)
+    {
+        BattlePet* pet = GetBattlePet(GetLoadoutSlot(slot));
+        if (!pet)
+            continue;
+        if (pet == front)
+            allyFront = teams[0].PetCount;
+        teams[0].Pets[teams[0].PetCount++] = Skyfire::BattlePetPackets::BuildInitialUpdatePetData(*pet);
+    }
+    teams[0].FrontPet = allyFront;
+    teams[0].OwnerGuid = m_owner->GetGUID();
+    teams[0].TrapStatus = PET_BATTLE_TRAP_STATUS_NPC_PET;
+    teams[1].OwnerGuid = tamer->GetGUID();
+    teams[1].TrapStatus = PET_BATTLE_TRAP_STATUS_NPC_PET;
+
+    StartWildPetBattle(tamer->GetGUID(), front->GetId(), front->GetMaxHealth(), front->GetCurrentHealth(),
+        enemies[0].PetID, enemies[0].MaxHealth, enemies[0].Health, enemies[0].Species,
+        enemies[0].Level, enemies[0].Quality, enemies[0].Breed, allyFront);
+    m_activePetBattle.Source = BATTLE_PET_ACHIEVEMENT_SOURCE_NPC;
+    m_activePetBattle.TamerEntry = tamer->GetEntry();
+    for (uint8 slot = 0; slot < teams[1].PetCount; ++slot)
+        m_activePetBattle.SetNpcEnemyPet(slot, enemies[slot]);
+    for (uint8 slot = 0; slot < teams[0].PetCount; ++slot)
+        SetActivePetBattleAllyPet(slot, teams[0].Pets[slot].Id, teams[0].Pets[slot].MaxHealth, teams[0].Pets[slot].CurrentHealth);
+    SelectActivePetBattleFrontPet(allyFront);
+
+    G3D::Vector3 positions[2] = {
+        { m_owner->GetPositionX(), m_owner->GetPositionY(), m_owner->GetPositionZ() },
+        { tamer->GetPositionX(), tamer->GetPositionY(), tamer->GetPositionZ() }
+    };
+    G3D::Vector3 const origin = (positions[0] + positions[1]) * 0.5f;
+    float const facing = m_owner->GetAngle(tamer);
+    ApplyActivePetBattlePlayerState(positions[1].x, positions[1].y);
+    WorldPacket location = Skyfire::BattlePetPackets::BuildFinalizeLocationPacket(origin, positions, true, facing, false, 0);
+    m_owner->SendDirectMessage(&location);
+    WorldPacket initial = Skyfire::BattlePetPackets::BuildInitialUpdatePacket(tamer->GetGUID(), teams, 2, false);
+    m_owner->SendDirectMessage(&initial);
+    return true;
+}
+
 void BattlePetMgr::StartWildPetBattle(uint64 enemyGuid, uint64 allyPetId, uint32 allyMaxHealth, uint32 allyHealth,
     uint64 enemyPetId, uint32 enemyMaxHealth, uint32 enemyHealth,
     uint16 enemySpecies, uint8 enemyLevel, uint8 enemyQuality, uint8 enemyBreed, uint8 allyFrontPet)
@@ -822,7 +931,7 @@ void BattlePetMgr::ClearActivePetBattle()
 void BattlePetMgr::DespawnResolvedWildPetBattleWorldObject()
 {
     if (!m_owner || !m_owner->IsInWorld() || !m_activePetBattle.IsActive()
-        || !m_activePetBattle.IsFinished() || m_activePetBattle.IsPvP())
+        || !m_activePetBattle.IsFinished() || m_activePetBattle.IsPvP() || m_activePetBattle.IsNpc())
         return;
 
     if (!m_activePetBattle.Captured && m_activePetBattle.Winner != PET_BATTLE_WINNER_ALLY)
@@ -890,6 +999,9 @@ void BattlePetMgr::ClearActivePetBattlePlayerState()
 
 uint8 BattlePetMgr::GetActivePetBattleTrapStatus() const
 {
+    if (m_activePetBattle.IsNpc())
+        return PET_BATTLE_TRAP_STATUS_NPC_PET;
+
     if (m_activePetBattle.IsPvP())
         return PET_BATTLE_TRAP_STATUS_UNAVAILABLE;
 
@@ -1201,6 +1313,13 @@ bool BattlePetMgr::ApplyBattlePetAbilityTurnExchangeInput(uint32 roundId,
             round.InputFlags[0] = Skyfire::BattlePetPackets::BATTLE_PET_ROUND_INPUT_FLAG_SELECT_NEW_FRONT_PET;
     }
 
+    uint8 const previousFrontPet = m_activePetBattle.EnemyFrontPet;
+    if (m_activePetBattle.AdvanceNpcFrontPet())
+    {
+        round.Effects.push_back(Skyfire::BattlePetPackets::BuildPetSwapEffect(previousFrontPet, m_activePetBattle.EnemyFrontPet));
+        round.NextPetBattleState = 2;
+    }
+
     ApplyActivePetBattleRoundState(round);
 
     if (finalRound && (allyTurn.HasFinalRound || enemyTurn.HasFinalRound))
@@ -1473,6 +1592,8 @@ void BattlePetMgr::UpdateFinishedPetBattleAchievements()
         return;
 
     m_owner->KilledMonsterCredit(BATTLE_PET_QUEST_CREDIT_WIN);
+    if (m_activePetBattle.IsNpc())
+        m_owner->QuestObjectiveSatisfy(m_activePetBattle.TamerEntry, 1, QUEST_OBJECTIVE_TYPE_PET_BATTLE_TAMER, m_activePetBattle.EnemyGUID);
 
     BattlePetAchievementContext const context = BuildActivePetBattleAchievementContext(
         m_activePetBattle.EnemySpecies, m_activePetBattle.EnemyQuality, true, false);
@@ -1480,7 +1601,8 @@ void BattlePetMgr::UpdateFinishedPetBattleAchievements()
         return;
 
     m_owner->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_WIN_PET_BATTLE,
-        context.Species, context.FamilyMask, context.Payload());
+        context.Species, context.FamilyMask, context.Payload(),
+        m_activePetBattle.IsNpc() ? ObjectAccessor::GetCreature(*m_owner, m_activePetBattle.EnemyGUID) : NULL);
 }
 
 bool BattlePetMgr::BuildActivePetBattleFinalRound(bool abandoned,
@@ -1545,7 +1667,21 @@ bool BattlePetMgr::BuildActivePetBattleFinalRound(bool abandoned,
     enemyPet.SeenAction = true;
     enemyPet.Captured = captured || m_activePetBattle.Captured;
     enemyPet.Caged = enemyPet.Captured;
-    pets.push_back(enemyPet);
+    if (m_activePetBattle.IsNpc())
+    {
+        for (uint8 slot = 0; slot < ActivePetBattle::BATTLE_PET_MAX_ACTIVE_TEAM_PETS; ++slot)
+        {
+            auto const& pet = m_activePetBattle.NpcTeam[slot];
+            if (!pet.PetID)
+                continue;
+            enemyPet.Pboid = slot + ActivePetBattle::BATTLE_PET_MAX_ACTIVE_TEAM_PETS;
+            enemyPet.RemainingHealth = pet.Health;
+            enemyPet.MaxHealth = pet.MaxHealth;
+            pets.push_back(enemyPet);
+        }
+    }
+    else
+        pets.push_back(enemyPet);
 
     finalRound = Skyfire::BattlePetPackets::BuildFinalRoundState(
         m_activePetBattle.Winner == PET_BATTLE_WINNER_ALLY, abandoned, pets);

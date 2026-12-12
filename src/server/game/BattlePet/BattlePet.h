@@ -21,7 +21,8 @@ enum BattlePetAchievementSource
 {
     BATTLE_PET_ACHIEVEMENT_SOURCE_WILD = 0,
     BATTLE_PET_ACHIEVEMENT_SOURCE_PVP_DUEL = 1,
-    BATTLE_PET_ACHIEVEMENT_SOURCE_PVP_MATCHMAKING = 2
+    BATTLE_PET_ACHIEVEMENT_SOURCE_PVP_MATCHMAKING = 2,
+    BATTLE_PET_ACHIEVEMENT_SOURCE_NPC = 3
 };
 
 inline char const* BattlePetAchievementSourceName(BattlePetAchievementSource source)
@@ -34,6 +35,8 @@ inline char const* BattlePetAchievementSourceName(BattlePetAchievementSource sou
             return "pvp-duel";
         case BATTLE_PET_ACHIEVEMENT_SOURCE_PVP_MATCHMAKING:
             return "pvp-matchmaking";
+        case BATTLE_PET_ACHIEVEMENT_SOURCE_NPC:
+            return "npc-tamer";
         default:
             return "unknown";
     }
@@ -74,7 +77,8 @@ inline uint8 BattlePetAchievementCriteriaSource(uint32 payload)
 
 inline bool BattlePetAchievementCriteriaIsPvp(uint32 payload)
 {
-    return BattlePetAchievementCriteriaSource(payload) != BATTLE_PET_ACHIEVEMENT_SOURCE_WILD;
+    return BattlePetAchievementCriteriaSource(payload) == BATTLE_PET_ACHIEVEMENT_SOURCE_PVP_DUEL
+        || BattlePetAchievementCriteriaSource(payload) == BATTLE_PET_ACHIEVEMENT_SOURCE_PVP_MATCHMAKING;
 }
 
 inline bool BattlePetAchievementCriteriaIsMatchmaking(uint32 payload)
@@ -98,7 +102,7 @@ struct BattlePetAchievementContext
     bool Captured = false;
 
     bool IsValid() const { return Species != 0; }
-    bool IsPvp() const { return Source != BATTLE_PET_ACHIEVEMENT_SOURCE_WILD; }
+    bool IsPvp() const { return Source == BATTLE_PET_ACHIEVEMENT_SOURCE_PVP_DUEL || Source == BATTLE_PET_ACHIEVEMENT_SOURCE_PVP_MATCHMAKING; }
     bool IsMatchmaking() const { return Source == BATTLE_PET_ACHIEVEMENT_SOURCE_PVP_MATCHMAKING; }
     uint32 Payload() const { return BattlePetAchievementCriteriaPayload(Quality, Source, HealthPercent); }
 };
