@@ -227,6 +227,7 @@ public:
 
     /* Nodes occupying */
     void EventPlayerClickedOnFlag(Player* source, GameObject* target_obj) OVERRIDE;
+    uint8 GetNodeState(uint8 node) const { return node<GILNEAS_BG_DYNAMIC_NODES_COUNT?m_Nodes[node]:255; }
 
     /* achievement req. */
     bool IsAllNodesControlledByTeam(uint32 team) const OVERRIDE;

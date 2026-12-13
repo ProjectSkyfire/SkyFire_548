@@ -210,8 +210,10 @@ void Spell::EffectSkinPlayerCorpse(SpellEffIndex /*effIndex*/)
     SF_LOG_DEBUG("spells", "Effect: SkinPlayerCorpse");
 
     Player* player = m_caster->ToPlayer();
-    Player* target = unitTarget->ToPlayer();
-    if (!player || !target || target->IsAlive())
+    Player* target = unitTarget ? unitTarget->ToPlayer() : nullptr;
+    if (!player || !target || target->IsAlive() || !player->GetBattlegroundId() ||
+        player->GetBattlegroundId() != target->GetBattlegroundId() ||
+        player->GetBGTeam() == target->GetBGTeam())
         return;
 
     target->RemovedInsignia(player);

@@ -1129,7 +1129,9 @@ void BattlegroundMgr::BuildBattlegroundListPacket(WorldPacket* data, uint64 guid
     data->WriteBit(guidBytes[4]);
     data->WriteBit(0);            // fake bit ?
     data->WriteBit(guidBytes[2]);
-    data->WriteBit(0);            // fake bit ?
+    // Requests without a battlemaster refresh the anywhere queue list. Sending
+    // these as NPC interactions fires BATTLEFIELDS_SHOW and reopens the PvP UI.
+    data->WriteBit(guid == 0);    // PvpAnywhere
     data->WriteBit(guidBytes[7]);
     data->WriteBit(guidBytes[6]);
     data->WriteBit(guidBytes[5]);

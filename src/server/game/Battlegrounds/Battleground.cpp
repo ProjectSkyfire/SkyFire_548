@@ -6,6 +6,7 @@
 #include "ArenaTeam.h"
 #include "ArenaTeamMgr.h"
 #include "Battleground.h"
+#include "BattlegroundMessageFormat.h"
 #include "ScriptMgr.h"
 #include "BattlegroundMgr.h"
 #include "BattlePetMgr.h"
@@ -57,7 +58,8 @@ namespace Skyfire
     private:
         void do_helper(WorldPacket& data, char const* text)
         {
-            ChatHandler::BuildChatPacket(data, _msgtype, Language::LANG_UNIVERSAL, _source, _target, text);
+            std::string message=BattlegroundMessageFormat::ActorNames(text,_source?_source->GetName():"",_target?_target->GetName():"");
+            ChatHandler::BuildChatPacket(data, _msgtype, Language::LANG_UNIVERSAL, _source, _target, message);
         }
 
         ChatMsg _msgtype;
@@ -82,7 +84,8 @@ namespace Skyfire
             char str[2048];
             snprintf(str, sizeof(str), text, arg1str, arg2str);
 
-            ChatHandler::BuildChatPacket(data, _msgtype, Language::LANG_UNIVERSAL, _source, _target, str);
+            std::string message=BattlegroundMessageFormat::ActorNames(str,_source?_source->GetName():"",_target?_target->GetName():"");
+            ChatHandler::BuildChatPacket(data, _msgtype, Language::LANG_UNIVERSAL, _source, _target, message);
         }
 
     private:

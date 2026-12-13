@@ -1825,10 +1825,12 @@ void Spell::SelectImplicitTargetObjectTargets(SpellEffIndex effIndex, SpellImpli
 
     CallScriptObjectTargetSelectHandlers(target, effIndex);
 
-    if (target && targetType.GetTarget() == TARGET_CORPSE_TARGET_ALLY && target->ToCorpse())
+    if (target && target->ToCorpse() &&
+        (targetType.GetTarget() == TARGET_CORPSE_TARGET_ALLY ||
+         m_spellInfo->Effects[effIndex].Effect == SPELL_EFFECT_SKIN_PLAYER_CORPSE))
     {
         // The target map stores units. Validate the body, then deliver the
-        // resurrection effect to its online owner, even at a distant graveyard.
+        // corpse effect to its online owner, even at a distant graveyard.
         if (m_spellInfo->CheckExplicitTarget(m_caster, target) != SpellCastResult::SPELL_CAST_OK ||
             m_spellInfo->CheckTarget(m_caster, target, false) != SpellCastResult::SPELL_CAST_OK)
             return;
@@ -7790,6 +7792,7 @@ bool Spell::CheckEffectTarget(Unit const* target, uint32 eff) const
     {
         case SPELL_EFFECT_RESURRECT:
         case SPELL_EFFECT_RESURRECT_NEW:
+        case SPELL_EFFECT_SKIN_PLAYER_CORPSE:
             // player far away, maybe his corpse near?
             if (target != m_caster && !target->IsWithinLOSInMap(m_caster))
             {
