@@ -48,7 +48,13 @@ public:
     bool CalculatePath(float srcX, float srcY, float srcZ, float destX, float destY, float destZ, bool forceDest = false);
 
     // option setters - use optional
-    void SetUseStraightPath(bool useStraightPath) { _useStraightPath = useStraightPath; }
+    // Ground splines can retain polygon crossings so long corner segments
+    // follow changes in floor height. Existing callers keep corner-only paths.
+    void SetUseStraightPath(bool useStraightPath, bool includeCrossings = false)
+    {
+        _useStraightPath = useStraightPath;
+        _includeStraightCrossings = includeCrossings;
+    }
     void SetPathLengthLimit(float distance) { _pointPathLimit = std::min<uint32>(uint32(distance / SMOOTH_PATH_STEP_SIZE), MAX_POINT_PATH_LENGTH); }
 
     // result getters
@@ -68,6 +74,7 @@ private:
     PathType _type;                     // tells what kind of path this is
 
     bool _useStraightPath;  // type of path will be generated
+    bool _includeStraightCrossings; // preserve floor-height changes between corners
     bool _forceDestination; // when set, we will always arrive at given point
     uint32 _pointPathLimit; // limit point path size; min(this, MAX_POINT_PATH_LENGTH)
 
