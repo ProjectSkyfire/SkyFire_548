@@ -70,9 +70,10 @@ namespace PetTransport
         return petInWorld && petOnOwnerTransport && offsetRefreshed;
     }
 
-    bool ShouldApplySplineGroundClamp(bool hasTransport, bool isCreature, bool isFalling)
+    bool ShouldApplySplineGroundClamp(bool hasTransport, bool isCreature, bool isFalling,
+        bool isBattlegroundBot, bool isEffectMovement)
     {
-        return isCreature && !isFalling && !hasTransport;
+        return !isFalling && !hasTransport && (isCreature || (isBattlegroundBot && !isEffectMovement));
     }
 
     bool ShouldTryBoardPetBeforeOwnerRangeRemoval(bool ownerHasTransport, bool petExists, bool petOnOwnerTransport)

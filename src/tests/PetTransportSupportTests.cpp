@@ -96,6 +96,14 @@ namespace
             "Non-creature splines are outside this terrain clamp path");
         passed &= Expect(!Skyfire::PetTransport::ShouldApplySplineGroundClamp(false, true, true),
             "Falling splines should keep the existing no-clamp behavior");
+        passed &= Expect(Skyfire::PetTransport::ShouldApplySplineGroundClamp(false, false, false, true, false),
+            "Server-driven battleground bots should stay above the walking floor");
+        passed &= Expect(!Skyfire::PetTransport::ShouldApplySplineGroundClamp(true, false, false, true, false),
+            "Battleground bots on transports should retain transport-local movement");
+        passed &= Expect(!Skyfire::PetTransport::ShouldApplySplineGroundClamp(false, false, true, true, false),
+            "Falling battleground bots should not be lifted to the floor");
+        passed &= Expect(!Skyfire::PetTransport::ShouldApplySplineGroundClamp(false, false, false, true, true),
+            "Battleground bot jumps and knockbacks should retain their movement arc");
 
         return passed;
     }

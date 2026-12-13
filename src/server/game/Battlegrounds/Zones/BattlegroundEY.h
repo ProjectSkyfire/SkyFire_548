@@ -332,6 +332,8 @@ public:
     void SetFlagPicker(uint64 guid) { m_FlagKeeper = guid; }
     bool IsFlagPickedup() const { return m_FlagKeeper != 0; }
     uint8 GetFlagState() const { return m_FlagState; }
+    uint32 GetPointOwner(uint8 point) const
+    { return point<EY_POINTS_MAX && m_PointState[point]==EY_POINT_UNDER_CONTROL?m_PointOwnedByTeam[point]:EY_POINT_NO_OWNER; }
     void RespawnFlag(bool send_message);
     void RespawnFlagAfterDrop();
 

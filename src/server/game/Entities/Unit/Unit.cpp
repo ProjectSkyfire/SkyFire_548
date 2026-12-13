@@ -26,6 +26,7 @@
 #include "Map.h"
 #include "MapManager.h"
 #include "MovementStructures.h"
+#include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
@@ -426,11 +427,15 @@ void Unit::UpdateSplinePosition()
     if (HasUnitState(UNIT_STATE_CANNOT_TURN))
         loc.orientation = GetOrientation();
 
-    // Ground spline paths can interpolate below terrain on hills; snap server position to vmap.
-    if (Skyfire::PetTransport::ShouldApplySplineGroundClamp(hasTransport, GetTypeId() == TypeID::TYPEID_UNIT, movespline->isFalling()))
+    // Server-driven walking splines can interpolate below terrain on hills.
+    Player const* player = ToPlayer();
+    bool const isBattlegroundBot = player && player->InBattleground()
+        && player->GetSession() && player->GetSession()->IsBot();
+    if (Skyfire::PetTransport::ShouldApplySplineGroundClamp(hasTransport, GetTypeId() == TypeID::TYPEID_UNIT,
+        movespline->isFalling(), isBattlegroundBot, GetMotionMaster()->GetCurrentMovementGeneratorType() == EFFECT_MOTION_TYPE))
     {
         Creature const* creature = ToCreature();
-        if (!creature->CanFly()
+        if ((!creature || !creature->CanFly())
             && !HasUnitMovementFlag(MOVEMENTFLAG_HOVER | MOVEMENTFLAG_DISABLE_GRAVITY | MOVEMENTFLAG_FLYING | MOVEMENTFLAG_CAN_FLY))
         {
             float ground = GetMapHeight(loc.x, loc.y, loc.z + 5.0f, true);
@@ -442,7 +447,7 @@ void Unit::UpdateSplinePosition()
                     : (floor > INVALID_HEIGHT ? floor : ground);
                 if (loc.z < terrainZ)
                     loc.z = terrainZ;
-                else
+                else if (!isBattlegroundBot)
                     UpdateAllowedPositionZ(loc.x, loc.y, loc.z);
             }
         }
