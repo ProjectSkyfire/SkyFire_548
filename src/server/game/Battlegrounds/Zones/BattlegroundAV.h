@@ -1561,6 +1561,13 @@ public:
 
     uint32 GetPrematureWinner() OVERRIDE;
 
+    // Read-only objective snapshots; capture and kill rules remain native.
+    BG_AV_NodeInfo const* GetNodeInfo(unsigned node) const { return node<BG_AV_NODES_MAX?&m_Nodes[node]:nullptr; }
+    GameObject* GetNodeBanner(BG_AV_Nodes node);
+    uint64 GetLeaderGuid(TeamId team, bool captain) const;
+    bool IsCaptainAlive(TeamId team) const { return team<2 && m_CaptainAlive[team]; }
+    int32 GetReinforcements(TeamId team) const { return team<2?m_Team_Scores[team]:0; }
+
 private:
     void PostUpdateImpl(uint32 diff) OVERRIDE;
 
