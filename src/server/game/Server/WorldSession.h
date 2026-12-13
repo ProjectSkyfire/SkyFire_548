@@ -318,9 +318,15 @@ public:
     void SetBot(bool on) { m_isBot = on; }
     bool IsBot() const { return m_isBot; }
 
-    // Sees every packet sent to this session, including socketless ones.
+    // Sees packets sent to this session, including socketless ones. Observers
+    // may opt socketless bots out of unused object-value update generation.
     typedef std::function<void(WorldPacket const&)> PacketObserver;
-    void SetPacketObserver(PacketObserver observer) { m_packetObserver = std::move(observer); }
+    void SetPacketObserver(PacketObserver observer, bool needsObjectUpdates = true)
+    {
+        m_packetObserver = std::move(observer);
+        m_packetObserverNeedsObjectUpdates = needsObjectUpdates;
+    }
+    bool NeedsObjectUpdates() const;
 
     // How much of the map update a socket bot should pay for. The playerbots
     // module sets this; Map::Update skips creature-cell visits (and, when
@@ -1292,6 +1298,7 @@ private:
     bool m_playerSave;
     bool m_isBot;                                       // socketless session owned by a module
     PacketObserver m_packetObserver;
+    bool m_packetObserverNeedsObjectUpdates = true;
     BotActivity m_botActivity;
     uint32 m_botSlowAccumulator;
     uint32 m_botSlowInterval;

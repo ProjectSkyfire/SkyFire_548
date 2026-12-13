@@ -10,6 +10,7 @@
 #include "AccountMgr.h"
 #include "AuthnetConnectTo.h"
 #include "BattlegroundMgr.h"
+#include "BotClientUpdatePolicy.h"
 #include "CharacterBoost.h"
 #include "Common.h"
 #include "Config.h"
@@ -226,6 +227,12 @@ uint32 WorldSession::GetGuidLow() const
 }
 
 /// Send a packet to the client
+bool WorldSession::NeedsObjectUpdates() const
+{
+    return BotClientUpdatePolicy::NeedsObjectUpdates(IsBot(), m_Socket != nullptr,
+        m_InstanceSocket != nullptr, m_packetObserverNeedsObjectUpdates);
+}
+
 void WorldSession::SendPacket(WorldPacket const* packet, bool forced /*= false*/)
 {
     if (!sScriptMgr->OnAdapterPacketSendFilter(this, *packet)) return;

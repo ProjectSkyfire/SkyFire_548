@@ -1000,3 +1000,11 @@ endif()
 add_executable(redridge_finale_rules_tests RedridgeFinaleRulesTests.cpp)
 target_include_directories(redridge_finale_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/EasternKingdoms)
 add_test(NAME redridge_finale_rules_tests COMMAND redridge_finale_rules_tests)
+
+add_executable(druid_stampede_removal_tests DruidStampedeRemovalTests.cpp)
+target_include_directories(druid_stampede_removal_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Spells)
+add_test(NAME druid_stampede_removal_tests COMMAND druid_stampede_removal_tests)
+
+add_executable(bot_client_update_policy_tests BotClientUpdatePolicyTests.cpp)
+target_include_directories(bot_client_update_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Server/Protocol)
+add_test(NAME bot_client_update_policy_tests COMMAND bot_client_update_policy_tests)

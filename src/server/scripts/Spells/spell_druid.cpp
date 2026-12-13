@@ -13,6 +13,7 @@
 #include "ScriptMgr.h"
 #include "SpellScript.h"
 #include "SpellAuraEffects.h"
+#include "DruidStampedeRules.h"
 #include "SpellMgr.h"
 #include "Containers.h"
 #include "ObjectAccessor.h"
@@ -3930,6 +3931,10 @@ public:
 
         void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
+            if (!DruidStampedeRules::CanApplyFollowup(GetTarget()->IsAlive(),
+                GetTargetApplication()->GetRemoveMode() == AURA_REMOVE_BY_DEATH))
+                return;
+
             GetTarget()->CastSpell(GetTarget(), SPELL_DRUID_STAMPEDE_TIMER, true);
         }
 
@@ -3957,6 +3962,10 @@ public:
 
         void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
+            if (!DruidStampedeRules::CanApplyFollowup(GetTarget()->IsAlive(),
+                GetTargetApplication()->GetRemoveMode() == AURA_REMOVE_BY_DEATH))
+                return;
+
             if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_DEFAULT)
                 GetTarget()->CastSpell(GetTarget(), SPELL_DRUID_STAMPEDE, true);
         }
