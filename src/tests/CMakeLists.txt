@@ -1008,3 +1008,7 @@ add_test(NAME druid_stampede_removal_tests COMMAND druid_stampede_removal_tests)
 add_executable(bot_client_update_policy_tests BotClientUpdatePolicyTests.cpp)
 target_include_directories(bot_client_update_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Server/Protocol)
 add_test(NAME bot_client_update_policy_tests COMMAND bot_client_update_policy_tests)
+
+add_executable(legacy_transport_start_state_tests LegacyTransportStartStateTests.cpp)
+target_include_directories(legacy_transport_start_state_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Entities/GameObject)
+add_test(NAME legacy_transport_start_state_tests COMMAND legacy_transport_start_state_tests)

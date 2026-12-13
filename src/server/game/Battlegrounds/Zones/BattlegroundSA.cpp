@@ -6,6 +6,11 @@
 #include "BattlegroundSA.h"
 #include "BattlegroundMgr.h"
 #include "GameObject.h"
+#include "Map.h"
+#include "Transport.h"
+#include "TransportMgr.h"
+#include "LegacyTransportStartState.h"
+#include <cmath>
 #include "Language.h"
 #include "ObjectMgr.h"
 #include "Player.h"
@@ -32,10 +37,56 @@ UpdateWaitTimer(0), SignaledRoundTwo(false), SignaledRoundTwoHalfMin(false), Ini
     memset(&GraveyardStatus, 0, sizeof(GraveyardStatus));
 }
 
-BattlegroundSA::~BattlegroundSA() { }
+BattlegroundSA::~BattlegroundSA() { RemoveBoats(); }
+
+void BattlegroundSA::RemoveBoats()
+{
+    Map* map=FindBgMap();if(!map)return;
+    for(unsigned slot=BG_SA_BOAT_ONE;slot<=BG_SA_BOAT_TWO;++slot)
+        if(Transport* boat=map->GetTransport(BgObjects[slot]))
+        {
+            while(!boat->GetPassengers().empty())boat->RemovePassenger(*boat->GetPassengers().begin());
+            BgObjects[slot]=0;
+            map->RemoveFromMap<Transport>(boat,true);
+        }
+}
+
+void BattlegroundSA::BoardWaitingPassengers()
+{
+    if(ShipsStarted || (Status!=BG_SA_WARMUP && Status!=BG_SA_SECOND_WARMUP))return;
+    for(auto const& member:GetPlayers())
+        if(Player* player=ObjectAccessor::FindPlayer(member.first))
+            if(player->IsInWorld() && player->IsAlive() && !player->IsBeingTeleported() &&
+                player->GetMap()==GetBgMap() && player->GetNativeTeamId()==Attackers &&
+                !player->GetVehicle() && !player->GetTransport())
+                for(unsigned slot=BG_SA_BOAT_ONE;slot<=BG_SA_BOAT_TWO;++slot)
+                    if(Transport* boat=GetBgMap()->GetTransport(BgObjects[slot]))
+                        if(player->IsWithinDistInMap(boat,45.0f))
+                        {
+                            float x,y,z,o;player->GetPosition(x,y,z,o);boat->CalculatePassengerOffset(x,y,z,&o);
+                            if(std::fabs(x)>=50 || std::fabs(y)>=50 || std::fabs(z)>=30)continue;
+                            player->m_movementInfo.transport.pos.Relocate(x,y,z,o);
+                            player->m_movementInfo.transport.time=boat->GetTransportPathProgress();
+                            boat->AddPassenger(player);break;
+                        }
+}
+
+void BattlegroundSA::LaunchBoats(uint32 travelTime)
+{
+    // Do not put boats in the active animation during boarding. Pulse the
+    // source state only at launch so clients see a real 24 -> 25 transition.
+    for(unsigned slot=BG_SA_BOAT_ONE;slot<=BG_SA_BOAT_TWO;++slot)
+        if(GameObject* boat=GetBGObject(slot))
+            boat->SetByteValue(GAMEOBJECT_FIELD_PERCENT_HEALTH,0,uint8(Skyfire::GameObjects::LegacyTransportLaunchPreamble()));
+    SendBoatTransportUpdates();
+    for(unsigned slot=BG_SA_BOAT_ONE;slot<=BG_SA_BOAT_TWO;++slot)
+        if(GameObject* boat=GetBGObject(slot))boat->StartLegacyTransportToFirstStop(travelTime);
+    SendBoatTransportUpdates();
+}
 
 void BattlegroundSA::Reset()
 {
+    Battleground::Reset();
     TotalTime = 0;
     Attackers = (std::rand() % 2) ? TEAM_ALLIANCE : TEAM_HORDE;
     for (uint8 i = 0; i <= 5; i++)
@@ -65,6 +116,7 @@ bool BattlegroundSA::ResetObjs()
     uint32 atF = BG_SA_Factions[Attackers];
     uint32 defF = BG_SA_Factions[Attackers ? TEAM_ALLIANCE : TEAM_HORDE];
 
+    RemoveBoats(); // Native transports use their own map container and passenger lifecycle.
     for (uint8 i = 0; i < BG_SA_MAXOBJ; i++)
         DelObject(i);
 
@@ -97,11 +149,10 @@ bool BattlegroundSA::ResetObjs()
             default:
                 break;
         }
-        if (!AddObject(i, boatid, BG_SA_ObjSpawnlocs[i][0],
-            BG_SA_ObjSpawnlocs[i][1],
-            BG_SA_ObjSpawnlocs[i][2] + (Attackers ? -3.750f : 0),
-            BG_SA_ObjSpawnlocs[i][3], 0, 0, 0, 0, RESPAWN_ONE_DAY))
-            return false;
+        Transport* boat=sTransportMgr->CreateLocalTransport(boatid,GetBgMap(),BG_SA_ObjSpawnlocs[i][0],
+            BG_SA_ObjSpawnlocs[i][1],BG_SA_ObjSpawnlocs[i][2]+(Attackers?-3.750f:0),BG_SA_ObjSpawnlocs[i][3],100);
+        if(!boat)return false;
+        BgObjects[i]=boat->GetGUID();
     }
 
     for (uint8 i = BG_SA_SIGIL_1; i <= BG_SA_LEFT_FLAGPOLE; i++)
@@ -116,8 +167,6 @@ bool BattlegroundSA::ResetObjs()
     // MAD props for Kiper for discovering those values - 4 hours of his work.
     GetBGObject(BG_SA_BOAT_ONE)->UpdateRotationFields(1.0f, 0.0002f);
     GetBGObject(BG_SA_BOAT_TWO)->UpdateRotationFields(1.0f, 0.00001f);
-    SpawnBGObject(BG_SA_BOAT_ONE, RESPAWN_IMMEDIATELY);
-    SpawnBGObject(BG_SA_BOAT_TWO, RESPAWN_IMMEDIATELY);
     GetBGObject(BG_SA_BOAT_ONE)->StopLegacyTransportAtInitialStop();
     GetBGObject(BG_SA_BOAT_TWO)->StopLegacyTransportAtInitialStop();
 
@@ -140,6 +189,11 @@ bool BattlegroundSA::ResetObjs()
         GetBGObject(i)->SetUInt32Value(GAMEOBJECT_FIELD_FACTION_TEMPLATE, defF);
     }
 
+    // The MoP power-orb model extends over 34 yards from its origin at scale 1.
+    // Keep its collision inside normal interaction distance on the chamber floor.
+    GameObject* relic = GetBGObject(BG_SA_TITAN_RELIC);
+    relic->SetObjectScale(0.1f);
+    relic->SetDisplayId(relic->GetDisplayId()); // Rebuild collision at the new scale.
     GetBGObject(BG_SA_TITAN_RELIC)->SetUInt32Value(GAMEOBJECT_FIELD_FACTION_TEMPLATE, atF);
     GetBGObject(BG_SA_TITAN_RELIC)->Refresh();
 
@@ -270,10 +324,7 @@ void BattlegroundSA::StartShips()
     else if (Status == BG_SA_SECOND_WARMUP && TotalTime < 60 * IN_MILLISECONDS)
         shipTravelTime = 60 * IN_MILLISECONDS - TotalTime;
 
-    boatOne->StartLegacyTransportToFirstStop(shipTravelTime);
-    boatTwo->StartLegacyTransportToFirstStop(shipTravelTime);
-
-    SendBoatTransportUpdates();
+    LaunchBoats(shipTravelTime);
 
     ShipsStarted = true;
 }
@@ -331,9 +382,7 @@ bool BattlegroundSA::DebugStartBoats(Player* player)
     if (!boatOne || !boatTwo)
         return false;
 
-    boatOne->StartLegacyTransportToFirstStop(BG_SA_BOAT_START);
-    boatTwo->StartLegacyTransportToFirstStop(BG_SA_BOAT_START);
-    SendBoatTransportUpdates();
+    LaunchBoats(BG_SA_BOAT_START);
 
     BoatDebugTimerActive = true;
     BoatDebugStartTime = getMSTime();
@@ -369,7 +418,8 @@ bool BattlegroundSA::DebugStopBoats(Player* player)
 std::string BattlegroundSA::GetBoatDebugStatus()
 {
     std::ostringstream status;
-    status << "boatsStarted=" << (ShipsStarted ? 1 : 0)
+    status << "roundState=" << unsigned(Status) << " elapsedMs=" << TotalTime << " bgStatus=" << unsigned(GetStatus())
+        << " boatsStarted=" << (ShipsStarted ? 1 : 0)
         << " timerActive=" << (BoatDebugTimerActive ? 1 : 0);
 
     for (uint8 i = BG_SA_BOAT_ONE; i <= BG_SA_BOAT_TWO; ++i)
@@ -386,6 +436,9 @@ std::string BattlegroundSA::GetBoatDebugStatus()
             << " state=" << uint32(transport->GetGoState())
             << " progress=" << transport->GetTransportPathProgress()
             << " period=" << transport->GetTransportPeriod()
+            << " native=" << (transport->ToTransport()?1:0)
+            << " passengers=" << (transport->ToTransport()?transport->ToTransport()->GetPassengers().size():0)
+            << " pos=" << transport->GetPositionX() << ',' << transport->GetPositionY() << ',' << transport->GetPositionZ()
             << "}";
     }
 
@@ -430,6 +483,7 @@ bool BattlegroundSA::ShouldDelayStartForDebug() const
 
 void BattlegroundSA::PostUpdateImpl(uint32 diff)
 {
+    BoardWaitingPassengers();
     if (InitSecondRound)
     {
         if (UpdateWaitTimer < diff)
@@ -606,12 +660,8 @@ void BattlegroundSA::AddPlayer(Player* player)
     {
         if (player->GetTeamId() == Attackers)
         {
-            player->CastSpell(player, 12438, true);//Without this player falls before boat loads...
-
-            if (std::rand() % 2)
-                player->TeleportTo(607, 2682.936f, -830.368f, 15.0f, 2.895f, 0);
-            else
-                player->TeleportTo(607, 2577.003f, 980.261f, 15.0f, 0.807f, 0);
+            if(!TeleportAttackerToBoat(player))
+                SF_LOG_ERROR("bg.battleground","SOTA: could not board attacker %u before entry teleport",player->GetGUIDLow());
         }
         else
             player->TeleportTo(607, 1209.7f, -65.16f, 70.1f, 0.0f, 0);
@@ -649,6 +699,36 @@ void BattlegroundSA::UpdatePlayerScore(Player* Source, uint32 type, uint32 value
         Battleground::UpdatePlayerScore(Source, type, value, doAddHonor);
 }
 
+bool BattlegroundSA::TeleportAttackerToBoat(Player* player)
+{
+    unsigned const slot=std::rand()%2?BG_SA_BOAT_ONE:BG_SA_BOAT_TWO;
+    Transport* boat=GetBgMap()->GetTransport(BgObjects[slot]);
+    if(!boat)return false;
+    if(player->GetVehicle())player->ExitVehicle();
+    if(player->GetTransport())player->GetTransport()->RemovePassenger(player);
+
+    // The boat create packets are sent before this helper by both callers.
+    // Human clients settle onto the deck from two yards above the old spot.
+    // Socketless bots have no falling simulation, so keep them at deck height.
+    float x=boat->GetPositionX()+(slot==BG_SA_BOAT_ONE?3.239223f:2.999338f);
+    float y=boat->GetPositionY()+(slot==BG_SA_BOAT_ONE?-3.476765f:-1.000475f);
+    float const z=player->GetSession()->IsBot()?15.0f:17.0f;
+    float const o=slot==BG_SA_BOAT_ONE?2.895f:0.807f;
+    float localX=x,localY=y,localZ=z,localO=o;
+    boat->CalculatePassengerOffset(localX,localY,localZ,&localO);
+    player->StopMoving();
+    player->m_movementInfo.transport.pos.Relocate(localX,localY,localZ,localO);
+    player->m_movementInfo.transport.time=boat->GetTransportPathProgress();
+    boat->AddPassenger(player);
+    if(player->GetTransport()!=boat)return false;
+    // The self teleport packet now includes the actual boat GUID and offsets.
+    // Do not wait for a later map tick or a client's collision with the deck.
+    if(!player->TeleportTo(607,x,y,z,o,TELE_TO_NOT_LEAVE_TRANSPORT))
+    {boat->RemovePassenger(player);return false;}
+    player->CastSpell(player,12438,true);
+    return true;
+}
+
 void BattlegroundSA::TeleportPlayers()
 {
     for (BattlegroundPlayerMap::const_iterator itr = GetPlayers().begin(); itr != GetPlayers().end(); ++itr)
@@ -671,12 +751,8 @@ void BattlegroundSA::TeleportPlayers()
 
             if (player->GetTeamId() == Attackers)
             {
-                player->CastSpell(player, 12438, true);     //Without this player falls before boat loads...
-
-                if (std::rand() % 2)
-                    player->TeleportTo(607, 2682.936f, -830.368f, 15.0f, 2.895f, 0);
-                else
-                    player->TeleportTo(607, 2577.003f, 980.261f, 15.0f, 0.807f, 0);
+                if(!TeleportAttackerToBoat(player))
+                    SF_LOG_ERROR("bg.battleground","SOTA: could not board attacker %u before round teleport",player->GetGUIDLow());
             }
             else
                 player->TeleportTo(607, 1209.7f, -65.16f, 70.1f, 0.0f, 0);
@@ -979,7 +1055,7 @@ void BattlegroundSA::CaptureGraveyard(BG_SA_Graveyards i, Player* Source)
 
 void BattlegroundSA::EventPlayerUsedGO(Player* Source, GameObject* object)
 {
-    if (object->GetEntry() == BG_SA_ObjEntries[BG_SA_TITAN_RELIC] &&
+    if (IsSiegeRoundActive() && object->GetEntry() == BG_SA_ObjEntries[BG_SA_TITAN_RELIC] &&
         GateStatus[BG_SA_ANCIENT_GATE] == BG_SA_GATE_DESTROYED &&
         GateStatus[BG_SA_YELLOW_GATE] == BG_SA_GATE_DESTROYED &&
         (GateStatus[BG_SA_PURPLE_GATE] == BG_SA_GATE_DESTROYED || GateStatus[BG_SA_RED_GATE] == BG_SA_GATE_DESTROYED) &&
@@ -1061,16 +1137,9 @@ void BattlegroundSA::EndBattleground(uint32 winner)
     RewardHonorToTeam(GetBonusHonorFromKill(2), ALLIANCE);
     RewardHonorToTeam(GetBonusHonorFromKill(2), HORDE);
 
+    // The base lifecycle sends the results and owns the normal leave countdown.
+    // Removing entrants here skips that screen and teleports them out immediately.
     Battleground::EndBattleground(winner);
-
-    std::vector<uint64> players;
-    players.reserve(GetPlayersSize());
-
-    for (BattlegroundPlayerMap::const_iterator itr = GetPlayers().begin(); itr != GetPlayers().end(); ++itr)
-        players.push_back(itr->first);
-
-    for (std::vector<uint64>::const_iterator itr = players.begin(); itr != players.end(); ++itr)
-        RemovePlayerAtLeave(*itr, true, true);
 }
 
 void BattlegroundSA::UpdateDemolisherSpawns()

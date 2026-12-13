@@ -383,6 +383,7 @@ public:
 
     uint32 GetReviveQueueSize() const { return m_ReviveQueue.size(); }
 
+    bool IsPlayerInResurrectQueue(uint64 player_guid) const;
     void AddPlayerToResurrectQueue(uint64 npc_guid, uint64 player_guid);
     void RemovePlayerFromResurrectQueue(uint64 player_guid);
 

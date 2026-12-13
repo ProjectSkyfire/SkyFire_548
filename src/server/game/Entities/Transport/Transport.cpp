@@ -181,7 +181,7 @@ void Transport::Update(uint32 diff)
     {
         UpdateLegacyTransportPathProgress();
 
-        uint32 const period = GetPeriod();
+        uint32 const period = GetTransportPeriod(); // Local transport LEVEL is a stop timestamp, not the DBC period.
         TransportAnimation const* animation = GetGOValue()->Transport.AnimationInfo;
         if (period && animation && !animation->Path.empty())
         {

@@ -248,7 +248,7 @@ float const BG_SA_ObjSpawnlocs[BG_SA_MAXOBJ][4] =
     { 1227.667f, -212.555f, 55.372f, 0.5023f },
     { 1214.681f, 81.21f, 53.413f, 5.745f },
     { 878.555f, -108.2f, 117.845f, 0.0f },
-    { 836.5f, -108.8f, 120.219f, 0.0f },
+    { 836.5f, -108.8f, 112.1f, 0.0f }, // MoP chamber floor: 111.59; retain normal relic interaction range.
     // Portal
     {1468.380005f, -225.798996f, 30.896200f, 0.0f}, //blue
     {1394.270020f, 72.551399f, 31.054300f, 0.0f}, //green
@@ -542,6 +542,13 @@ public:
     /// Id of attacker team
     TeamId Attackers;
 
+    BG_SA_Status GetSiegeStatus() const { return Status; }
+    bool IsSiegeRoundActive() const { return GetStatus()==STATUS_IN_PROGRESS && (Status==BG_SA_ROUND_ONE || Status==BG_SA_ROUND_TWO); }
+    BG_SA_GateState GetGateState(unsigned gate) const { return gate<6?GateStatus[gate]:BG_SA_GATE_OK; }
+    unsigned GetGraveyardOwner(unsigned graveyard) const { return graveyard<BG_SA_MAX_GY?unsigned(GraveyardStatus[graveyard]):2; }
+    uint32 GetSiegeElapsed() const { return TotalTime; }
+    uint32 GetSiegeRemaining() const { return EndRoundTimer>TotalTime?EndRoundTimer-TotalTime:0; }
+
 private:
     /**
      * \brief Called on setup and between the two round
@@ -549,6 +556,9 @@ private:
      * -Respawn all gameobject / creature to have good faction
      */
     bool ResetObjs();
+    void RemoveBoats();
+    void BoardWaitingPassengers();
+    void LaunchBoats(uint32 travelTime);
     bool BoatLaunchWindowStarted() const;
     /// Called for start ship movement
     void StartShips();
@@ -560,6 +570,7 @@ private:
      * -Teleport all players to good location
      */
     void TeleportPlayers();
+    bool TeleportAttackerToBoat(Player* player);
     /**
      * \brief Called on start and between the two round
      * -Update faction of all vehicle

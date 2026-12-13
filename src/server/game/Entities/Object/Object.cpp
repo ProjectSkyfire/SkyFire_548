@@ -30,6 +30,7 @@
 #include "TargetedMovementGenerator.h"
 #include "TemporarySummon.h"
 #include "GameObjectTransportTiming.h"
+#include "LegacyTransportStartState.h"
 #include "Totem.h"
 #include "Transport.h"
 #include "Unit.h"
@@ -832,10 +833,12 @@ void Object::BuildMovementUpdate(ByteBuffer* data, uint16 flags) const
     {
         GameObject const* go = ToGameObject();
 
-        if (go && (go->ToTransport() || go->GetGoType() == GAMEOBJECT_TYPE_TRANSPORT))
-            *data << uint32(go->GetGOValue()->Transport.PathProgress);
-        else
-            *data << uint32(getMSTime());
+        // Type 11 animations use absolute server time for their LEVEL stop
+        // timestamp, even when a native Transport owns their passengers.
+        // Only type 15 world transports use a path-relative create clock.
+        bool const usesPathClock = go && go->GetGoType() == GAMEOBJECT_TYPE_MO_TRANSPORT;
+        *data << uint32(Skyfire::GameObjects::TransportCreateClock(usesPathClock,
+            usesPathClock ? go->GetGOValue()->Transport.PathProgress : 0, getMSTime()));
     }
     // 1064 {}
     if (flags & UPDATEFLAG_ROTATION)

@@ -10,6 +10,7 @@
 #include "GameObjectAI.h"
 #include "GameObjectModel.h"
 #include "GameObjectTransportTiming.h"
+#include "LegacyTransportStartState.h"
 #include "GridNotifiersImpl.h"
 #include "Group.h"
 #include "GroupMgr.h"
@@ -1159,7 +1160,9 @@ void GameObject::StopLegacyTransportAtInitialStop()
     m_goValue.Transport.HoldingAtProgress = true;
     m_goValue.Transport.WaitingAtPathStart = waitingAtPathStart;
     SetUInt32Value(GAMEOBJECT_FIELD_LEVEL, now);
-    SetByteValue(GAMEOBJECT_FIELD_PERCENT_HEALTH, 0, GetGOStateValue(GOState::GO_STATE_TRANSPORT_STOPPED));
+    // A held transport stays stopped. The battleground emits its launch
+    // transition only when the boarding timer actually expires.
+    SetByteValue(GAMEOBJECT_FIELD_PERCENT_HEALTH, 0, uint8(Skyfire::GameObjects::HeldLegacyTransportState(waitingAtPathStart)));
     RemoveFlag(OBJECT_FIELD_DYNAMIC_FLAGS, GO_DYNFLAG_LO_INVERTED_MOVEMENT);
     SetLegacyTransportStopped(true);
     MarkLegacyTransportPathProgressChanged();

@@ -9078,7 +9078,13 @@ void Unit::SendTeleportPacket(Position& pos)
     if (GetTypeId() == TypeID::TYPEID_PLAYER)
     {
         WorldPacket data2(SMSG_MOVE_TELEPORT, 1 + 8 + 1 + 8 + 1 + 4 + 4 + 4 + 4);
+        // This opcode has a transport GUID but no separate offset fields.
+        // With a transport, its position and orientation are transport-relative;
+        // the observer update above still carries the world position.
+        if (GetTransGUID())
+            Relocate(&m_movementInfo.transport.pos);
         WriteMovementInfo(data2);
+        Relocate(&preBroadcastPos);
         ToPlayer()->SendDirectMessage(&data2); // Send the SMSG_MOVE_TELEPORT packet to self.
     }
 
