@@ -309,7 +309,7 @@ void BattlegroundMgr::BuildBattlegroundStatusPacket(WorldPacket* data, Battlegro
 
             data->WriteByteSeq(playerGuid[3]);
             *data << uint32(Time1);                     // Join Time
-            *data << uint32(bg->GetRemainingTime());    // Remaining Time
+            *data << uint32(bg->GetClientCloseTime());  // Actual closing countdown; zero during preparation/full play.
             data->WriteByteSeq(bgGuid[7]);
             data->WriteByteSeq(bgGuid[5]);
             data->WriteByteSeq(playerGuid[1]);

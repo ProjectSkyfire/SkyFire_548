@@ -7,6 +7,7 @@
 #define SF_BATTLEGROUND_H
 
 #include "Common.h"
+#include "BattlegroundTimerPolicy.h"
 #include "DBCEnums.h"
 #include "GameObject.h"
 #include "Object.h"
@@ -306,6 +307,11 @@ public:
     uint32 GetClientInstanceID() const { return m_ClientInstanceID; }
     uint32 GetElapsedTime() const { return m_StartTime; }
     uint32 GetRemainingTime() const { return m_EndTime; }
+    uint32 GetClientCloseTime() const
+    {
+        return BattlegroundTimerPolicy::ClientCloseTime(GetStatus()==STATUS_WAIT_LEAVE,
+            GetStatus()==STATUS_IN_PROGRESS,m_PrematureCountDown,m_EndTime,m_PrematureCountDownTimer);
+    }
     uint32 GetLastResurrectTime() const { return m_LastResurrectTime; }
     uint32 GetMaxPlayers() const { return m_MaxPlayers; }
     uint32 GetMinPlayers() const { return m_MinPlayers; }

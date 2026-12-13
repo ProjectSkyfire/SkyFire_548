@@ -420,9 +420,6 @@ inline void Battleground::_ProcessJoin(uint32 diff)
     // *********************************************************
     ModifyStartDelayTime(diff);
 
-    if (!isArena())
-        SetRemainingTime(300000);
-
     if (m_ResetStatTimer > 5000)
     {
         m_ResetStatTimer = 0;
@@ -554,8 +551,6 @@ inline void Battleground::_ProcessJoin(uint32 diff)
         }
     }
 
-    if (GetRemainingTime() > 0 && (m_EndTime -= diff) > 0)
-        SetRemainingTime(GetRemainingTime() - diff);
 }
 
 inline void Battleground::_ProcessLeave(uint32 diff)

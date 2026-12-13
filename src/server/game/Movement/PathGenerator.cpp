@@ -15,7 +15,7 @@
 
 ////////////////// PathGenerator //////////////////
 PathGenerator::PathGenerator(const Unit* owner) :
-    _polyLength(0), _type(PATHFIND_BLANK), _useStraightPath(false),
+    _polyLength(0), _type(PATHFIND_BLANK), _useStraightPath(false), _includeStraightCrossings(false),
     _forceDestination(false), _pointPathLimit(MAX_POINT_PATH_LENGTH),
     _endPosition(G3D::Vector3::zero()), _sourceUnit(owner), _navMesh(NULL),
     _navMeshQuery(NULL)
@@ -419,7 +419,8 @@ void PathGenerator::BuildPointPath(const float* startPoint, const float* endPoin
             NULL,               // [out] flags
             NULL,               // [out] shortened path
             (int*)&pointCount,
-            _pointPathLimit);   // maximum number of points/polygons to use
+            _pointPathLimit,    // maximum number of points/polygons to use
+            _includeStraightCrossings ? DT_STRAIGHTPATH_ALL_CROSSINGS : 0);
     }
     else
     {
@@ -445,10 +446,19 @@ void PathGenerator::BuildPointPath(const float* startPoint, const float* endPoin
     }
     else if (pointCount == _pointPathLimit)
     {
-        SF_LOG_DEBUG("maps", "++ PathGenerator::BuildPointPath FAILED! path sized %d returned, lower than limit set to %d\n", pointCount, _pointPathLimit);
-        BuildShortcut();
-        _type = PATHFIND_SHORT;
-        return;
+        if (_useStraightPath && _includeStraightCrossings)
+        {
+            // This is a bounded prefix of validated polygon crossings, not a
+            // failed smooth path. Walk it and request the next leg on arrival.
+            _type = PATHFIND_INCOMPLETE;
+        }
+        else
+        {
+            SF_LOG_DEBUG("maps", "++ PathGenerator::BuildPointPath FAILED! path sized %d returned, lower than limit set to %d\n", pointCount, _pointPathLimit);
+            BuildShortcut();
+            _type = PATHFIND_SHORT;
+            return;
+        }
     }
 
     _pathPoints.resize(pointCount);
@@ -502,9 +512,10 @@ float PathGenerator::ResolveTerrainZ(Unit const* unit, float x, float y, float z
 {
     Map const* map = unit->GetBaseMap();
 
-    if (Creature const* creature = unit->ToCreature())
+    Creature const* creature = unit->ToCreature();
+    if (unit->GetTypeId() == TypeID::TYPEID_PLAYER || (creature && creature->CanSwim()))
     {
-        if (creature->CanSwim() && map->IsInWater(x, y, z))
+        if (map->IsInWater(x, y, z))
         {
             unit->UpdateAllowedPositionZ(x, y, z);
             return z;
@@ -531,14 +542,18 @@ void PathGenerator::DensifyGroundPath()
     if (_pathPoints.size() < 2)
         return;
 
-    if (_sourceUnit->GetTypeId() != TypeID::TYPEID_UNIT || _sourceUnit->CanFly())
+    if (_sourceUnit->CanFly())
         return;
 
     Creature const* creature = _sourceUnit->ToCreature();
-    if (!creature->CanWalk())
-        return;
-
-    if ((creature->GetInhabitType() & INHABIT_AIR) && !(creature->GetInhabitType() & INHABIT_GROUND))
+    if (creature)
+    {
+        if (!creature->CanWalk())
+            return;
+        if ((creature->GetInhabitType() & INHABIT_AIR) && !(creature->GetInhabitType() & INHABIT_GROUND))
+            return;
+    }
+    else if (_sourceUnit->GetTypeId() != TypeID::TYPEID_PLAYER || !_useStraightPath || !_includeStraightCrossings)
         return;
 
     Movement::PointsArray densified;
