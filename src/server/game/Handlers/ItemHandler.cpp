@@ -12,6 +12,8 @@
 #include "ObjectMgr.h"
 #include "Opcodes.h"
 #include "Player.h"
+#include "VendorRequirements.h"
+#include "Platform/TimeUtils.h"
 #include "SpellInfo.h"
 #include "UpdateData.h"
 #include "WorldPacket.h"
@@ -730,6 +732,15 @@ void WorldSession::SendListInventory(uint64 vendorGuid)
             ItemTemplate const* itemTemplate = sObjectMgr->GetItemTemplate(vendorItem->item);
             if (!itemTemplate)
                 continue;
+
+            if (VendorRequirements::BrewMonthForItem(vendorItem->item))
+            {
+                time_t now = time(nullptr);
+                tm local = {};
+                if (!Skyfire::LocalTime(now, local) || !VendorRequirements::MonthlyBrewAvailable(vendorItem->item,
+                    unsigned(local.tm_mon + 1), _player->GetQuestRewardStatus(12420) || _player->GetQuestRewardStatus(12421)))
+                    continue;
+            }
 
             uint32 leftInStock = !vendorItem->maxcount ? 0xFFFFFFFF : vendor->GetVendorItemCurrentCount(vendorItem);
             if (!_player->IsGameMaster()) // ignore conditions if GM on

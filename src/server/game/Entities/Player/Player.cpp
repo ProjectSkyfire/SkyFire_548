@@ -71,6 +71,7 @@
 #include "UpdateMask.h"
 #include "Util.h"
 #include "Vehicle.h"
+#include "VendorRequirements.h"
 #include "Weather.h"
 #include "WeatherMgr.h"
 #include "World.h"
@@ -79,6 +80,19 @@
 #include "WorldStateBuilder.h"
 #include "MovementStructures.h"
 #include "Config.h"
+
+namespace
+{
+    bool HasVendorAchievement(Player& player, uint32 achievementId)
+    {
+        AchievementEntry const* achievement = sAchievementStore.LookupEntry(achievementId);
+        if (!achievement)
+            return false;
+        Guild const* guild = player.GetGuild();
+        return VendorRequirements::MeetsAchievement(bool(achievement->flags & ACHIEVEMENT_FLAG_GUILD),
+            player.HasAchieved(achievementId), guild && guild->HasAchieved(achievementId));
+    }
+}
 
 #define ZONE_UPDATE_INTERVAL (1*IN_MILLISECONDS)
 
@@ -17713,13 +17727,13 @@ bool Player::BuyCurrencyFromVendorSlot(ObjectGuid VendorGUID, uint32 vendorSlot,
             return false;
         }
 
-        if (iece->RequiredGuildLevel && iece->RequiredGuildLevel < GetGuildLevel())
+        if (!VendorRequirements::MeetsGuildLevel(GetGuildLevel(), iece->RequiredGuildLevel))
         {
             SendEquipError(EQUIP_ERR_VENDOR_MISSING_TURNINS, NULL, NULL); // Find correct error
             return false;
         }
 
-        if (iece->RequiredAchievement && !HasAchieved(iece->RequiredAchievement))
+        if (iece->RequiredAchievement && !HasVendorAchievement(*this, iece->RequiredAchievement))
         {
             SendEquipError(EQUIP_ERR_VENDOR_MISSING_TURNINS, NULL, NULL); // Find correct error
             return false;
@@ -17804,6 +17818,39 @@ bool Player::BuyItemFromVendorSlot(uint64 vendorguid, uint32 vendorslot, uint32 
     {
         SendEquipError(EQUIP_ERR_ITEM_NOT_FOUND, NULL, NULL, 0);
         return false;
+    }
+
+    if (VendorRequirements::BrewMonthForItem(item))
+    {
+        time_t now = time(nullptr);
+        tm local = {};
+        if (!Skyfire::LocalTime(now, local) || !VendorRequirements::MonthlyBrewAvailable(item,
+            unsigned(local.tm_mon + 1), GetQuestRewardStatus(12420) || GetQuestRewardStatus(12421)))
+        {
+            SendEquipError(EQUIP_ERR_VENDOR_MISSING_TURNINS, NULL, NULL);
+            return false;
+        }
+    }
+
+    // Guild reward requirements belong to the guild, and must be checked on
+    // purchase as well as being advertised by the guild reward catalog.
+    for (GuildReward const& reward : sGuildMgr->GetGuildRewards())
+    {
+        if (reward.Entry != item)
+            continue;
+        Guild const* guild = GetGuild();
+        if (!VendorRequirements::MeetsGuildReward(reward, guild != nullptr, getRaceMask(),
+            uint32(GetReputationRank(1168)), [this, guild](uint32 achievement)
+            {
+                AchievementEntry const* entry = sAchievementStore.LookupEntry(achievement);
+                return entry && (!VendorRequirements::AchievementAppliesToFaction(entry->requiredFaction, GetTeam() == HORDE) ||
+                    (guild && guild->HasAchieved(achievement)));
+            }))
+        {
+            SendEquipError(EQUIP_ERR_VENDOR_MISSING_TURNINS, NULL, NULL);
+            return false;
+        }
+        break;
     }
 
     // check current item amount if it limited
@@ -17893,13 +17940,13 @@ bool Player::BuyItemFromVendorSlot(uint64 vendorguid, uint32 vendorslot, uint32 
             return false;
         }
 
-        if (iece->RequiredGuildLevel && iece->RequiredGuildLevel < GetGuildLevel())
+        if (!VendorRequirements::MeetsGuildLevel(GetGuildLevel(), iece->RequiredGuildLevel))
         {
             SendEquipError(EQUIP_ERR_VENDOR_MISSING_TURNINS, NULL, NULL); // Find correct error
             return false;
         }
 
-        if (iece->RequiredAchievement && !HasAchieved(iece->RequiredAchievement))
+        if (iece->RequiredAchievement && !HasVendorAchievement(*this, iece->RequiredAchievement))
         {
             SendEquipError(EQUIP_ERR_VENDOR_MISSING_TURNINS, NULL, NULL); // Find correct error
             return false;

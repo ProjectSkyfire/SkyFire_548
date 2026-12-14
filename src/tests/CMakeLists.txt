@@ -1012,3 +1012,7 @@ add_test(NAME bot_client_update_policy_tests COMMAND bot_client_update_policy_te
 add_executable(legacy_transport_start_state_tests LegacyTransportStartStateTests.cpp)
 target_include_directories(legacy_transport_start_state_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Entities/GameObject)
 add_test(NAME legacy_transport_start_state_tests COMMAND legacy_transport_start_state_tests)
+
+add_executable(vendor_requirements_tests VendorRequirementsTests.cpp)
+target_include_directories(vendor_requirements_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Entities/Player)
+add_test(NAME vendor_requirements_tests COMMAND vendor_requirements_tests)
