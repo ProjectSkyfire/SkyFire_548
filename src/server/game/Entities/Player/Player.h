@@ -2186,6 +2186,8 @@ public:
     }
 
     void AddSpellMod(SpellModifier* mod, bool apply);
+    void SendSpellMods();
+    void SendSpellModUpdate(SpellModifier const* mod);
     bool IsAffectedBySpellmod(SpellInfo const* spellInfo, SpellModifier* mod, Spell* spell = NULL);
     template <class T> T ApplySpellMod(uint32 spellId, SpellModOp op, T& basevalue, Spell* spell = NULL);
     void RemoveSpellMods(Spell* spell);
