@@ -116,6 +116,11 @@ bool GameEventMgr::CheckOneGameEvent(uint16 entry) const
             time_t currenttime = time(NULL);
             GameEventData const& event = mGameEvent[entry];
 
+            // Gifts have their own event (52) without a Holiday.dbc entry.
+            if (event.holiday_id == HolidayIds::HOLIDAY_FEAST_OF_WINTER_VEIL || entry == 52)
+                return currenttime < event.end
+                    && GameEventSchedule::IsAnnualDateActive(currenttime, event.start, event.length);
+
             if (event.holiday_id == HolidayIds::HOLIDAY_PILGRIMS_BOUNTY)
                 return event.start <= currenttime && currenttime < event.end
                     && GameEventSchedule::IsPilgrimsBountyActive(currenttime);
@@ -180,6 +185,16 @@ uint32 GameEventMgr::NextCheck(uint16 entry) const
     if (mGameEvent[entry].start > currenttime)
         return uint32(mGameEvent[entry].start - currenttime);
 
+    if (mGameEvent[entry].holiday_id == HolidayIds::HOLIDAY_FEAST_OF_WINTER_VEIL || entry == 52)
+    {
+        uint32 delay = GameEventSchedule::GetSecondsUntilAnnualDateTransition(currenttime, mGameEvent[entry].start, mGameEvent[entry].length);
+        if (!delay)
+            return max_ge_check_delay;
+        if (mGameEvent[entry].end < time_t(currenttime + delay))
+            return uint32(mGameEvent[entry].end - currenttime);
+        return delay;
+    }
+
     if (mGameEvent[entry].holiday_id == HolidayIds::HOLIDAY_PILGRIMS_BOUNTY)
     {
         uint32 delay = GameEventSchedule::GetSecondsUntilPilgrimsBountyTransition(currenttime);
@@ -243,7 +258,7 @@ bool GameEventMgr::StartEvent(uint16 event_id, bool overwrite)
         {
             mGameEvent[event_id].start = time(NULL);
             if (data.end <= data.start)
-                data.end = data.start + data.length;
+                data.end = data.start + time_t(data.length) * MINUTE;
         }
         if (!wasActive) sScriptMgr->OnAdapterGameEventStart(event_id);
         return false;
@@ -288,7 +303,7 @@ void GameEventMgr::StopEvent(uint16 event_id, bool overwrite)
     {
         data.start = time(NULL) - data.length * MINUTE;
         if (data.end <= data.start)
-            data.end = data.start + data.length;
+            data.end = data.start + time_t(data.length) * MINUTE;
     }
     else if (serverwide_evt)
     {

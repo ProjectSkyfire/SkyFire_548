@@ -26,6 +26,11 @@ namespace GameEventSchedule
     bool GetPilgrimsBountyWindow(time_t currentTime, EventWindow& window);
     bool IsPilgrimsBountyActive(time_t currentTime);
     uint32 GetSecondsUntilPilgrimsBountyTransition(time_t currentTime);
+
+    // Repeat the configured local month/day and time without 365-day leap-year drift.
+    bool GetAnnualDateWindow(time_t currentTime, time_t firstStart, uint32 durationMinutes, EventWindow& window);
+    bool IsAnnualDateActive(time_t currentTime, time_t firstStart, uint32 durationMinutes);
+    uint32 GetSecondsUntilAnnualDateTransition(time_t currentTime, time_t firstStart, uint32 durationMinutes);
 }
 
 #endif

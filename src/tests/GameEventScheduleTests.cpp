@@ -89,6 +89,42 @@ namespace
         return passed;
     }
 
+    bool TestWinterVeil()
+    {
+        bool passed = true;
+        // Retail opens at 10:00 Pacific, noon on the Central-time realm.
+        time_t anchor = MakeLocalTime(2026, 12, 15, 12);
+        uint32 const duration = 18 * 24 * 60;
+        GameEventSchedule::EventWindow window;
+        for (int year = 2026; year <= 2036; ++year)
+        {
+            time_t start = MakeLocalTime(year, 12, 15, 12);
+            time_t end = MakeLocalTime(year + 1, 1, 2, 12);
+            passed &= Expect(GameEventSchedule::GetAnnualDateWindow(start, anchor, duration, window)
+                && window.Start == start && window.End == end, "Winter Veil must preserve calendar dates across leap years");
+            passed &= Expect(!GameEventSchedule::IsAnnualDateActive(start - 1, anchor, duration)
+                && GameEventSchedule::IsAnnualDateActive(start, anchor, duration)
+                && GameEventSchedule::IsAnnualDateActive(end - 1, anchor, duration)
+                && !GameEventSchedule::IsAnnualDateActive(end, anchor, duration), "Winter Veil boundaries failed");
+            passed &= Expect(GameEventSchedule::GetSecondsUntilAnnualDateTransition(start - 1, anchor, duration) == 1
+                && GameEventSchedule::GetSecondsUntilAnnualDateTransition(end - 1, anchor, duration) == 1,
+                "Winter Veil transitions must use the same calendar as activity checks");
+            passed &= Expect(end + GameEventSchedule::GetSecondsUntilAnnualDateTransition(end, anchor, duration)
+                == MakeLocalTime(year + 1, 12, 15, 12), "Winter Veil next season must not drift");
+        }
+        time_t giftStart = MakeLocalTime(2026, 12, 25, 12);
+        passed &= Expect(!GameEventSchedule::IsAnnualDateActive(giftStart - 1, giftStart, 8 * 24 * 60)
+            && GameEventSchedule::IsAnnualDateActive(MakeLocalTime(2027, 1, 2, 11, 59, 59), giftStart, 8 * 24 * 60)
+            && !GameEventSchedule::IsAnnualDateActive(MakeLocalTime(2027, 1, 2, 12), giftStart, 8 * 24 * 60),
+            "Gifts must close at noon Central on January 2");
+        time_t early = MakeLocalTime(2026, 12, 13);
+        passed &= Expect(GameEventSchedule::IsAnnualDateActive(early, early, 21 * 24 * 60)
+            && !GameEventSchedule::IsAnnualDateActive(MakeLocalTime(2027, 1, 3), early, 21 * 24 * 60),
+            "An explicitly configured early test season must survive restart and end correctly");
+        passed &= Expect(!GameEventSchedule::GetAnnualDateWindow(anchor, anchor, 0, window), "An empty annual season must be rejected");
+        return passed;
+    }
+
     bool TestMonthlyTransitions()
     {
         bool passed = true;
@@ -127,5 +163,6 @@ int main()
     passed &= TestPilgrimsBounty();
     passed &= TestSeptemberBoundaries();
     passed &= TestMonthlyTransitions();
+    passed &= TestWinterVeil();
     return passed ? 0 : 1;
 }

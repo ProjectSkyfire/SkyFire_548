@@ -18,6 +18,7 @@ set(scripts_STAT_SRCS
   World/npcs_special.cpp
   World/quest_loot_interactions.cpp
   World/quest_axis_of_awful.cpp
+  World/winter_veil.cpp
 )
 
 message("  -> Prepared: World")

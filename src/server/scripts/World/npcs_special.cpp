@@ -2582,11 +2582,13 @@ public:
 
 void AddSC_quest_loot_interactions();
 void AddSC_quest_axis_of_awful();
+void AddSC_winter_veil();
 
 void AddSC_npcs_special()
 {
     AddSC_quest_loot_interactions();
     AddSC_quest_axis_of_awful();
+    AddSC_winter_veil();
     new npc_air_force_bots();
     new npc_lunaclaw_spirit();
     new npc_chicken_cluck();

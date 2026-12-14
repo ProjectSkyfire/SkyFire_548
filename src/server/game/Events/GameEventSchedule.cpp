@@ -73,6 +73,61 @@ bool GameEventSchedule::GetMonthlyFirstWeekdayWindow(time_t currentTime, int wee
     return AddLocalMinutes(window.Start, durationMinutes, window.End);
 }
 
+bool GameEventSchedule::GetAnnualDateWindow(time_t currentTime, time_t firstStart, uint32 durationMinutes, EventWindow& window)
+{
+    // Annual windows must leave an inactive interval between seasons.
+    if (!durationMinutes || durationMinutes >= 365 * 24 * 60)
+        return false;
+
+    tm anchor, current;
+    if (!Skyfire::LocalTime(firstStart, anchor) || !Skyfire::LocalTime(currentTime, current))
+        return false;
+
+    anchor.tm_year = current.tm_year;
+    anchor.tm_isdst = -1;
+    window.Start = mktime(&anchor);
+    if (window.Start == time_t(-1))
+        return false;
+
+    // In January the active December window belongs to the previous year.
+    if (currentTime < window.Start)
+    {
+        --anchor.tm_year;
+        anchor.tm_isdst = -1;
+        window.Start = mktime(&anchor);
+    }
+
+    return window.Start != time_t(-1) && AddLocalMinutes(window.Start, durationMinutes, window.End);
+}
+
+bool GameEventSchedule::IsAnnualDateActive(time_t currentTime, time_t firstStart, uint32 durationMinutes)
+{
+    EventWindow window;
+    return currentTime >= firstStart
+        && GetAnnualDateWindow(currentTime, firstStart, durationMinutes, window)
+        && window.Start <= currentTime && currentTime < window.End;
+}
+
+uint32 GameEventSchedule::GetSecondsUntilAnnualDateTransition(time_t currentTime, time_t firstStart, uint32 durationMinutes)
+{
+    if (currentTime < firstStart)
+        return GetSecondsUntil(currentTime, firstStart);
+
+    EventWindow window;
+    if (!GetAnnualDateWindow(currentTime, firstStart, durationMinutes, window))
+        return 0;
+    if (currentTime < window.End)
+        return GetSecondsUntil(currentTime, window.End);
+
+    tm nextStart;
+    if (!Skyfire::LocalTime(window.Start, nextStart))
+        return 0;
+    ++nextStart.tm_year;
+    nextStart.tm_isdst = -1;
+    time_t next = mktime(&nextStart);
+    return next != time_t(-1) ? GetSecondsUntil(currentTime, next) : 0;
+}
+
 bool GameEventSchedule::GetPilgrimsBountyWindow(time_t currentTime, EventWindow& window)
 {
     tm date;
