@@ -12,6 +12,7 @@ EndScriptData */
 
 #include "AccountMgr.h"
 #include "Chat.h"
+#include "Creature.h"
 #include "DatabaseEnv.h"
 #include "GMNoteUtils.h"
 #include "Language.h"
@@ -230,9 +231,28 @@ public:
         stmt->setFloat(9, location.Orientation);
         stmt->setString(10, Skyfire::FormatGMNoteLocation(location));
         stmt->setString(11, note);
+
+        Creature* target = handler->getSelectedCreature();
+        if (target)
+            stmt->setUInt32(12, target->GetEntry());
+        else
+            stmt->setNull(12);
+
+        // Persist the database spawn identifier, never a temporary runtime GUID.
+        uint32 spawnGuid = target ? target->GetDBTableGUIDLow() : 0;
+        if (spawnGuid)
+            stmt->setUInt32(13, spawnGuid);
+        else
+            stmt->setNull(13);
+
         LoginDatabase.Execute(stmt);
 
-        handler->SendSysMessage("GM note saved.");
+        if (spawnGuid)
+            handler->PSendSysMessage("GM note saved (NPC entry %u, spawn GUID %u).", target->GetEntry(), spawnGuid);
+        else if (target)
+            handler->PSendSysMessage("GM note saved (NPC entry %u, no persistent spawn GUID).", target->GetEntry());
+        else
+            handler->SendSysMessage("GM note saved.");
         return true;
     }
 
