@@ -6,6 +6,7 @@
 // https://www.wowhead.com/mop-classic/quest=26205/a-job-for-the-multi-bot
 // https://www.wowhead.com/mop-classic/quest=25932/its-raid-night-every-night
 // https://www.wowhead.com/mop-classic/quest=26364/down-with-crushcog
+// https://www.wowhead.com/mop-classic/npc=46391/crazed-leper-gnome
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
@@ -568,6 +569,60 @@ public:
     SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
 };
 
+class npc_dun_morogh_crazed_leper_gnome : public CreatureScript
+{
+public:
+    npc_dun_morogh_crazed_leper_gnome() : CreatureScript("npc_dun_morogh_crazed_leper_gnome") { }
+
+    struct AI : ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+
+        void DamageTaken(Unit* attacker, uint32& damage) OVERRIDE
+        {
+            if (attacker && attacker->GetCharmerOrOwnerPlayerOrPlayerItself())
+            {
+                if (damage)
+                {
+                    // A player can take over a staged guard fight and earn its reward.
+                    me->LowerPlayerDamageReq(me->GetMaxHealth());
+                    Unit* victim = me->GetVictim();
+                    if (!victim || !victim->GetCharmerOrOwnerPlayerOrPlayerItself())
+                    {
+                        me->getThreatManager().resetAllAggro();
+                        me->AddThreat(attacker, 1.0f);
+                        AttackStart(attacker);
+                    }
+                }
+                return;
+            }
+
+            // A single high-level guard hit must not kill the level-one quest target.
+            uint32 floor = me->GetMaxHealth() / 2;
+            if (!floor)
+                floor = 1;
+            uint32 available = me->GetHealth() > floor ? me->GetHealth() - floor : 0;
+            if (damage > available)
+                damage = available;
+        }
+
+        void DamageDealt(Unit* victim, uint32& damage, DamageEffectType /*type*/) OVERRIDE
+        {
+            // Staged combat leaves the surrounding rescue NPCs alive and usable.
+            if (victim && !victim->GetCharmerOrOwnerPlayerOrPlayerItself())
+                damage = 0;
+        }
+
+        void UpdateAI(uint32 /*diff*/) OVERRIDE
+        {
+            if (UpdateVictim())
+                DoMeleeAttackIfReady();
+        }
+    };
+
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
 void AddSC_dun_morogh()
 {
     new npc_dun_morogh_multibot();
@@ -576,4 +631,5 @@ void AddSC_dun_morogh()
     new npc_dun_morogh_crushcog();
     new npc_dun_morogh_mekkatorque();
     new spell_dun_morogh_orbital_targeting();
+    new npc_dun_morogh_crazed_leper_gnome();
 }
