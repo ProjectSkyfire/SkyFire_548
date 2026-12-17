@@ -300,8 +300,11 @@ public:
     }
 };
 
+void AddSC_booty_bay();
+
 void AddSC_stranglethorn_vale()
 {
+    AddSC_booty_bay();
     new world_stranglethorn_fishing();
     new npc_yenniku();
     new npc_kurzen_rescued_prisoner();

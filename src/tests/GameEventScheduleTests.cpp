@@ -185,6 +185,23 @@ namespace
         return passed;
     }
 
+    bool TestPiratesDay()
+    {
+        bool passed=true;
+        time_t anchor=MakeLocalTime(2026,9,19);
+        for (int year=2026;year<=2036;++year)
+        {
+            time_t start=MakeLocalTime(year,9,19),end=MakeLocalTime(year,9,20);
+            passed &= Expect(!GameEventSchedule::IsAnnualDateActive(start-1,anchor,1440), "Pirates Day started early");
+            passed &= Expect(GameEventSchedule::IsAnnualDateActive(start,anchor,1440), "Pirates Day did not start on September 19");
+            passed &= Expect(GameEventSchedule::IsAnnualDateActive(end-1,anchor,1440), "Pirates Day ended early");
+            passed &= Expect(!GameEventSchedule::IsAnnualDateActive(end,anchor,1440), "Pirates Day did not end on September 20");
+            uint32 delay=GameEventSchedule::GetSecondsUntilAnnualDateTransition(end,anchor,1440);
+            passed &= Expect(HasLocalDate(end+delay,year+1,9,19), "Pirates Day drifted across a leap year");
+        }
+        return passed;
+    }
+
     bool TestMonthlyTransitions()
     {
         bool passed = true;
@@ -220,6 +237,7 @@ namespace
 int main()
 {
     bool passed = true;
+    passed &= TestPiratesDay();
     passed &= TestWeeklyFishing();
     passed &= TestPilgrimsBounty();
     passed &= TestSeptemberBoundaries();

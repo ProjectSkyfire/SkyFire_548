@@ -130,8 +130,8 @@ bool GameEventMgr::CheckOneGameEvent(uint16 entry) const
                     && GameEventSchedule::IsWeeklyDateActive(currenttime, event.start, event.length);
             }
 
-            // Gifts have their own event (52) without a Holiday.dbc entry.
-            if (event.holiday_id == HolidayIds::HOLIDAY_FEAST_OF_WINTER_VEIL || entry == 52)
+            // Winter Veil, gifts (52), and Pirates' Day (50) follow local calendar dates.
+            if (event.holiday_id == HolidayIds::HOLIDAY_FEAST_OF_WINTER_VEIL || entry == 52 || entry == 50)
             {
                 auto override = mCalendarOverrides.find(entry);
                 if (override != mCalendarOverrides.end() && currenttime < override->second.Until)
@@ -214,7 +214,7 @@ uint32 GameEventMgr::NextCheck(uint16 entry) const
         return delay ? uint32(std::min(currenttime + delay, mGameEvent[entry].end) - currenttime) : max_ge_check_delay;
     }
 
-    if (mGameEvent[entry].holiday_id == HolidayIds::HOLIDAY_FEAST_OF_WINTER_VEIL || entry == 52)
+    if (mGameEvent[entry].holiday_id == HolidayIds::HOLIDAY_FEAST_OF_WINTER_VEIL || entry == 52 || entry == 50)
     {
         uint32 delay = GameEventSchedule::GetSecondsUntilAnnualDateTransition(currenttime, mGameEvent[entry].start, mGameEvent[entry].length);
         if (!delay)
@@ -292,7 +292,7 @@ bool GameEventMgr::StartEvent(uint16 event_id, bool overwrite)
                 mCalendarOverrides[event_id] = { true, now + time_t(data.length) * MINUTE };
                 sWorld->ForceGameEventUpdate();
             }
-            else if (data.holiday_id == HolidayIds::HOLIDAY_FEAST_OF_WINTER_VEIL || event_id == 52)
+            else if (data.holiday_id == HolidayIds::HOLIDAY_FEAST_OF_WINTER_VEIL || event_id == 52 || event_id == 50)
             {
                 GameEventSchedule::CalendarOverride override;
                 if (GameEventSchedule::GetAnnualOverride(time(NULL), data.start, data.length, true, override))
@@ -354,7 +354,7 @@ void GameEventMgr::StopEvent(uint16 event_id, bool overwrite)
             mCalendarOverrides[event_id] = { false, now + delay };
             sWorld->ForceGameEventUpdate();
         }
-        else if (data.holiday_id == HolidayIds::HOLIDAY_FEAST_OF_WINTER_VEIL || event_id == 52)
+        else if (data.holiday_id == HolidayIds::HOLIDAY_FEAST_OF_WINTER_VEIL || event_id == 52 || event_id == 50)
         {
             GameEventSchedule::CalendarOverride override;
             if (GameEventSchedule::GetAnnualOverride(time(NULL), data.start, data.length, false, override))
