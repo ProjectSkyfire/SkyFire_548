@@ -1030,3 +1030,7 @@ add_test(NAME stranglethorn_fishing_tests COMMAND stranglethorn_fishing_tests)
 add_executable(booty_bay_quest_policy_tests BootyBayQuestPolicyTests.cpp)
 target_include_directories(booty_bay_quest_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/EasternKingdoms)
 add_test(NAME booty_bay_quest_policy_tests COMMAND booty_bay_quest_policy_tests)
+
+add_executable(gurubashi_arena_policy_tests GurubashiArenaPolicyTests.cpp)
+target_include_directories(gurubashi_arena_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/EasternKingdoms)
+add_test(NAME gurubashi_arena_policy_tests COMMAND gurubashi_arena_policy_tests)
