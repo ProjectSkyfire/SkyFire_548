@@ -639,6 +639,13 @@ void AddSC_boss_hoptallus();
 void AddSC_boss_ook_ook();
 void AddSC_instance_stormstout_brewery();
 void AddSC_stormstout_brewery();
+// Shado-Pan Monastery
+void AddSC_boss_gu_cloudstrike();
+void AddSC_instance_shadopan_monastery();
+void AddSC_master_snowdrift_adds();
+void AddSC_master_snowdrift_spells();
+void AddSC_boss_master_snowdrift();
+void AddSC_shadopan_monastery();
 // Valley of the four Winds
 void AddSC_valley_of_the_four_winds();
 
@@ -1364,6 +1371,13 @@ void AddPandariaScripts()
     AddSC_boss_ook_ook();
     AddSC_instance_stormstout_brewery();
     AddSC_stormstout_brewery();
+    // Shado-Pan Monastery
+    AddSC_boss_gu_cloudstrike();
+    AddSC_instance_shadopan_monastery();
+    AddSC_master_snowdrift_adds();
+    AddSC_master_snowdrift_spells();
+    AddSC_boss_master_snowdrift();
+    AddSC_shadopan_monastery();
     // Valley of the four Winds
     AddSC_valley_of_the_four_winds();
 #endif
