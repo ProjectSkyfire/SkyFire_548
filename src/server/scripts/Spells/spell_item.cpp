@@ -2590,6 +2590,592 @@ public:
     }
 };
 
+// 118333 - Dancing Steel, 142531 - Bloody Dancing Steel
+class spell_ench_dancing_steel : public SpellScriptLoader
+{
+    public:
+        spell_ench_dancing_steel() : SpellScriptLoader("spell_ench_dancing_steel") { }
+
+        class spell_ench_dancing_steel_AuraScript : public AuraScript
+        {
+            PrepareAuraScript(spell_ench_dancing_steel_AuraScript);
+
+            enum
+            {
+                SPELL_DANCING_STEEL        = 118333,
+                SPELL_DANCING_STEEL_BUFF   = 120032,
+                SPELL_BLOODY_DANCING_BUFF  = 142530
+            };
+
+            bool Load() OVERRIDE
+            {
+                return GetUnitOwner()->GetTypeId() == TypeID::TYPEID_PLAYER;
+            }
+
+            void HandleProc(ProcEventInfo& /*eventInfo*/)
+            {
+                PreventDefaultAction();
+
+                Player* owner = GetUnitOwner()->ToPlayer();
+                Item* castItem = owner->GetItemByGuid(GetAura()->GetCastItemGUID());
+                if (!castItem)
+                    return;
+
+                uint32 buffId = GetId() == SPELL_DANCING_STEEL ? SPELL_DANCING_STEEL_BUFF : SPELL_BLOODY_DANCING_BUFF;
+                float agility = owner->GetStat(STAT_AGILITY);
+                float strength = owner->GetStat(STAT_STRENGTH);
+
+                owner->CastSpell(owner, buffId, true, castItem);
+
+                // The buff has one Strength and one Agility effect: keep the bonus of the higher stat only
+                if (Aura* buff = owner->GetAura(buffId, owner->GetGUID(), castItem->GetGUID()))
+                {
+                    int32 weakerStat = agility > strength ? STAT_STRENGTH : STAT_AGILITY;
+                    for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+                        if (AuraEffect* effect = buff->GetEffect(i))
+                            if (effect->GetAuraType() == SPELL_AURA_MOD_STAT && effect->GetMiscValue() == weakerStat)
+                                effect->ChangeAmount(0);
+                }
+            }
+
+            void Register() OVERRIDE
+            {
+                OnProc += AuraProcFn(spell_ench_dancing_steel_AuraScript::HandleProc);
+            }
+        };
+
+        AuraScript* GetAuraScript() const OVERRIDE
+        {
+            return new spell_ench_dancing_steel_AuraScript();
+        }
+};
+
+// 120033 - Jade Spirit (passive), 142536 - Spirit of Conquest (passive)
+class spell_ench_jade_spirit_passive : public SpellScriptLoader
+{
+    public:
+        spell_ench_jade_spirit_passive() : SpellScriptLoader("spell_ench_jade_spirit_passive") { }
+
+        class spell_ench_jade_spirit_passive_AuraScript : public AuraScript
+        {
+            PrepareAuraScript(spell_ench_jade_spirit_passive_AuraScript);
+
+            enum
+            {
+                SPELL_JADE_SPIRIT_PASSIVE  = 120033,
+                SPELL_JADE_SPIRIT          = 104993,
+                SPELL_SPIRIT_OF_CONQUEST   = 142535
+            };
+
+            void HandleProc(ProcEventInfo& /*eventInfo*/)
+            {
+                PreventDefaultAction();
+                uint32 buffId = GetId() == SPELL_JADE_SPIRIT_PASSIVE ? SPELL_JADE_SPIRIT : SPELL_SPIRIT_OF_CONQUEST;
+                GetUnitOwner()->CastSpell(GetUnitOwner(), buffId, true);
+            }
+
+            void Register() OVERRIDE
+            {
+                OnProc += AuraProcFn(spell_ench_jade_spirit_passive_AuraScript::HandleProc);
+            }
+        };
+
+        AuraScript* GetAuraScript() const OVERRIDE
+        {
+            return new spell_ench_jade_spirit_passive_AuraScript();
+        }
+};
+
+// 104993 - Jade Spirit, 142535 - Spirit of Conquest
+class spell_ench_jade_spirit : public SpellScriptLoader
+{
+    public:
+        spell_ench_jade_spirit() : SpellScriptLoader("spell_ench_jade_spirit") { }
+
+        class spell_ench_jade_spirit_AuraScript : public AuraScript
+        {
+            PrepareAuraScript(spell_ench_jade_spirit_AuraScript);
+
+            // The Spirit bonus (effect 1) only applies while the owner is at or below 25 percent mana;
+            // an owner without a mana pool never qualifies
+            void CalculateAmount(AuraEffect const* /*aurEff*/, int32& amount, bool& /*canBeRecalculated*/)
+            {
+                Unit* owner = GetUnitOwner();
+                uint32 maxMana = owner->GetMaxPower(POWER_MANA);
+                if (!maxMana || owner->GetPower(POWER_MANA) > CalculatePct(maxMana, 25))
+                    amount = 0;
+            }
+
+            void Register() OVERRIDE
+            {
+                DoEffectCalcAmount += AuraEffectCalcAmountFn(spell_ench_jade_spirit_AuraScript::CalculateAmount, EFFECT_1, SPELL_AURA_MOD_STAT);
+            }
+        };
+
+        AuraScript* GetAuraScript() const OVERRIDE
+        {
+            return new spell_ench_jade_spirit_AuraScript();
+        }
+};
+
+// 104561 - Windsong
+class spell_ench_windsong : public SpellScriptLoader
+{
+    public:
+        spell_ench_windsong() : SpellScriptLoader("spell_ench_windsong") { }
+
+        class spell_ench_windsong_AuraScript : public AuraScript
+        {
+            PrepareAuraScript(spell_ench_windsong_AuraScript);
+
+            enum
+            {
+                SPELL_WINDSONG_HASTE   = 104423,
+                SPELL_WINDSONG_CRIT    = 104509,
+                SPELL_WINDSONG_MASTERY = 104510
+            };
+
+            bool Load() OVERRIDE
+            {
+                return GetUnitOwner()->GetTypeId() == TypeID::TYPEID_PLAYER;
+            }
+
+            void HandleProc(ProcEventInfo& /*eventInfo*/)
+            {
+                PreventDefaultAction();
+
+                Player* owner = GetUnitOwner()->ToPlayer();
+                Item* castItem = owner->GetItemByGuid(GetAura()->GetCastItemGUID());
+                if (!castItem)
+                    return;
+
+                uint32 const buffs[] = { SPELL_WINDSONG_HASTE, SPELL_WINDSONG_CRIT, SPELL_WINDSONG_MASTERY };
+                owner->CastSpell(owner, buffs[urand(0, 2)], true, castItem);
+            }
+
+            void Register() OVERRIDE
+            {
+                OnProc += AuraProcFn(spell_ench_windsong_AuraScript::HandleProc);
+            }
+        };
+
+        AuraScript* GetAuraScript() const OVERRIDE
+        {
+            return new spell_ench_windsong_AuraScript();
+        }
+};
+
+// 118314 - Colossus
+class spell_ench_colossus : public SpellScriptLoader
+{
+    public:
+        spell_ench_colossus() : SpellScriptLoader("spell_ench_colossus") { }
+
+        class spell_ench_colossus_AuraScript : public AuraScript
+        {
+            PrepareAuraScript(spell_ench_colossus_AuraScript);
+
+            enum
+            {
+                SPELL_COLOSSUS_ABSORB = 116631
+            };
+
+            bool Load() OVERRIDE
+            {
+                return GetUnitOwner()->GetTypeId() == TypeID::TYPEID_PLAYER;
+            }
+
+            void HandleProc(ProcEventInfo& /*eventInfo*/)
+            {
+                PreventDefaultAction();
+
+                Player* owner = GetUnitOwner()->ToPlayer();
+                if (Item* castItem = owner->GetItemByGuid(GetAura()->GetCastItemGUID()))
+                    owner->CastSpell(owner, SPELL_COLOSSUS_ABSORB, true, castItem);
+            }
+
+            void Register() OVERRIDE
+            {
+                OnProc += AuraProcFn(spell_ench_colossus_AuraScript::HandleProc);
+            }
+        };
+
+        AuraScript* GetAuraScript() const OVERRIDE
+        {
+            return new spell_ench_colossus_AuraScript();
+        }
+};
+
+// 82174, 126734 - Synapse Springs
+class spell_ench_synapse_springs : public SpellScriptLoader
+{
+    public:
+        spell_ench_synapse_springs() : SpellScriptLoader("spell_ench_synapse_springs") { }
+
+        class spell_ench_synapse_springs_SpellScript : public SpellScript
+        {
+            PrepareSpellScript(spell_ench_synapse_springs_SpellScript);
+
+            enum
+            {
+                SPELL_SYNAPSE_SPRINGS_AGILITY  = 96228,
+                SPELL_SYNAPSE_SPRINGS_STRENGTH = 96229,
+                SPELL_SYNAPSE_SPRINGS_INTELLECT = 96230
+            };
+
+            // Buffs the highest of Agility, Strength and Intellect by the amount of effect 0
+            void HandleHit()
+            {
+                Unit* caster = GetCaster();
+                float agility = caster->GetStat(STAT_AGILITY);
+                float strength = caster->GetStat(STAT_STRENGTH);
+                float intellect = caster->GetStat(STAT_INTELLECT);
+
+                uint32 buffId = SPELL_SYNAPSE_SPRINGS_AGILITY;
+                float best = agility;
+                if (strength > best)
+                {
+                    buffId = SPELL_SYNAPSE_SPRINGS_STRENGTH;
+                    best = strength;
+                }
+                if (intellect > best)
+                    buffId = SPELL_SYNAPSE_SPRINGS_INTELLECT;
+
+                int32 amount = GetSpellInfo()->Effects[EFFECT_0].CalcValue();
+                caster->CastCustomSpell(buffId, SPELLVALUE_BASE_POINT0, amount, caster, true);
+            }
+
+            void Register() OVERRIDE
+            {
+                OnHit += SpellHitFn(spell_ench_synapse_springs_SpellScript::HandleHit);
+            }
+        };
+
+        SpellScript* GetSpellScript() const OVERRIDE
+        {
+            return new spell_ench_synapse_springs_SpellScript();
+        }
+};
+
+// 143743 - Chief Engineer Jard's Journal
+class spell_chief_engineer_jards_journal : public SpellScriptLoader
+{
+    public:
+        spell_chief_engineer_jards_journal() : SpellScriptLoader("spell_chief_engineer_jards_journal") { }
+
+        class spell_chief_engineer_jards_journal_SpellScript : public SpellScript
+        {
+            PrepareSpellScript(spell_chief_engineer_jards_journal_SpellScript);
+
+            void HandleCast()
+            {
+                if (Player* player = GetCaster()->ToPlayer())
+                {
+                    player->learnSpell(139176, false); // Jard's Peculiar Energy Source
+                    player->learnSpell(139192, false); // Sky Golem
+                    player->learnSpell(139197, false); // Advanced Refrigeration Unit
+                    player->learnSpell(139196, false); // Pierre
+                    player->learnSpell(143714, false); // Rascal-Bot
+                }
+            }
+
+            void Register() OVERRIDE
+            {
+                OnCast += SpellCastFn(spell_chief_engineer_jards_journal_SpellScript::HandleCast);
+            }
+        };
+
+        SpellScript* GetSpellScript() const OVERRIDE
+        {
+            return new spell_chief_engineer_jards_journal_SpellScript();
+        }
+};
+
+// 143644 - Hardened Magnificent Hide and Its Uses
+// 143626 - Celestial Cloth and Its Uses
+// 143646 - Balanced Trillium Ingot and Its Uses
+class spell_learn_some_ingredient_and_its_uses : public SpellScriptLoader
+{
+    public:
+        spell_learn_some_ingredient_and_its_uses() : SpellScriptLoader("spell_learn_some_ingredient_and_its_uses") { }
+
+        class spell_learn_some_ingredient_and_its_uses_SpellScript : public SpellScript
+        {
+            PrepareSpellScript(spell_learn_some_ingredient_and_its_uses_SpellScript);
+
+            void HandleCast()
+            {
+                Player* player = GetCaster()->ToPlayer();
+                if (!player)
+                    return;
+
+                uint32 spellId = 0;
+                switch (GetSpellInfo()->Id)
+                {
+                    case 143644: spellId = 142976; break;
+                    case 143626: spellId = 143011; break;
+                    case 143646: spellId = 143255; break;
+                    default:
+                        return;
+                }
+
+                player->learnSpell(spellId, false);
+
+                // learn random explicit discovery recipe (if any)
+                if (uint32 recipe = GetExplicitDiscoverySpell(spellId, player))
+                    player->learnSpell(recipe, false);
+            }
+
+            void Register() OVERRIDE
+            {
+                OnCast += SpellCastFn(spell_learn_some_ingredient_and_its_uses_SpellScript::HandleCast);
+            }
+        };
+
+        SpellScript* GetSpellScript() const OVERRIDE
+        {
+            return new spell_learn_some_ingredient_and_its_uses_SpellScript();
+        }
+};
+
+enum StardustNo2
+{
+    QUEST_THE_LATEST_FASHION_ALLIANCE = 25157,
+    QUEST_THE_LATEST_FASHION_HORDE    = 25159,
+    NPC_THE_LATEST_FASHION_CREDIT     = 39237
+};
+
+// 73667 - Stardust No. 2
+class spell_item_stardust_no_2 : public SpellScriptLoader
+{
+    public:
+        spell_item_stardust_no_2() : SpellScriptLoader("spell_item_stardust_no_2") { }
+
+        class spell_item_stardust_no_2_AuraScript : public AuraScript
+        {
+            PrepareAuraScript(spell_item_stardust_no_2_AuraScript);
+
+            void OnApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+            {
+                Unit* caster = GetCaster();
+                if (!caster)
+                    return;
+
+                if (Player* player = caster->ToPlayer())
+                    if (player->GetQuestStatus(QUEST_THE_LATEST_FASHION_ALLIANCE) == QUEST_STATUS_INCOMPLETE ||
+                        player->GetQuestStatus(QUEST_THE_LATEST_FASHION_HORDE) == QUEST_STATUS_INCOMPLETE)
+                        player->KilledMonsterCredit(NPC_THE_LATEST_FASHION_CREDIT, 0);
+            }
+
+            void Register() OVERRIDE
+            {
+                OnEffectApply += AuraEffectApplyFn(spell_item_stardust_no_2_AuraScript::OnApply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+            }
+        };
+
+        AuraScript* GetAuraScript() const OVERRIDE
+        {
+            return new spell_item_stardust_no_2_AuraScript();
+        }
+};
+
+enum JewelcraftingDailyQuestsCata
+{
+    SPELL_SOLID_ZEPHYRITE                  = 73227,
+    SPELL_TIMELESS_NIGHTSTONE              = 73243,
+    SPELL_JAGGED_JASPER                    = 73274,
+
+    QUEST_NIBBLER_NO_ALLIANCE              = 25105,
+    QUEST_NIBBLER_NO_HORDE                 = 25158,
+    QUEST_A_PRESENT_FOR_LILA_ALLIANCE      = 25154,
+    QUEST_A_PRESENT_FOR_LILA_HORDE         = 25160,
+    QUEST_ORGEZONIANS_IN_THE_MOOD_ALLIANCE = 25155,
+    QUEST_ORGEZONIANS_IN_THE_MOOD_HORDE    = 25161,
+
+    NPC_NIBBLER_NO_CREDIT                  = 39221,
+    NPC_A_PRESENT_FOR_LILA_CREDIT          = 39222,
+    NPC_ORGEZONIANS_IN_THE_MOOD_CREDIT     = 39223
+};
+
+// 73227 - Solid Zephyrite, 73243 - Timeless Nightstone, 73274 - Jagged Jasper
+class spell_jewelcrafting_daily_quests_cata : public SpellScriptLoader
+{
+    public:
+        spell_jewelcrafting_daily_quests_cata() : SpellScriptLoader("spell_jewelcrafting_daily_quests_cata") { }
+
+        class spell_jewelcrafting_daily_quests_cata_SpellScript : public SpellScript
+        {
+            PrepareSpellScript(spell_jewelcrafting_daily_quests_cata_SpellScript);
+
+            void HandleCast()
+            {
+                Player* player = GetCaster()->ToPlayer();
+                if (!player)
+                    return;
+
+                uint32 allianceQuest = 0;
+                uint32 hordeQuest = 0;
+                uint32 credit = 0;
+                switch (GetSpellInfo()->Id)
+                {
+                    case SPELL_SOLID_ZEPHYRITE:
+                        allianceQuest = QUEST_NIBBLER_NO_ALLIANCE;
+                        hordeQuest = QUEST_NIBBLER_NO_HORDE;
+                        credit = NPC_NIBBLER_NO_CREDIT;
+                        break;
+                    case SPELL_JAGGED_JASPER:
+                        allianceQuest = QUEST_ORGEZONIANS_IN_THE_MOOD_ALLIANCE;
+                        hordeQuest = QUEST_ORGEZONIANS_IN_THE_MOOD_HORDE;
+                        credit = NPC_ORGEZONIANS_IN_THE_MOOD_CREDIT;
+                        break;
+                    case SPELL_TIMELESS_NIGHTSTONE:
+                        allianceQuest = QUEST_A_PRESENT_FOR_LILA_ALLIANCE;
+                        hordeQuest = QUEST_A_PRESENT_FOR_LILA_HORDE;
+                        credit = NPC_A_PRESENT_FOR_LILA_CREDIT;
+                        break;
+                    default:
+                        return;
+                }
+
+                if (player->GetQuestStatus(allianceQuest) == QUEST_STATUS_INCOMPLETE || player->GetQuestStatus(hordeQuest) == QUEST_STATUS_INCOMPLETE)
+                    player->KilledMonsterCredit(credit);
+            }
+
+            void Register() OVERRIDE
+            {
+                AfterCast += SpellCastFn(spell_jewelcrafting_daily_quests_cata_SpellScript::HandleCast);
+            }
+        };
+
+        SpellScript* GetSpellScript() const OVERRIDE
+        {
+            return new spell_jewelcrafting_daily_quests_cata_SpellScript();
+        }
+};
+
+enum WormholeGeneratorPandaria
+{
+    SPELL_WORMHOLE_PANDARIA_ISLE_OF_RECKONING = 126756,
+    SPELL_WORMHOLE_PANDARIA_WHITEPETAL_LAKE   = 126764
+};
+
+// 126755 - Wormhole: Pandaria
+class spell_item_wormhole_pandaria : public SpellScriptLoader
+{
+    public:
+        spell_item_wormhole_pandaria() : SpellScriptLoader("spell_item_wormhole_pandaria") { }
+
+        class spell_item_wormhole_pandaria_SpellScript : public SpellScript
+        {
+            PrepareSpellScript(spell_item_wormhole_pandaria_SpellScript);
+
+            // The nine destination spells have consecutive ids
+            void HandleTeleport(SpellEffIndex effIndex)
+            {
+                PreventHitDefaultEffect(effIndex);
+                uint32 spellId = urand(SPELL_WORMHOLE_PANDARIA_ISLE_OF_RECKONING, SPELL_WORMHOLE_PANDARIA_WHITEPETAL_LAKE);
+                GetCaster()->CastSpell(GetHitUnit(), spellId, true);
+            }
+
+            void Register() OVERRIDE
+            {
+                OnEffectHitTarget += SpellEffectFn(spell_item_wormhole_pandaria_SpellScript::HandleTeleport, EFFECT_0, SPELL_EFFECT_DUMMY);
+            }
+        };
+
+        SpellScript* GetSpellScript() const OVERRIDE
+        {
+            return new spell_item_wormhole_pandaria_SpellScript();
+        }
+};
+
+// 105617 - Alchemist's Flask
+class spell_item_alchemists_flask : public SpellScriptLoader
+{
+    public:
+        spell_item_alchemists_flask() : SpellScriptLoader("spell_item_alchemists_flask") { }
+
+        class spell_item_alchemists_flask_SpellScript : public SpellScript
+        {
+            PrepareSpellScript(spell_item_alchemists_flask_SpellScript);
+
+            enum
+            {
+                SPELL_ENHANCED_STRENGTH  = 79638,
+                SPELL_ENHANCED_AGILITY   = 79639,
+                SPELL_ENHANCED_INTELLECT = 79640
+            };
+
+            // Buffs the highest of Strength, Agility and Intellect
+            void HandleCast()
+            {
+                Unit* caster = GetCaster();
+                float strength = caster->GetStat(STAT_STRENGTH);
+                float agility = caster->GetStat(STAT_AGILITY);
+                float intellect = caster->GetStat(STAT_INTELLECT);
+
+                uint32 buffId = SPELL_ENHANCED_STRENGTH;
+                float best = strength;
+                if (agility > best)
+                {
+                    buffId = SPELL_ENHANCED_AGILITY;
+                    best = agility;
+                }
+                if (intellect > best)
+                    buffId = SPELL_ENHANCED_INTELLECT;
+
+                caster->CastSpell(caster, buffId, true);
+            }
+
+            void Register() OVERRIDE
+            {
+                OnCast += SpellCastFn(spell_item_alchemists_flask_SpellScript::HandleCast);
+            }
+        };
+
+        SpellScript* GetSpellScript() const OVERRIDE
+        {
+            return new spell_item_alchemists_flask_SpellScript();
+        }
+};
+
+enum GhostlySkeletonKey
+{
+    QUEST_SO_YOU_WANT_TO_BE_A_BLACKSMITH_A = 32683,
+    QUEST_SO_YOU_WANT_TO_BE_A_BLACKSMITH_B = 32726,
+    NPC_GHOSTLY_SKELETON_KEY_CREDIT        = 70512
+};
+
+// 122633 - Ghostly Skeleton Key
+class spell_q32683_q32726_ghostly_skeleton_key : public SpellScriptLoader
+{
+    public:
+        spell_q32683_q32726_ghostly_skeleton_key() : SpellScriptLoader("spell_q32683_q32726_ghostly_skeleton_key") { }
+
+        class spell_q32683_q32726_ghostly_skeleton_key_SpellScript : public SpellScript
+        {
+            PrepareSpellScript(spell_q32683_q32726_ghostly_skeleton_key_SpellScript);
+
+            void HandleCast()
+            {
+                if (Player* player = GetCaster()->ToPlayer())
+                    if (player->GetQuestStatus(QUEST_SO_YOU_WANT_TO_BE_A_BLACKSMITH_A) == QUEST_STATUS_INCOMPLETE ||
+                        player->GetQuestStatus(QUEST_SO_YOU_WANT_TO_BE_A_BLACKSMITH_B) == QUEST_STATUS_INCOMPLETE)
+                        player->KilledMonsterCredit(NPC_GHOSTLY_SKELETON_KEY_CREDIT);
+            }
+
+            void Register() OVERRIDE
+            {
+                OnCast += SpellCastFn(spell_q32683_q32726_ghostly_skeleton_key_SpellScript::HandleCast);
+            }
+        };
+
+        SpellScript* GetSpellScript() const OVERRIDE
+        {
+            return new spell_q32683_q32726_ghostly_skeleton_key_SpellScript();
+        }
+};
+
 void AddSC_item_spell_scripts()
 {
     new spell_item_juggernauts_focusing_crystal();
@@ -2658,4 +3244,17 @@ void AddSC_item_spell_scripts()
     new spell_item_chicken_cover();
     new spell_item_muisek_vessel();
     new spell_item_greatmothers_soulcatcher();
+    new spell_ench_dancing_steel();
+    new spell_ench_jade_spirit_passive();
+    new spell_ench_jade_spirit();
+    new spell_ench_windsong();
+    new spell_ench_colossus();
+    new spell_ench_synapse_springs();
+    new spell_chief_engineer_jards_journal();
+    new spell_learn_some_ingredient_and_its_uses();
+    new spell_item_stardust_no_2();
+    new spell_jewelcrafting_daily_quests_cata();
+    new spell_item_wormhole_pandaria();
+    new spell_item_alchemists_flask();
+    new spell_q32683_q32726_ghostly_skeleton_key();
 }
