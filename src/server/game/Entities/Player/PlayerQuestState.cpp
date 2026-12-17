@@ -862,8 +862,10 @@ void Player::RewardQuest(Quest const* quest, uint32 reward, Object* questGiver, 
     // StoreNewItem, mail reward, etc. save data directly to the database
     // to prevent exploitable data desynchronisation we save the quest status to the database too
     // (to prevent rewarding this quest another time while rewards were already given out)
-    SQLTransaction trans = SQLTransaction(NULL);
+    SQLTransaction trans = CharacterDatabase.BeginTransaction();
     _SaveQuestStatus(trans);
+    _SaveDailyQuestStatus(trans);
+    CharacterDatabase.CommitTransaction(trans);
 
     if (announce)
         SendQuestReward(quest, XP);
@@ -1324,41 +1326,15 @@ bool Player::SatisfyQuestPrevChain(Quest const* qInfo, bool msg)
     return true;
 }
 
-bool Player::SatisfyQuestDay(Quest const* qInfo, bool msg)
+bool Player::SatisfyQuestDay(Quest const* qInfo, bool /*msg*/)
 {
     if (!qInfo->IsDaily() && !qInfo->IsDFQuest())
         return true;
-
     if (qInfo->IsDFQuest())
-    {
-        if (!m_DFQuests.empty())
-            return false;
+        return m_DFQuests.empty();
 
-        return true;
-    }
-
-    bool have_slot = false;
-    for (uint32 quest_daily_idx = 0; quest_daily_idx < PLAYER_MAX_DAILY_QUESTS; ++quest_daily_idx)
-    {
-        uint32 id = 0;//GetUInt32Value(PLAYER_FIELD_DAILY_QUESTS_1+quest_daily_idx);
-        if (qInfo->GetQuestId() == id)
-            return false;
-
-        if (!id)
-            have_slot = true;
-    }
-
-    if (!have_slot)
-    {
-        if (msg)
-        {
-            SendCanTakeQuestResponse(INVALIDREASON_DAILY_QUESTS_REMAINING);
-            SF_LOG_DEBUG("misc", "SatisfyQuestDay: Sent INVALIDREASON_DAILY_QUESTS_REMAINING (questId: %u) because player already did all possible quests today.", qInfo->GetQuestId());
-        }
-        return false;
-    }
-
-    return true;
+    // MoP removed the total daily-quest cap. Each daily still has its own lockout.
+    return m_dailyQuestStatus.CanTake(qInfo->GetQuestId());
 }
 
 bool Player::SatisfyQuestWeek(Quest const* qInfo, bool /*msg*/)

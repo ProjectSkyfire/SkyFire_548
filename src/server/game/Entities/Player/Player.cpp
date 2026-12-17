@@ -14159,52 +14159,46 @@ void Player::_LoadQuestStatusRewarded(PreparedQueryResult result)
 
 void Player::_LoadDailyQuestStatus(PreparedQueryResult result)
 {
-    //for (uint32 quest_daily_idx = 0; quest_daily_idx < PLAYER_MAX_DAILY_QUESTS; ++quest_daily_idx)
-        //SetUInt32Value(PLAYER_FIELD_DAILY_QUESTS_1+quest_daily_idx, 0);
-
+    m_dailyQuestStatus.Reset();
     m_DFQuests.clear();
+    m_lastDailyQuestTime = 0;
 
-    //QueryResult* result = CharacterDatabase.PQuery("SELECT quest, time FROM character_queststatus_daily WHERE guid = '%u'", GetGUIDLow());
+    // Filter each character's rows, not the newest row across the realm.
+    // Calendar arithmetic preserves the local 06:00 boundary through DST.
+    time_t now = time(NULL);
+    tm reset;
+    Skyfire::LocalTime(now, reset);
+    reset.tm_hour = 6;
+    reset.tm_min = 0;
+    reset.tm_sec = 0;
+    reset.tm_isdst = -1;
+    time_t lastReset = mktime(&reset);
+    if (now < lastReset)
+    {
+        --reset.tm_mday;
+        reset.tm_isdst = -1;
+        lastReset = mktime(&reset);
+    }
 
     if (result)
     {
-        uint32 quest_daily_idx = 0;
-
         do
         {
             Field* fields = result->Fetch();
-            if (Quest const* qQuest = sObjectMgr->GetQuestTemplate(fields[0].GetUInt32()))
-            {
-                if (qQuest->IsDFQuest())
-                {
-                    m_DFQuests.insert(qQuest->GetQuestId());
-                    m_lastDailyQuestTime = time_t(fields[1].GetUInt32());
-                    continue;
-                }
-            }
-
-            if (quest_daily_idx >= PLAYER_MAX_DAILY_QUESTS)  // max amount with exist data in query
-            {
-                SF_LOG_ERROR("entities.player", "Player (GUID: %u) have more 25 daily quest records in `charcter_queststatus_daily`", GetGUIDLow());
-                break;
-            }
-
-            uint32 quest_id = fields[0].GetUInt32();
-
-            // save _any_ from daily quest times (it must be after last reset anyway)
-            m_lastDailyQuestTime = time_t(fields[1].GetUInt32());
-
-            Quest const* quest = sObjectMgr->GetQuestTemplate(quest_id);
-            if (!quest)
+            uint32 questId = fields[0].GetUInt32();
+            time_t completed = time_t(fields[1].GetUInt64());
+            Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+            if (!quest || completed < lastReset)
                 continue;
-
-            //SetUInt32Value(PLAYER_FIELD_DAILY_QUESTS_1+quest_daily_idx, quest_id);
-            ++quest_daily_idx;
-
-            SF_LOG_DEBUG("entities.player.loading", "Daily quest (%u) cooldown for player (GUID: %u)", quest_id, GetGUIDLow());
+            if (quest->IsDFQuest())
+                m_DFQuests.insert(questId);
+            else if (quest->IsDaily())
+                m_dailyQuestStatus.Load(questId, uint64(completed), uint64(lastReset));
+            else
+                continue;
+            m_lastDailyQuestTime = std::max(m_lastDailyQuestTime, completed);
         } while (result->NextRow());
     }
-
     m_DailyQuestChanged = false;
 }
 
@@ -15661,35 +15655,19 @@ void Player::_SaveDailyQuestStatus(SQLTransaction& trans)
         return;
 
     m_DailyQuestChanged = false;
-
-    // save last daily quest time for all quests: we need only mostly reset time for reset check anyway
-
-    // we don't need transactions here.
     PreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_QUEST_STATUS_DAILY_CHAR);
     stmt->setUInt32(0, GetGUIDLow());
     trans->Append(stmt);
-    /*for (uint32 quest_daily_idx = 0; quest_daily_idx < PLAYER_MAX_DAILY_QUESTS; ++quest_daily_idx)
+
+    std::set<uint32> completed = m_dailyQuestStatus.Completed();
+    completed.insert(m_DFQuests.begin(), m_DFQuests.end());
+    for (uint32 questId : completed)
     {
-        if (GetUInt32Value(PLAYER_FIELD_DAILY_QUESTS_1+quest_daily_idx))
-        {
-            stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHARACTER_DAILYQUESTSTATUS);
-            stmt->setUInt32(0, GetGUIDLow());
-            stmt->setUInt32(1, GetUInt32Value(PLAYER_FIELD_DAILY_QUESTS_1+quest_daily_idx));
-            stmt->setUInt64(2, uint64(m_lastDailyQuestTime));
-            trans->Append(stmt);
-        }
-    }
-    */
-    if (!m_DFQuests.empty())
-    {
-        for (DFQuestsDoneList::iterator itr = m_DFQuests.begin(); itr != m_DFQuests.end(); ++itr)
-        {
-            stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHARACTER_DAILYQUESTSTATUS);
-            stmt->setUInt32(0, GetGUIDLow());
-            stmt->setUInt32(1, (*itr));
-            stmt->setUInt64(2, uint64(m_lastDailyQuestTime));
-            trans->Append(stmt);
-        }
+        stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHARACTER_DAILYQUESTSTATUS);
+        stmt->setUInt32(0, GetGUIDLow());
+        stmt->setUInt32(1, questId);
+        stmt->setUInt64(2, uint64(m_lastDailyQuestTime));
+        trans->Append(stmt);
     }
 }
 
@@ -20093,27 +20071,16 @@ void Player::SendAurasForTarget(Unit* target)
 
 void Player::SetDailyQuestStatus(uint32 quest_id)
 {
-    if (Quest const* qQuest = sObjectMgr->GetQuestTemplate(quest_id))
+    Quest const* quest = sObjectMgr->GetQuestTemplate(quest_id);
+    if (!quest)
+        return;
+
+    bool added = quest->IsDFQuest() ? m_DFQuests.insert(quest_id).second
+        : quest->IsDaily() && m_dailyQuestStatus.Record(quest_id);
+    if (added)
     {
-        if (!qQuest->IsDFQuest())
-        {
-            for (uint32 quest_daily_idx = 0; quest_daily_idx < PLAYER_MAX_DAILY_QUESTS; ++quest_daily_idx)
-            {
-                /*if (!GetUInt32Value(PLAYER_FIELD_DAILY_QUESTS_1+quest_daily_idx))
-                {
-                    SetUInt32Value(PLAYER_FIELD_DAILY_QUESTS_1+quest_daily_idx, quest_id);
-                    m_lastDailyQuestTime = time(NULL);              // last daily quest time
-                    m_DailyQuestChanged = true;
-                    break;
-                }*/
-            }
-        }
-        else
-        {
-            m_DFQuests.insert(quest_id);
-            m_lastDailyQuestTime = time(NULL);
-            m_DailyQuestChanged = true;
-        }
+        m_lastDailyQuestTime = time(NULL);
+        m_DailyQuestChanged = true;
     }
 }
 
@@ -20141,12 +20108,10 @@ void Player::SetMonthlyQuestStatus(uint32 quest_id)
 
 void Player::ResetDailyQuestStatus()
 {
-    //for (uint32 quest_daily_idx = 0; quest_daily_idx < PLAYER_MAX_DAILY_QUESTS; ++quest_daily_idx)
-    //    SetUInt32Value(PLAYER_FIELD_DAILY_QUESTS_1+quest_daily_idx, 0);
+    m_dailyQuestStatus.Reset();
+    m_DFQuests.clear();
 
-    m_DFQuests.clear(); // Dungeon Finder Quests.
-
-    // DB data deleted in caller
+    // World::ResetDailyQuests deletes the persisted rows for all characters.
     m_DailyQuestChanged = false;
     m_lastDailyQuestTime = 0;
 }

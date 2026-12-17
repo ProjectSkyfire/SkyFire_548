@@ -255,7 +255,8 @@ public:
                 player && player->GetAreaId() == GurubashiArena::RingArea,
                 player && player->IsWithinDistInMap(me, 100.0f),
                 player && quest && player->GetQuestStatus(quest) == QUEST_STATUS_INCOMPLETE))
-                player->KilledMonsterCredit(GurubashiArena::ChallengeCredit, me->GetGUID());
+                // Synthetic quest credit must not be resolved back to this NPC entry.
+                player->KilledMonsterCredit(GurubashiArena::ChallengeCredit);
             me->DespawnOrUnsummon(10000);
         }
 

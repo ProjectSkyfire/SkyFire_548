@@ -1034,3 +1034,7 @@ add_test(NAME booty_bay_quest_policy_tests COMMAND booty_bay_quest_policy_tests)
 add_executable(gurubashi_arena_policy_tests GurubashiArenaPolicyTests.cpp)
 target_include_directories(gurubashi_arena_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/EasternKingdoms)
 add_test(NAME gurubashi_arena_policy_tests COMMAND gurubashi_arena_policy_tests)
+
+add_executable(daily_quest_status_tests DailyQuestStatusTests.cpp)
+target_include_directories(daily_quest_status_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Entities/Player)
+add_test(NAME daily_quest_status_tests COMMAND daily_quest_status_tests)

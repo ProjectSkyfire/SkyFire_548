@@ -19,6 +19,7 @@
 #include "QuestDef.h"
 #include "SpellMgr.h"
 #include "Unit.h"
+#include "DailyQuestStatus.h"
 #include "WorldSession.h"
 
 #include <string>
@@ -2949,6 +2950,7 @@ public:
 
     typedef std::set<uint32> DFQuestsDoneList;
     DFQuestsDoneList m_DFQuests;
+    DailyQuestStatus m_dailyQuestStatus;
 
     // Temporarily removed pet cache
     uint32 GetTemporaryUnsummonedPetNumber() const
