@@ -100,6 +100,25 @@ bool GameEventSchedule::GetAnnualDateWindow(time_t currentTime, time_t firstStar
     return window.Start != time_t(-1) && AddLocalMinutes(window.Start, durationMinutes, window.End);
 }
 
+bool GameEventSchedule::GetAnnualOverride(time_t currentTime, time_t firstStart, uint32 durationMinutes, bool active, AnnualOverride& result)
+{
+    EventWindow window;
+    time_t referenceTime = currentTime < firstStart ? firstStart : currentTime;
+    if (!GetAnnualDateWindow(referenceTime, firstStart, durationMinutes, window))
+        return false;
+
+    if (currentTime >= window.End)
+    {
+        uint32 delay = GetSecondsUntilAnnualDateTransition(currentTime, firstStart, durationMinutes);
+        if (!delay || !GetAnnualDateWindow(currentTime + delay, firstStart, durationMinutes, window))
+            return false;
+    }
+
+    result.Active = active;
+    result.Until = !active && currentTime < window.Start ? window.Start : window.End;
+    return result.Until > currentTime;
+}
+
 bool GameEventSchedule::IsAnnualDateActive(time_t currentTime, time_t firstStart, uint32 durationMinutes)
 {
     EventWindow window;

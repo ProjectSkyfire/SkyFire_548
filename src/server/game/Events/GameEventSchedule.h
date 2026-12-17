@@ -28,6 +28,14 @@ namespace GameEventSchedule
     uint32 GetSecondsUntilPilgrimsBountyTransition(time_t currentTime);
 
     // Repeat the configured local month/day and time without 365-day leap-year drift.
+    struct AnnualOverride
+    {
+        bool Active;
+        time_t Until;
+    };
+
+    // A GM override expires at the next real calendar boundary, without moving it.
+    bool GetAnnualOverride(time_t currentTime, time_t firstStart, uint32 durationMinutes, bool active, AnnualOverride& result);
     bool GetAnnualDateWindow(time_t currentTime, time_t firstStart, uint32 durationMinutes, EventWindow& window);
     bool IsAnnualDateActive(time_t currentTime, time_t firstStart, uint32 durationMinutes);
     uint32 GetSecondsUntilAnnualDateTransition(time_t currentTime, time_t firstStart, uint32 durationMinutes);

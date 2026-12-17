@@ -10,6 +10,7 @@
 #include "Define.h"
 #include "Platform/Singleton.h"
 #include "SharedDefines.h"
+#include "GameEventSchedule.h"
 
 #define max_ge_check_delay DAY  // 1 day in seconds
 
@@ -156,6 +157,7 @@ private:
     //GameEventGuidMap  mGameEventGameobjectGuids;
     GameEventIdMap    mGameEventPoolIds;
     GameEventDataMap  mGameEvent;
+    std::map<uint16, GameEventSchedule::AnnualOverride> mAnnualOverrides;
     GameEventBitmask  mGameEventBattlegroundHolidays;
     QuestIdToEventConditionMap mQuestToEventConditions;
     GameEventNPCFlagMap mGameEventNPCFlags;

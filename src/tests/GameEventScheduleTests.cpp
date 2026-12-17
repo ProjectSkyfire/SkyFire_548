@@ -125,6 +125,37 @@ namespace
         return passed;
     }
 
+    bool TestAnnualOverrides()
+    {
+        bool passed = true;
+        time_t anchor = MakeLocalTime(2026, 12, 25, 12);
+        GameEventSchedule::AnnualOverride override;
+        for (int year = 2026; year <= 2036; ++year)
+        {
+            time_t early = MakeLocalTime(year, 12, 16, 18, 25, 54);
+            time_t start = MakeLocalTime(year, 12, 25, 12);
+            time_t end = MakeLocalTime(year + 1, 1, 2, 12);
+            passed &= Expect(GameEventSchedule::GetAnnualOverride(early, anchor, 8 * 24 * 60, true, override)
+                && override.Active && override.Until == end,
+                "Early gifts must close on January 2, not eight days after the GM command");
+            passed &= Expect(GameEventSchedule::GetAnnualOverride(early, anchor, 8 * 24 * 60, false, override)
+                && !override.Active && override.Until == start,
+                "Stopping an early test must preserve the December 25 automatic opening");
+            passed &= Expect(GameEventSchedule::GetAnnualOverride(start, anchor, 8 * 24 * 60, false, override)
+                && !override.Active && override.Until == end,
+                "A manual stop during the season must last only through that season");
+            passed &= Expect(GameEventSchedule::GetAnnualOverride(end - 1, anchor, 8 * 24 * 60, true, override)
+                && override.Until == end,
+                "Starting gifts one second before closing must not extend the season");
+            passed &= Expect(!GameEventSchedule::IsAnnualDateActive(end, anchor, 8 * 24 * 60)
+                && GameEventSchedule::IsAnnualDateActive(MakeLocalTime(year + 1, 12, 25, 12), anchor, 8 * 24 * 60),
+                "Manual overrides must not shift the configured next year's season");
+        }
+        passed &= Expect(!GameEventSchedule::GetAnnualOverride(anchor, anchor, 0, true, override),
+            "An invalid annual calendar cannot acquire a manual override");
+        return passed;
+    }
+
     bool TestMonthlyTransitions()
     {
         bool passed = true;
@@ -164,5 +195,6 @@ int main()
     passed &= TestSeptemberBoundaries();
     passed &= TestMonthlyTransitions();
     passed &= TestWinterVeil();
+    passed &= TestAnnualOverrides();
     return passed ? 0 : 1;
 }
