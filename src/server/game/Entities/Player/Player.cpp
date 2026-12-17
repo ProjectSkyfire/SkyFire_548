@@ -28,6 +28,7 @@
 #include "DisableMgr.h"
 #include "Formulas.h"
 #include "GameEventMgr.h"
+#include "StranglethornFishing.h"
 #include "GossipDef.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -9732,6 +9733,10 @@ void Player::SendLoot(uint64 guid, LootType loot_type, bool isAoE)
         if (go->getLootState() == LootState::GO_READY)
         {
             uint32 lootid = go->GetGOInfo()->GetLootId();
+            // Since MoP 5.1, ordinary schools (including wreckage) supply contest fish.
+            if (loot_type == LootType::LOOT_FISHINGHOLE && StranglethornFishing::IsContestSchool(
+                go->GetMapId(), go->GetZoneId(), go->GetGOInfo()->type, sGameEventMgr->IsActiveEvent(15)))
+                lootid = StranglethornFishing::ContestLoot;
             if (Battleground* bg = GetBattleground())
                 if (!bg->CanActivateGO(go->GetEntry(), GetTeam()))
                 {

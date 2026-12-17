@@ -157,7 +157,7 @@ private:
     //GameEventGuidMap  mGameEventGameobjectGuids;
     GameEventIdMap    mGameEventPoolIds;
     GameEventDataMap  mGameEvent;
-    std::map<uint16, GameEventSchedule::AnnualOverride> mAnnualOverrides;
+    std::map<uint16, GameEventSchedule::CalendarOverride> mCalendarOverrides;
     GameEventBitmask  mGameEventBattlegroundHolidays;
     QuestIdToEventConditionMap mQuestToEventConditions;
     GameEventNPCFlagMap mGameEventNPCFlags;

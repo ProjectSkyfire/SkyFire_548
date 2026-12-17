@@ -1016,3 +1016,13 @@ add_test(NAME legacy_transport_start_state_tests COMMAND legacy_transport_start_
 add_executable(vendor_requirements_tests VendorRequirementsTests.cpp)
 target_include_directories(vendor_requirements_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Entities/Player)
 add_test(NAME vendor_requirements_tests COMMAND vendor_requirements_tests)
+
+add_executable(stranglethorn_fishing_tests
+  ${CMAKE_SOURCE_DIR}/src/server/game/Events/StranglethornFishingPolicy.cpp
+  StranglethornFishingTests.cpp
+)
+target_include_directories(stranglethorn_fishing_tests PRIVATE
+  ${CMAKE_SOURCE_DIR}/src/server/shared
+  ${CMAKE_SOURCE_DIR}/src/server/game/Events
+)
+add_test(NAME stranglethorn_fishing_tests COMMAND stranglethorn_fishing_tests)

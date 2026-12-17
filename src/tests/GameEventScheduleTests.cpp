@@ -129,7 +129,7 @@ namespace
     {
         bool passed = true;
         time_t anchor = MakeLocalTime(2026, 12, 25, 12);
-        GameEventSchedule::AnnualOverride override;
+        GameEventSchedule::CalendarOverride override;
         for (int year = 2026; year <= 2036; ++year)
         {
             time_t early = MakeLocalTime(year, 12, 16, 18, 25, 54);
@@ -153,6 +153,35 @@ namespace
         }
         passed &= Expect(!GameEventSchedule::GetAnnualOverride(anchor, anchor, 0, true, override),
             "An invalid annual calendar cannot acquire a manual override");
+        return passed;
+    }
+
+    bool TestWeeklyFishing()
+    {
+        bool passed = true;
+        time_t anchor = MakeLocalTime(2026, 12, 13, 14);
+        for (int year = 2027; year <= 2036; ++year)
+            for (int month = 1; month <= 12; ++month)
+                for (int day = 1; day <= 28; ++day)
+                {
+                    time_t now = MakeLocalTime(year, month, day, 18);
+                    GameEventSchedule::EventWindow window;
+                    passed &= Expect(GameEventSchedule::GetWeeklyDateWindow(now, anchor, 120, window), "Weekly fishing window missing");
+                    tm date;
+                    Skyfire::LocalTime(window.Start, date);
+                    passed &= Expect(date.tm_wday == 0 && date.tm_hour == 14, "Fishing start must remain Sunday 14:00");
+                    passed &= Expect(window.End - window.Start == 7200, "Fishing must last two hours");
+                    passed &= Expect(!GameEventSchedule::IsWeeklyDateActive(window.Start - 1, anchor, 120)
+                        && GameEventSchedule::IsWeeklyDateActive(window.Start, anchor, 120)
+                        && GameEventSchedule::IsWeeklyDateActive(window.End - 1, anchor, 120)
+                        && !GameEventSchedule::IsWeeklyDateActive(window.End, anchor, 120), "Weekly fishing boundaries failed");
+                    time_t next = window.End + GameEventSchedule::GetSecondsUntilWeeklyDateTransition(window.End, anchor, 120);
+                    Skyfire::LocalTime(next, date);
+                    passed &= Expect(date.tm_wday == 0 && date.tm_hour == 14 && next > window.Start, "Next Sunday must preserve local time across DST");
+                }
+        GameEventSchedule::EventWindow invalid;
+        passed &= Expect(!GameEventSchedule::GetWeeklyDateWindow(anchor, anchor, 0, invalid)
+            && !GameEventSchedule::GetWeeklyDateWindow(anchor, anchor, 10080, invalid), "Invalid weekly duration accepted");
         return passed;
     }
 
@@ -191,6 +220,7 @@ namespace
 int main()
 {
     bool passed = true;
+    passed &= TestWeeklyFishing();
     passed &= TestPilgrimsBounty();
     passed &= TestSeptemberBoundaries();
     passed &= TestMonthlyTransitions();

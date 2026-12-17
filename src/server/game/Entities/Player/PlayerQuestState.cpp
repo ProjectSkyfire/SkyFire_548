@@ -9,6 +9,7 @@
 #include "CreatureAI.h"
 #include "DisableMgr.h"
 #include "GameEventMgr.h"
+#include "StranglethornFishing.h"
 #include "GameObject.h"
 #include "GossipDef.h"
 #include "Group.h"
@@ -235,6 +236,9 @@ Quest const* Player::GetNextQuest(uint64 guid, Quest const* quest)
 
 bool Player::CanSeeStartQuest(Quest const* quest)
 {
+    if (!StranglethornFishing::CanTurnIn(quest->GetQuestId()))
+        return false;
+
     if (!DisableMgr::IsDisabledFor(DISABLE_TYPE_QUEST, quest->GetQuestId(), this) && SatisfyQuestClass(quest, false) && SatisfyQuestRace(quest, false) &&
         SatisfyQuestSkill(quest, false) && SatisfyQuestExclusiveGroup(quest, false) && SatisfyQuestReputation(quest, false) &&
         SatisfyQuestPreviousQuest(quest, false) && SatisfyQuestNextChain(quest, false) &&
@@ -249,6 +253,9 @@ bool Player::CanSeeStartQuest(Quest const* quest)
 
 bool Player::CanTakeQuest(Quest const* quest, bool msg)
 {
+    if (!StranglethornFishing::CanTurnIn(quest->GetQuestId()))
+        return false;
+
     return !DisableMgr::IsDisabledFor(DISABLE_TYPE_QUEST, quest->GetQuestId(), this)
         && SatisfyQuestStatus(quest, msg) && SatisfyQuestExclusiveGroup(quest, msg)
         && SatisfyQuestClass(quest, msg) && SatisfyQuestRace(quest, msg) && SatisfyQuestLevel(quest, msg)
@@ -393,6 +400,9 @@ bool Player::CanCompleteRepeatableQuest(Quest const* quest)
 
 bool Player::CanRewardQuest(Quest const* quest, bool msg)
 {
+    if (!StranglethornFishing::CanTurnIn(quest->GetQuestId()))
+        return false;
+
     // not auto complete quest and not completed quest (only cheating case, then ignore without message)
     if (!quest->IsDFQuest() && !quest->IsAutoComplete() && !(quest->GetFlags() & QUEST_FLAGS_AUTOCOMPLETE) && GetQuestStatus(quest->GetQuestId()) != QUEST_STATUS_COMPLETE)
         return false;
@@ -678,6 +688,19 @@ void Player::IncompleteQuest(uint32 quest_id)
 
 void Player::RewardQuest(Quest const* quest, uint32 reward, Object* questGiver, bool announce)
 {
+    std::unique_lock<std::recursive_mutex> contestLock(StranglethornFishing::RewardMutex(), std::defer_lock);
+    bool contestPrize = StranglethornFishing::IsPrizeQuest(quest->GetQuestId());
+    if (contestPrize)
+    {
+        contestLock.lock();
+        // Recheck under the lock: another angler may have claimed the displayed place.
+        if (!questGiver || questGiver->GetTypeId() != TypeID::TYPEID_UNIT
+            || questGiver->ToCreature()->GetEntry() != 15077 || !CanRewardQuest(quest, reward, true))
+            return;
+    }
+    else if (!StranglethornFishing::CanTurnIn(quest->GetQuestId()))
+        return;
+
     //this THING should be here to protect code from quest, which cast on player far teleport as a reward
     //should work fine, cause far teleport will be executed in Player::Update()
     SetCanDelayTeleport(true);
@@ -867,6 +890,9 @@ void Player::RewardQuest(Quest const* quest, uint32 reward, Object* questGiver, 
         pvpInfo.IsHostile = pvpInfo.IsInHostileArea || HasPvPForcingQuest();
         UpdatePvPState();
     }
+
+    if (contestPrize)
+        StranglethornFishing::CompletePrize(this, quest_id);
 
     sScriptMgr->OnPlayerQuestReward(this, quest, questGiver);
 

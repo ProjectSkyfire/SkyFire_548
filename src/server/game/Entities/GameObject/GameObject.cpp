@@ -17,6 +17,8 @@
 #include "ObjectMgr.h"
 #include "OutdoorPvPMgr.h"
 #include "Player.h"
+#include "GameEventMgr.h"
+#include "StranglethornFishing.h"
 #include "PoolMgr.h"
 #include "ScriptMgr.h"
 #include "SpellMgr.h"
@@ -1722,8 +1724,11 @@ void GameObject::Use(Unit* user)
 
                     SF_LOG_DEBUG("misc", "Fishing check (skill: %i zone min skill: %i chance %i roll: %i", skill, zone_skill, chance, roll);
 
-                    // but you will likely cause junk in areas that require a high fishing skill (not yet implemented)
-                    if (chance >= roll)
+                    GameObject* school = LookupFishingHoleAround(20.0f + CONTACT_DISTANCE);
+                    bool contestSchool = school && StranglethornFishing::IsContestSchool(school->GetMapId(),
+                        school->GetZoneId(), school->GetGOInfo()->type, sGameEventMgr->IsActiveEvent(15));
+                    // Contest schools remain usable with beginner fishing skill.
+                    if (contestSchool || chance >= roll)
                     {
                         player->UpdateFishingSkill();
 
@@ -1733,7 +1738,7 @@ void GameObject::Use(Unit* user)
                         SetOwnerGUID(player->GetGUID());
 
                         /// @todo find reasonable value for fishing hole search
-                        GameObject* ok = LookupFishingHoleAround(20.0f + CONTACT_DISTANCE);
+                        GameObject* ok = school;
                         if (ok)
                         {
                             ok->Use(player);

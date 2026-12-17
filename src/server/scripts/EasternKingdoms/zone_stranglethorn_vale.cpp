@@ -19,6 +19,8 @@ EndContentData */
 #include "Player.h"
 #include "SpellInfo.h"
 #include "GameObject.h"
+#include "GameEventMgr.h"
+#include "World.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "QuestDef.h"
@@ -278,8 +280,29 @@ public:
     }
 };
 
+class world_stranglethorn_fishing : public WorldScript
+{
+public:
+    world_stranglethorn_fishing() : WorldScript("world_stranglethorn_fishing") { }
+    void OnGameEvent(bool start, uint16 eventId) OVERRIDE
+    {
+        char const* message = nullptr;
+        if (eventId == 15)
+            message = start ? "Riggle Bassbait: The Stranglethorn Fishing Extravaganza has begun! Bring 40 Speckled Tastyfish to Booty Bay to claim a prize."
+                : "Riggle Bassbait: Contest fishing has ended. You have one more hour to turn in your fish in Booty Bay.";
+        else if (eventId == 62 && !start)
+            message = "Riggle Bassbait: This week's fishing turn-ins are closed. See you next Sunday!";
+        if (message)
+        {
+            sWorld->SendZoneText(33, message);
+            sWorld->SendZoneText(5287, message);
+        }
+    }
+};
+
 void AddSC_stranglethorn_vale()
 {
+    new world_stranglethorn_fishing();
     new npc_yenniku();
     new npc_kurzen_rescued_prisoner();
     new go_kurzen_prison_cage();
