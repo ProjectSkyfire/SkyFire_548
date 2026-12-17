@@ -28,16 +28,13 @@ EndContentData */
 #include "Log.h"
 #include "MotionMaster.h"
 #include "WaypointManager.h"
+#include "Group.h"
+#include "ObjectAccessor.h"
 
 enum Northshire
 {
-    SAY_BLACKROCK_COMBAT_1    = -1000015,
-    SAY_BLACKROCK_COMBAT_2    = -1000016,
-    SAY_BLACKROCK_COMBAT_3    = -1000017,
-    SAY_BLACKROCK_COMBAT_4    = -1000018,
-    SAY_BLACKROCK_COMBAT_5    = -1000019,
-    SAY_ASSASSIN_COMBAT_1     = -1000020,
-    SAY_ASSASSIN_COMBAT_2     = -1000021,
+    SAY_BLACKROCK_COMBAT      = 0,
+    SAY_ASSASSIN_COMBAT       = 0,
     SPELL_SPYING              = 92857,
     SPELL_SNEAKING            = 93046,
     SPELL_SPYGLASS            = 80676,
@@ -118,7 +115,7 @@ public:
 
         void EnterCombat(Unit* /*who*/) OVERRIDE
         {
-            Talk(RAND(SAY_BLACKROCK_COMBAT_1, SAY_BLACKROCK_COMBAT_2, SAY_BLACKROCK_COMBAT_3, SAY_BLACKROCK_COMBAT_4, SAY_BLACKROCK_COMBAT_5), me);
+            Talk(SAY_BLACKROCK_COMBAT);
         }
 
         void UpdateAI(uint32 /*diff*/) OVERRIDE
@@ -153,7 +150,7 @@ public:
 
         void EnterCombat(Unit* /*who*/) OVERRIDE
         {
-            Talk(RAND(SAY_BLACKROCK_COMBAT_1, SAY_BLACKROCK_COMBAT_2, SAY_BLACKROCK_COMBAT_3, SAY_BLACKROCK_COMBAT_4, SAY_BLACKROCK_COMBAT_5), me);
+            Talk(SAY_BLACKROCK_COMBAT);
         }
 
         void UpdateAI(uint32 /*diff*/) OVERRIDE
@@ -190,7 +187,7 @@ public:
 
         void EnterCombat(Unit* /*who*/) OVERRIDE
         {
-            Talk(RAND(SAY_ASSASSIN_COMBAT_1, SAY_ASSASSIN_COMBAT_2), me);
+            Talk(SAY_ASSASSIN_COMBAT);
         }
 
         void UpdateAI(uint32 /*diff*/) OVERRIDE
@@ -385,6 +382,7 @@ public:
         const Position ragaMuffin2SpawnPos = { -10130.9f, 653.302f, 36.0501f, 1.65242f };
         const Position jonathanSpawnPos = { -10128.3f, 656.465f, 36.0544f, 2.04543f };
         uint8 phase = 0;
+        std::vector<uint64> captureCreditPlayers;
         enum HoggerTexts
         {
             WARNING_EATING = 0,
@@ -432,6 +430,7 @@ public:
         void Reset() OVERRIDE
         {
             phase = 0;
+            captureCreditPlayers.clear();
             me->SetReactState(REACT_AGGRESSIVE);
             me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
             events.Reset();
@@ -444,7 +443,13 @@ public:
 
         void DamageTaken(Unit* attacker, uint32& damage) OVERRIDE
         {
-            if (phase == 0 && !HealthAbovePct(50))
+            if (phase == 2)
+            {
+                damage = 0;
+                return;
+            }
+
+            if (phase == 0 && (!HealthAbovePct(50) || me->HealthBelowPctDamaged(50, damage)))
             {
                 phase = 1;
                 events.CancelEvent(EVENT_VICIOUS_SLICE);
@@ -454,10 +459,29 @@ public:
             if (phase == 1 && damage >= me->GetHealth())
             {
                 phase = 2;
+
+                // Keep native tagging and group eligibility through the capture scene.
+                Player* recipient = me->GetLootRecipient();
+                if (!recipient && attacker)
+                    recipient = attacker->GetCharmerOrOwnerPlayerOrPlayerItself();
+                if (recipient)
+                {
+                    if (Group* group = recipient->GetGroup())
+                    {
+                        for (GroupReference* member = group->GetFirstMember(); member; member = member->next())
+                            if (Player* player = member->GetSource())
+                                captureCreditPlayers.push_back(player->GetGUID());
+                    }
+                    else
+                        captureCreditPlayers.push_back(recipient->GetGUID());
+                }
+
+                events.Reset();
                 events.ScheduleEvent(EVENT_OUTRO, 1000);
                 me->RemoveAllAuras();
                 me->AttackStop();
-                attacker->AttackStop();
+                if (attacker)
+                    attacker->AttackStop();
                 me->SetReactState(REACT_PASSIVE);
                 me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
                 me->SetWalk(true);
@@ -469,7 +493,8 @@ public:
 
         void UpdateAI(uint32 diff) OVERRIDE
         {
-            if (!UpdateVictim())
+            // Capture must finish even after the final attacker stops fighting.
+            if (phase != 2 && !UpdateVictim())
                 return;
 
             events.Update(diff);
@@ -661,17 +686,18 @@ public:
                         }
                     }
 
-                    std::list<Player*> playerList;
-                    GetPlayerListInGrid(playerList, me, 15.0f);
-
-                    for (std::list<Player*>::const_iterator itr = playerList.begin(); itr != playerList.end(); ++itr)
-                        (*itr)->KilledMonsterCredit(NPC_HOGGER_KILL_CREDIT);
+                    for (uint64 guid : captureCreditPlayers)
+                        if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                            if (player->IsAtGroupRewardDistance(me) && (player->IsAlive() || !player->GetCorpse()))
+                                player->KilledMonsterCredit(NPC_HOGGER_KILL_CREDIT, me->GetGUID());
+                    captureCreditPlayers.clear();
 
                     me->CastSpell(me, SPELL_TELEPORT_VISUAL_ONLY);
                     me->DespawnOrUnsummon();
                 }
             }
-            DoMeleeAttackIfReady();
+            if (phase != 2)
+                DoMeleeAttackIfReady();
         }
     };
 };
@@ -868,8 +894,62 @@ public:
     CreatureAI* GetAI(Creature* creature) const override { return new PatrolAI(creature); }
 };
 
+// https://www.wowhead.com/mop-classic/npc=951/brother-paxton
+class npc_brother_paxton : public CreatureScript
+{
+public:
+    npc_brother_paxton() : CreatureScript("npc_brother_paxton") { }
+
+    struct npc_brother_paxtonAI : public ScriptedAI
+    {
+        npc_brother_paxtonAI(Creature* creature) : ScriptedAI(creature) { }
+
+        uint32 healTimer;
+
+        void Reset() OVERRIDE
+        {
+            healTimer = urand(2000, 4000);
+        }
+
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (me->HasUnitState(UNIT_STATE_CASTING))
+                return;
+
+            if (healTimer > diff)
+            {
+                healTimer -= diff;
+                return;
+            }
+            healTimer = urand(6000, 10000);
+
+            std::list<Creature*> soldiers;
+            GetCreatureListWithEntryInGrid(soldiers, me, NPC_STORMWIND_INFANTRY, 30.0f);
+            Creature* target = nullptr;
+            for (Creature* soldier : soldiers)
+                if (soldier->IsAlive() && !soldier->IsFullHealth() && me->IsFriendlyTo(soldier) && me->IsWithinLOSInMap(soldier))
+                    if (!target || soldier->GetHealthPct() < target->GetHealthPct())
+                        target = soldier;
+
+            if (!target)
+                return;
+
+            // Northshire NPC variants: Renew and Prayer of Healing.
+            DoCast(target, target->HasAura(93094) ? 93091 : 93094);
+            if (urand(0, 1))
+                Talk(0);
+        }
+    };
+
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE
+    {
+        return new npc_brother_paxtonAI(creature);
+    }
+};
+
 void AddSC_elwynn_forest()
 {
+    new npc_brother_paxton();
     new npc_stormwind_royal_patrol();
     new npc_hogger_elwynn();
     new npc_blackrock_spy();
