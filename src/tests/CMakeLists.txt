@@ -1038,3 +1038,7 @@ add_test(NAME gurubashi_arena_policy_tests COMMAND gurubashi_arena_policy_tests)
 add_executable(daily_quest_status_tests DailyQuestStatusTests.cpp)
 target_include_directories(daily_quest_status_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Entities/Player)
 add_test(NAME daily_quest_status_tests COMMAND daily_quest_status_tests)
+
+add_executable(kezan_opening_rules_tests KezanOpeningRulesTests.cpp)
+target_include_directories(kezan_opening_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Maelstrom)
+add_test(NAME kezan_opening_rules_tests COMMAND kezan_opening_rules_tests)
