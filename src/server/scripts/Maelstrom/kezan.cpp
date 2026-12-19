@@ -14,6 +14,8 @@
 #include "SpellAuras.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
+#include "WorldSession.h"
+#include "DBCStores.h"
 #include "KezanOpeningRules.h"
 #include <array>
 
@@ -390,6 +392,40 @@ public:
     SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
 };
 
+// https://www.wowhead.com/mop-classic/spell=66299/radio
+class spell_kezan_hot_rod_radio : public SpellScriptLoader
+{
+public:
+    spell_kezan_hot_rod_radio() : SpellScriptLoader("spell_kezan_hot_rod_radio") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        bool Validate(SpellInfo const*) OVERRIDE
+        {
+            return sSoundEntriesStore.LookupEntry(23406) != nullptr;
+        }
+        void Play(SpellEffIndex)
+        {
+            Creature* car = GetCaster()->ToCreature();
+            if (!car || car->GetEntry() != Kezan::HotRod || !car->GetVehicleKit())
+                return;
+            Unit* passenger = car->GetVehicleKit()->GetPassenger(0);
+            Player* driver = passenger ? passenger->ToPlayer() : nullptr;
+            if (!driver || !driver->IsAlive() || driver->GetVehicleBase() != car ||
+                Kezan::Owner(car) != driver->GetGUID() || !Kezan::MayUseCar(driver))
+                return;
+
+            // Retail's radio action sends this music kit to the driver only.
+            driver->GetSession()->SendPlayMusic(23406);
+        }
+        void Register() OVERRIDE
+        {
+            OnEffectHit += SpellEffectFn(Script::Play, EFFECT_0, SPELL_EFFECT_DUMMY);
+        }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
 class player_kezan_opening : public PlayerScript
 {
 public:
@@ -408,7 +444,12 @@ public:
     void OnQuestReward(Player* player, Quest const* quest, Object*) OVERRIDE
     {
         if (quest->GetQuestId() == Kezan::HomiesQuest)
+        {
+            if (Creature* car = player->GetVehicleCreatureBase())
+                if (car->GetEntry() == Kezan::HotRod && Kezan::Owner(car) == player->GetGUID())
+                    player->ExitVehicle();
             player->UpdateObjectVisibility();
+        }
     }
 };
 
@@ -419,5 +460,6 @@ void AddSC_kezan()
     new npc_kezan_homie();
     new npc_kezan_hot_rod();
     new spell_kezan_hot_rod_key();
+    new spell_kezan_hot_rod_radio();
     new player_kezan_opening();
 }

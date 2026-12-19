@@ -14,6 +14,7 @@
 #include "Opcodes.h"
 #include "Pet.h"
 #include "Player.h"
+#include "QuestDef.h"
 #include "UpdateMask.h"
 #include "World.h"
 #include "WorldPacket.h"
@@ -624,9 +625,27 @@ void WorldSession::HandleQuestPOIQuery(WorldPacket& recvData)
                         poiData << int32(itr2->y);              // POI point y
                     }
 
+                    // 18414 associates objective POIs with the quest objective
+                    // ID as well as its index. Zero is reserved for turn-in POIs.
+                    uint32 objectiveId = 0;
+                    if (itr->ObjectiveIndex >= 0 && itr->ObjectiveIndex <= 255)
+                        if (Quest const* quest = sObjectMgr->GetQuestTemplate(questId))
+                            for (QuestObjective const* objective : quest->m_questObjectives)
+                                if (objective->Index == itr->ObjectiveIndex)
+                                {
+                                    // Older rows can share a storage index across
+                                    // objective types. Leave ambiguous IDs unset.
+                                    if (objectiveId)
+                                    {
+                                        objectiveId = 0;
+                                        break;
+                                    }
+                                    objectiveId = objective->Id;
+                                }
+
                     poiData << int32(itr->ObjectiveIndex);      // objective index
                     poiData << uint32(itr->Id);                 // POI index
-                    poiData << uint32(0);                       // unknown (new 5.x.x)
+                    poiData << uint32(objectiveId);             // quest objective ID
                     poiData << uint32(0);                       // unknown (new 5.x.x)
                     poiData << uint32(itr->MapId);              // mapid
                     poiData << uint32(itr->points.size());      // POI points count
