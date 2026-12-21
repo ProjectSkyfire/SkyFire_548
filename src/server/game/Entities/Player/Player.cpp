@@ -15607,8 +15607,9 @@ void Player::_SaveQuestStatus(SQLTransaction& trans)
             stmt->setUInt32(1, saveItr->first);
             trans->Append(stmt);
         }
-        else if (!keepAbandoned)
+        else
         {
+            // Persist explicit reward-history removal even when abandoned quests are retained.
             stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHAR_QUESTSTATUS_REWARDED_BY_QUEST);
             stmt->setUInt32(0, GetGUIDLow());
             stmt->setUInt32(1, saveItr->first);
