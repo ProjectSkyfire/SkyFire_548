@@ -21,6 +21,7 @@
 #include "KezanOpeningRules.h"
 #include <array>
 #include <cmath>
+#include <map>
 
 /*####
 ## npc_defiant_troll (http://www.wowhead.com/quest=14069)
@@ -1068,6 +1069,361 @@ public:
     SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
 };
 
+// https://www.wowhead.com/mop-classic/quest=14113/life-of-the-party
+// https://www.wowhead.com/mop-classic/quest=14153/life-of-the-party
+namespace KezanParty
+{
+    uint32 const MaleQuest = 14113;
+    uint32 const FemaleQuest = 14153;
+    uint32 const Ensemble = 66908;
+    uint32 const Happy = 66916;
+    uint32 const Credit = 35175;
+    uint32 const Wants[5] = {75042, 75044, 75046, 75048, 75050};
+    Position const Pool = {-8480.0f, 1344.0f, 101.8f, 0.0f};
+    struct Guest { uint32 entry; Position position; };
+    // Pool guests from the retail create-object updates.
+    Guest const Guests[] = {
+        {35175, {-8462.2080f, 1373.1979f, 101.7800f, 0.0f}},
+        {35186, {-8459.4844f, 1349.1771f, 101.7800f, 0.0f}},
+        {35186, {-8458.8301f, 1346.2916f, 101.7800f, 0.0f}},
+        {35175, {-8450.0137f, 1335.8976f, 102.0208f, 0.0f}},
+        {35186, {-8452.9482f, 1333.8195f, 101.8001f, 0.0f}},
+        {35175, {-8472.7539f, 1377.0087f, 101.7800f, 0.0f}},
+        {35175, {-8473.6133f, 1374.9358f, 101.7800f, 0.0f}},
+        {35186, {-8455.3945f, 1325.7952f, 101.7800f, 0.0f}},
+        {35175, {-8458.2168f, 1327.0416f, 101.7800f, 0.0f}},
+        {35186, {-8458.0449f, 1324.4688f, 101.7800f, 0.0f}},
+        {35186, {-8450.5293f, 1315.1442f, 102.0420f, 0.0f}},
+        {35186, {-8483.3887f, 1379.0938f, 101.7800f, 0.0f}},
+        {35186, {-8452.1963f, 1313.1285f, 102.0914f, 0.0f}},
+        {35175, {-8462.5225f, 1315.2361f, 101.7800f, 0.0f}},
+        {35175, {-8491.5508f, 1377.5798f, 101.7800f, 0.0f}},
+        {35186, {-8492.2783f, 1380.1372f, 101.7800f, 0.0f}},
+        {35175, {-8472.3193f, 1308.2084f, 101.7833f, 0.0f}},
+        {35175, {-8503.3730f, 1379.1007f, 101.8710f, 0.0f}},
+        {35175, {-8505.1357f, 1377.0399f, 101.8095f, 0.0f}},
+        {35175, {-8481.6387f, 1307.8212f, 101.7800f, 0.0f}},
+        {35186, {-8503.1299f, 1339.5278f, 101.7800f, 0.0f}},
+        {35186, {-8480.8145f, 1305.3125f, 101.7800f, 0.0f}},
+        {35175, {-8506.9639f, 1353.2570f, 101.7800f, 0.0f}},
+        {35186, {-8484.3350f, 1307.9427f, 101.7800f, 0.0f}},
+        {35186, {-8483.1943f, 1305.7430f, 101.7800f, 0.0f}},
+        {35175, {-8509.2637f, 1368.1493f, 101.7800f, 0.0f}},
+        {35186, {-8509.4756f, 1364.3594f, 101.7800f, 0.0f}},
+        {35175, {-8509.0088f, 1356.7101f, 101.7800f, 0.0f}},
+        {35186, {-8505.4014f, 1338.4879f, 101.7800f, 0.0f}},
+        {35186, {-8509.1895f, 1352.6406f, 101.7800f, 0.0f}},
+        {35186, {-8514.4531f, 1354.8247f, 101.8143f, 0.0f}},
+        {35186, {-8515.3076f, 1380.6962f, 101.7800f, 0.0f}},
+        {35175, {-8508.0781f, 1327.7570f, 101.7800f, 0.0f}},
+        {35186, {-8516.9199f, 1368.9254f, 101.7800f, 0.0f}},
+        {35175, {-8517.1387f, 1366.8004f, 101.7801f, 0.0f}},
+        {35175, {-8506.9131f, 1316.4861f, 101.7800f, 0.0f}},
+    };
+    bool Active(Player const* player)
+    {
+        if (!player || player->getRace() != RACE_GOBLIN || !Kezan::InCity(player))
+            return false;
+        for (uint32 quest : {MaleQuest, FemaleQuest})
+            if (player->GetQuestStatus(quest) == QUEST_STATUS_INCOMPLETE ||
+                player->GetQuestStatus(quest) == QUEST_STATUS_COMPLETE)
+                return true;
+        return false;
+    }
+    bool Incomplete(Player const* player)
+    {
+        return Active(player) && (player->GetQuestStatus(MaleQuest) == QUEST_STATUS_INCOMPLETE ||
+            player->GetQuestStatus(FemaleQuest) == QUEST_STATUS_INCOMPLETE);
+    }
+    bool NearPool(Player const* player)
+    {
+        return player->GetExactDist2d(Pool.GetPositionX(), Pool.GetPositionY()) < 120.0f &&
+            std::fabs(player->GetPositionZ() - Pool.GetPositionZ()) < 30.0f;
+    }
+    void RemoveOutfit(Player* player)
+    {
+        for (uint32 aura : {Ensemble, 66927u, 66928u, 66985u, 75122u, 75124u})
+            player->RemoveAura(aura);
+    }
+    void Outfit(Player* player)
+    {
+        if (!player->IsInWorld())
+            return;
+        uint32 outfit = player->getGender() == GENDER_FEMALE ? 66927 : 66928;
+        if (!player->HasAura(outfit))
+            player->CastSpell(player, outfit, true);
+        if (!player->HasAura(66985))
+            player->CastSpell(player, 66985, true);
+
+        // Saved auras load before the player enters the world. The native override
+        // handler skips that stage, so the aura alone does not prove the bar exists.
+        uint16 current = player->GetUInt16Value(PLAYER_FIELD_OVERRIDE_SPELLS_ID, 1);
+        if (current && current != 122)
+            return; // Let another active minigame retain its own bar.
+        bool ready = player->HasAura(Ensemble) && current == 122;
+        for (uint32 spell = 66909; spell <= 66913; ++spell)
+            ready = ready && player->HasSpell(spell);
+        if (!ready)
+        {
+            player->RemoveAura(Ensemble);
+            player->CastSpell(player, Ensemble, true);
+        }
+    }
+}
+
+class npc_kezan_party_guest : public CreatureScript
+{
+public:
+    npc_kezan_party_guest() : CreatureScript("npc_kezan_party_guest") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        uint8 wants = 0;
+        uint32 check = 500;
+        bool happy = false;
+        uint32 requestTimer = 1000;
+        void Reset() OVERRIDE
+        {
+            me->SetReactState(REACT_PASSIVE);
+            // Friendly party actions must be able to reach the guest. Damage is rejected below.
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_IMMUNE_TO_PC);
+            me->SetUInt32Value(UNIT_FIELD_NPC_FLAGS, 0);
+        }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return owner && owner == player->GetGUID(); }
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Player* player = summoner ? summoner->ToPlayer() : nullptr;
+            if (!KezanParty::Active(player)) { me->DespawnOrUnsummon(100); return; }
+            owner = player->GetGUID();
+            me->setFaction(player->getFaction());
+            me->UpdateObjectVisibility();
+        }
+        void SetData(uint32 id, uint32 value) OVERRIDE
+        {
+            if (id != 1 || value >= 5 || happy)
+                return;
+            wants = uint8(value);
+            for (uint32 aura : KezanParty::Wants)
+                me->RemoveAura(aura);
+            me->CastSpell(me, KezanParty::Wants[wants], true);
+            me->SetUInt32Value(UNIT_FIELD_NPC_EMOTESTATE, wants == 2 ? EMOTE_STATE_DANCE : EMOTE_STATE_NONE);
+            requestTimer = 1000 + value * 1000;
+        }
+        void Request(Player* player)
+        {
+            char const* const requests[] = {"Could you refill my drink?", "I could use a bucket of water!",
+                "Come dance with me!", "Let's see some fireworks!", "Could I have something to eat?"};
+            WorldPacket packet;
+            ChatHandler::BuildChatPacket(packet, ChatMsg::CHAT_MSG_MONSTER_SAY, Language::LANG_UNIVERSAL,
+                me, player, requests[wants]);
+            player->GetSession()->SendPacket(&packet);
+            requestTimer = 12000 + urand(0, 6000);
+        }
+        SpellCastResult CheckActivity(Player* player, uint32 spell, bool requireRequest = true) const
+        {
+            if (!player || !player->IsAlive() || !KezanParty::Active(player) ||
+                (requireRequest && !KezanParty::Incomplete(player)) ||
+                !player->HasAura(KezanParty::Ensemble) || player->GetVehicle())
+                return SpellCastResult::SPELL_FAILED_NOT_HERE;
+            if (player->GetGUID() != owner || spell < 66909 || spell > 66913 ||
+                (requireRequest && (happy || spell != 66909u + wants)))
+                return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+            if (!me->IsWithinDistInMap(player, 10.0f))
+                return SpellCastResult::SPELL_FAILED_OUT_OF_RANGE;
+            if (!me->IsWithinLOSInMap(player))
+                return SpellCastResult::SPELL_FAILED_LINE_OF_SIGHT;
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+        void PlayActivity(Player* player, uint32 spell)
+        {
+            switch (spell - 66909)
+            {
+                case 0: player->CastSpell(player, 75122, true); break;
+                case 1: me->CastSpell(me, 66931, true); break;
+                case 2:
+                    player->CastSpell(player, 75123, true);
+                    player->HandleEmoteCommand(EMOTE_ONESHOT_DANCE);
+                    break;
+                case 3: player->CastSpell(player, 66917 + urand(0, 2), true); break;
+                case 4: player->CastSpell(player, 75124, true); break;
+            }
+        }
+        void SpellHit(Unit* caster, SpellInfo const* spell) OVERRIDE
+        {
+            Player* player = caster ? caster->ToPlayer() : nullptr;
+            if (!spell || CheckActivity(player, spell->Id) != SpellCastResult::SPELL_CAST_OK)
+                return;
+            // Mark satisfaction before credit: one request and one credit per personal guest.
+            happy = true;
+            for (uint32 aura : KezanParty::Wants)
+                me->RemoveAura(aura);
+            me->CastSpell(me, KezanParty::Happy, true);
+            me->SetUInt32Value(UNIT_FIELD_NPC_EMOTESTATE, EMOTE_STATE_NONE);
+            me->HandleEmoteCommand(EMOTE_ONESHOT_CHEER);
+            player->KilledMonsterCredit(KezanParty::Credit);
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (check > diff) { check -= diff; return; }
+            check = 500;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (!player || !player->IsAlive() || !KezanParty::Active(player) || !KezanParty::NearPool(player))
+            {
+                me->DespawnOrUnsummon();
+                return;
+            }
+            // Reaching the last objective ends all requests, including from guests
+            // that this player did not entertain. Keep the party and turn-in available.
+            if (!KezanParty::Incomplete(player))
+            {
+                for (uint32 aura : KezanParty::Wants)
+                    me->RemoveAura(aura);
+                return;
+            }
+            if (happy || !me->IsWithinDistInMap(player, 15.0f))
+                return;
+            if (requestTimer > 500)
+                requestTimer -= 500;
+            else
+                Request(player);
+        }
+        void DamageTaken(Unit*, uint32& damage) OVERRIDE { damage = 0; }
+        void MoveInLineOfSight(Unit*) OVERRIDE { }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class spell_kezan_party_activity : public SpellScriptLoader
+{
+public:
+    spell_kezan_party_activity() : SpellScriptLoader("spell_kezan_party_activity") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        npc_kezan_party_guest::AI* Guest()
+        {
+            // SpellScript's explicit target is the selected party guest, not the caster.
+            Unit* target = GetExplTargetUnit();
+            Creature* guest = target ? target->ToCreature() : nullptr;
+            return guest ? dynamic_cast<npc_kezan_party_guest::AI*>(guest->AI()) : nullptr;
+        }
+        SpellCastResult Check()
+        {
+            npc_kezan_party_guest::AI* guest = Guest();
+            return guest ? guest->CheckActivity(GetCaster()->ToPlayer(), GetSpellInfo()->Id, false) :
+                SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+        }
+        void Complete()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            if (npc_kezan_party_guest::AI* guest = Guest())
+                if (guest->CheckActivity(player, GetSpellInfo()->Id, false) == SpellCastResult::SPELL_CAST_OK)
+                {
+                    // Every valid activity cast has its visual, including a wrong request.
+                    // Only the matching request earns credit; SpellHit's latch prevents duplicates.
+                    guest->PlayActivity(player, GetSpellInfo()->Id);
+                    guest->SpellHit(player, GetSpellInfo());
+                }
+        }
+        void Register() OVERRIDE
+        {
+            OnCheckCast += SpellCheckCastFn(Script::Check);
+            AfterCast += SpellCastFn(Script::Complete);
+        }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+class player_kezan_party : public PlayerScript
+{
+public:
+    player_kezan_party() : PlayerScript("player_kezan_party") { }
+    struct Scene
+    {
+        uint32 tick = 0;
+        std::array<uint64, sizeof(KezanParty::Guests) / sizeof(KezanParty::Guest)> guests = {{}};
+    };
+    std::map<uint64, Scene> scenes;
+    void Despawn(Player* player, Scene& scene)
+    {
+        for (uint64 guid : scene.guests)
+            if (Creature* guest = ObjectAccessor::GetCreature(*player, guid))
+                guest->DespawnOrUnsummon();
+        scene.guests.fill(0);
+    }
+    void Clear(Player* player)
+    {
+        auto scene = scenes.find(player->GetGUID());
+        if (scene != scenes.end())
+        {
+            Despawn(player, scene->second);
+            scenes.erase(scene);
+        }
+        KezanParty::RemoveOutfit(player);
+    }
+    void Refresh(Player* player)
+    {
+        if (!player->IsInWorld()) return;
+        if (!player->IsAlive() || !KezanParty::Active(player)) { Clear(player); return; }
+        Scene& scene = scenes[player->GetGUID()];
+        if (player->GetVehicle())
+        {
+            Despawn(player, scene);
+            KezanParty::RemoveOutfit(player);
+            return;
+        }
+        KezanParty::Outfit(player);
+        if (!KezanParty::NearPool(player)) { Despawn(player, scene); return; }
+        for (size_t i = 0; i < scene.guests.size(); ++i)
+            if (!scene.guests[i] || !ObjectAccessor::GetCreature(*player, scene.guests[i]))
+            {
+                KezanParty::Guest const& slot = KezanParty::Guests[i];
+                if (TempSummon* guest = player->SummonCreature(slot.entry, slot.position,
+                    TempSummonType::TEMPSUMMON_MANUAL_DESPAWN))
+                {
+                    scene.guests[i] = guest->GetGUID();
+                    guest->AI()->SetData(1, uint32(i % 5));
+                }
+            }
+    }
+    void OnQuestAdd(Player* player, Quest const* quest) OVERRIDE
+    {
+        if (quest->GetQuestId() == KezanParty::MaleQuest || quest->GetQuestId() == KezanParty::FemaleQuest)
+            Refresh(player);
+    }
+    void OnLogin(Player* player, bool) OVERRIDE
+    {
+        if (KezanParty::Active(player))
+            Refresh(player);
+        else if (player->getRace() == RACE_GOBLIN)
+            Clear(player);
+    }
+    void OnLogout(Player* player) OVERRIDE
+    {
+        if (scenes.count(player->GetGUID()))
+            Clear(player);
+    }
+    void OnQuestReward(Player* player, Quest const* quest, Object*) OVERRIDE
+    {
+        if (quest->GetQuestId() == KezanParty::MaleQuest || quest->GetQuestId() == KezanParty::FemaleQuest)
+            Clear(player);
+    }
+    void OnUpdate(Player* player, uint32 diff) OVERRIDE
+    {
+        if (!KezanParty::Active(player))
+        {
+            if (scenes.count(player->GetGUID())) Clear(player);
+            return;
+        }
+        Scene& scene = scenes[player->GetGUID()];
+        scene.tick += diff;
+        if (scene.tick < 1000) return;
+        scene.tick = 0;
+        Refresh(player);
+    }
+};
+
 class player_kezan_opening : public PlayerScript
 {
 public:
@@ -1113,5 +1469,8 @@ void AddSC_kezan()
     new npc_kezan_goal_buccaneer();
     new spell_kezan_goal_summon();
     new spell_kezan_goal_impact();
+    new npc_kezan_party_guest();
+    new spell_kezan_party_activity();
+    new player_kezan_party();
     new player_kezan_opening();
 }
