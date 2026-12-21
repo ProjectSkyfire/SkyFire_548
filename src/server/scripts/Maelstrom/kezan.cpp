@@ -14,6 +14,8 @@
 #include "SpellAuras.h"
 #include "TemporarySummon.h"
 #include "Vehicle.h"
+#include "GameObject.h"
+#include "GameObjectAI.h"
 #include "WorldSession.h"
 #include "DBCStores.h"
 #include "Chat.h"
@@ -1775,6 +1777,311 @@ public:
     }
 };
 
+namespace KezanBank
+{
+    uint32 const Quest = 14122, Vault = 35486, Door = 195449, Riches = 46858;
+    uint32 const Interact = 67555, Summon = 67488, Toolset = 67476, Reward = 67492, Timer = 67502;
+    uint32 const Tools[] = {67526, 67508, 67524, 67525, 67522};
+    uint32 const Requests[] = {67499, 67496, 67497, 67498, 67495};
+    char const* const Names[] = {"Amazing G-Ray", "Blastcrackers", "Ear-O-Scope", "Infinifold Lockpick", "Kaja'mite Drill"};
+    char const* const Icons[] = {"INV_Misc_EngGizmos_20", "INV_Misc_Bomb_07", "INV_Misc_Ear_NightElf_02", "INV_Misc_EngGizmos_swissArmy", "INV_Weapon_ShortBlade_21"};
+    bool Eligible(Player const* player)
+    {
+        return player && player->IsInWorld() && player->IsAlive() && player->getRace() == RACE_GOBLIN &&
+            Kezan::InCity(player) && player->GetQuestStatus(Quest) == QUEST_STATUS_INCOMPLETE;
+    }
+    bool Nearby(Player const* player)
+    {
+        return player->GetExactDist2d(-8370.0f, 1725.0f) <= 50.0f &&
+            player->GetPositionZ() > 25.0f && player->GetPositionZ() < 65.0f;
+    }
+    bool MayInteract(Player* player)
+    {
+        return Eligible(player) && Nearby(player) && !player->GetVehicle() && !player->IsInCombat() &&
+            player->FindNearestGameObject(Door, INTERACTION_DISTANCE);
+    }
+}
+
+class npc_kezan_bank_vault : public CreatureScript
+{
+public:
+    npc_kezan_bank_vault() : CreatureScript("npc_kezan_bank_vault") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        uint32 request = 5, score = 0, next = 1000, drain = 0, check = 500, intro = 0, boardingWait = 5000;
+        bool boarded = false, done = false, completing = false;
+        Position origin;
+        void OnCharmed(bool) OVERRIDE { }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return owner && player->GetGUID() == owner; }
+        Player* Rider() const
+        {
+            Unit* rider = me->GetVehicleKit() ? me->GetVehicleKit()->GetPassenger(0) : nullptr;
+            return rider ? rider->ToPlayer() : nullptr;
+        }
+        void Say(Player* player, std::string const& text)
+        {
+            WorldPacket data;
+            ChatHandler::BuildChatPacket(data, ChatMsg::CHAT_MSG_RAID_BOSS_EMOTE,
+                Language::LANG_UNIVERSAL, me, player, text);
+            player->GetSession()->SendPacket(&data);
+        }
+        void ClearRequest(Player* player)
+        {
+            for (uint32 aura : KezanBank::Requests) me->RemoveAura(aura);
+            if (player) player->RemoveAura(KezanBank::Timer);
+            request = 5;
+        }
+        void Stop(Player* player)
+        {
+            done = true;
+            ClearRequest(player);
+            if (player && player->GetVehicleBase() == me) player->ExitVehicle();
+            if (player) player->RemoveAura(KezanBank::Toolset);
+            me->DespawnOrUnsummon(100);
+        }
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Player* player = summoner ? summoner->ToPlayer() : nullptr;
+            if (!KezanBank::Eligible(player) || !KezanBank::Nearby(player) || player->GetVehicle())
+            { me->DespawnOrUnsummon(100); return; }
+            owner = player->GetGUID();
+            me->GetPosition(&origin);
+            me->SetReactState(REACT_PASSIVE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_NOT_SELECTABLE);
+            me->RemoveFlag(UNIT_FIELD_FLAGS2, UNIT_FLAG2_REGENERATE_POWER);
+            me->setPowerType(POWER_MANA);
+            me->SetMaxPower(POWER_MANA, 100);
+            me->SetPower(POWER_MANA, 0);
+            me->UpdateObjectVisibility();
+        }
+        void PassengerBoarded(Unit* who, int8 seat, bool apply) OVERRIDE
+        {
+            Player* player = who ? who->ToPlayer() : nullptr;
+            if (!player || seat != 0) return;
+            if (!apply) { boarded = false; ClearRequest(player); me->DespawnOrUnsummon(100); return; }
+            if (player->GetGUID() != owner || !KezanBank::Eligible(player)) { player->ExitVehicle(); return; }
+            boarded = true;
+            // Retail grants the vault objective on successful entry; the riches require completing the game.
+            player->KilledMonsterCredit(KezanBank::Vault);
+        }
+        bool MayUse(Player* player) const
+        {
+            return !done && !completing && boarded && request < 5 && KezanBank::Eligible(player) &&
+                player->GetGUID() == owner && player->GetVehicleBase() == me && Rider() == player;
+        }
+        void Success(Player* player)
+        {
+            // The native item objective already displays completion; avoid stacking a second icon.
+            Stop(player);
+        }
+        void TryReward(Player* player)
+        {
+            ClearRequest(player);
+            completing = true;
+            next = 3000;
+            if (player->HasItemCount(KezanBank::Riches, 1)) { Success(player); return; }
+            // The native create-item effect checks capacity and updates the inventory objective.
+            me->CastSpell(player, KezanBank::Reward, true);
+        }
+        void ChangeScore(int32 delta)
+        {
+            int32 value = int32(score) + delta;
+            score = value < 0 ? 0 : value > 100 ? 100 : uint32(value);
+            me->SetPower(POWER_MANA, score);
+        }
+        void Answer(Player* player, uint32 spell)
+        {
+            if (!MayUse(player)) return;
+            uint32 choice = 5;
+            for (uint32 i = 0; i < 5; ++i) if (spell == KezanBank::Tools[i]) choice = i;
+            if (choice == 5) return;
+            bool correct = choice == request;
+            ClearRequest(player); // Consume the round before another packet can answer it.
+            me->CastSpell(me, correct ? 67493 : 67494, true);
+            // Native energize rejects negative mana amounts; bound both outcomes explicitly.
+            ChangeScore(correct ? 10 : -10);
+            next = 1000;
+            if (score == 100) TryReward(player);
+        }
+        void Prompt(Player* player)
+        {
+            request = urand(0, 4);
+            me->CastSpell(me, KezanBank::Requests[request], true);
+            me->CastSpell(player, KezanBank::Timer, true);
+            Say(player, std::string("Use your |cFFFF2222") + KezanBank::Names[request] +
+                "!|r\n|TInterface\\Icons\\" + KezanBank::Icons[request] + ".blp:64|t");
+            next = 5000;
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (done) return;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (completing && player && Rider() == player && player->HasItemCount(KezanBank::Riches, 1))
+            { Success(player); return; }
+            if (check <= diff)
+            {
+                check = 500;
+                if (!KezanBank::Eligible(player) || !KezanBank::Nearby(player) ||
+                    (boarded && (Rider() != player || player->GetVehicleBase() != me)) ||
+                    me->GetExactDist2d(origin.GetPositionX(), origin.GetPositionY()) > 3.0f)
+                { Stop(player); return; }
+            }
+            else check -= diff;
+            if (!boarded)
+            {
+                if (boardingWait <= diff) Stop(player);
+                else boardingWait -= diff;
+                return;
+            }
+            if (!player) return;
+            if (!completing)
+            {
+                drain += diff;
+                while (drain >= 5000) { drain -= 5000; ChangeScore(-5); }
+            }
+            if (next > diff) { next -= diff; return; }
+            if (completing) { TryReward(player); return; }
+            switch (intro)
+            {
+                case 0: Say(player, "You are breaking into the vault to retrieve your Personal Riches!"); next = 6000; ++intro; return;
+                case 1: Say(player, "Use what is called for in your Goblin All-In-1-Der Belt below to crack open the vault!"); next = 8000; ++intro; return;
+                case 2: Say(player, "The vault will be cracked once the Vault Breaking progress bar reaches 100 percent! Wrong tools reduce your progress."); next = 8000; ++intro; return;
+                case 3: Say(player, "Good luck!"); next = 3000; ++intro; return;
+                default: break;
+            }
+            if (request < 5)
+            {
+                ClearRequest(player);
+                me->CastSpell(me, 67506, true);
+                ChangeScore(-10);
+                next = 1000;
+            }
+            else Prompt(player);
+        }
+        void DamageTaken(Unit*, uint32& damage) OVERRIDE { damage = 0; }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class go_kezan_bank_vault : public GameObjectScript
+{
+public:
+    go_kezan_bank_vault() : GameObjectScript("go_kezan_bank_vault") { }
+    struct AI : GameObjectAI
+    {
+        explicit AI(GameObject* object) : GameObjectAI(object) { }
+        bool GossipHello(Player* player) OVERRIDE
+        {
+            if (KezanBank::MayInteract(player) && go->IsWithinDistInMap(player, INTERACTION_DISTANCE))
+                player->CastSpell(player, KezanBank::Interact, true);
+            return true;
+        }
+    };
+    GameObjectAI* GetAI(GameObject* object) const OVERRIDE { return new AI(object); }
+};
+
+class spell_kezan_bank_interact : public SpellScriptLoader
+{
+public:
+    spell_kezan_bank_interact() : SpellScriptLoader("spell_kezan_bank_interact") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        SpellCastResult Check() { return KezanBank::MayInteract(GetCaster()->ToPlayer()) ? SpellCastResult::SPELL_CAST_OK : SpellCastResult::SPELL_FAILED_NOT_HERE; }
+        void Complete()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            if (KezanBank::MayInteract(player)) player->CastSpell(player, KezanBank::Summon, true);
+        }
+        void Register() OVERRIDE { OnCheckCast += SpellCheckCastFn(Script::Check); AfterCast += SpellCastFn(Script::Complete); }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+class spell_kezan_bank_tool : public SpellScriptLoader
+{
+public:
+    spell_kezan_bank_tool() : SpellScriptLoader("spell_kezan_bank_tool") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        npc_kezan_bank_vault::AI* Vault()
+        {
+            Creature* creature = GetCaster()->ToCreature();
+            if (Player* player = GetCaster()->ToPlayer())
+                creature = player->GetVehicleBase() ? player->GetVehicleBase()->ToCreature() : nullptr;
+            return creature && creature->GetEntry() == KezanBank::Vault ? dynamic_cast<npc_kezan_bank_vault::AI*>(creature->AI()) : nullptr;
+        }
+        SpellCastResult Check()
+        {
+            npc_kezan_bank_vault::AI* vault = Vault();
+            Player* player = GetCaster()->ToPlayer();
+            if (!player && vault) player = vault->Rider();
+            return vault && vault->MayUse(player) ? SpellCastResult::SPELL_CAST_OK : SpellCastResult::SPELL_FAILED_NOT_READY;
+        }
+        void Complete()
+        {
+            if (npc_kezan_bank_vault::AI* vault = Vault())
+            {
+                Player* player = GetCaster()->ToPlayer();
+                vault->Answer(player ? player : vault->Rider(), GetSpellInfo()->Id);
+            }
+        }
+        void VisualTarget(WorldObject*& target)
+        {
+            // The passenger target is correct for player casts. Pet-bar casts originate on the vault itself.
+            if (!target)
+                if (Creature* caster = GetCaster()->ToCreature())
+                    if (caster->GetEntry() == KezanBank::Vault) target = caster;
+        }
+        void Register() OVERRIDE
+        {
+            OnCheckCast += SpellCheckCastFn(Script::Check);
+            OnObjectTargetSelect += SpellObjectTargetSelectFn(Script::VisualTarget, EFFECT_0, TARGET_UNIT_VEHICLE);
+            AfterCast += SpellCastFn(Script::Complete);
+        }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+class spell_kezan_bank_reward : public SpellScriptLoader
+{
+public:
+    spell_kezan_bank_reward() : SpellScriptLoader("spell_kezan_bank_reward") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        SpellCastResult Check()
+        {
+            Creature* creature = GetCaster()->ToCreature();
+            auto vault = creature && creature->GetEntry() == KezanBank::Vault ? dynamic_cast<npc_kezan_bank_vault::AI*>(creature->AI()) : nullptr;
+            return vault && !vault->done && vault->score == 100 && vault->completing && KezanBank::Eligible(vault->Rider()) ?
+                SpellCastResult::SPELL_CAST_OK : SpellCastResult::SPELL_FAILED_NOT_READY;
+        }
+        void Register() OVERRIDE { OnCheckCast += SpellCheckCastFn(Script::Check); }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+class player_kezan_bank : public PlayerScript
+{
+public:
+    player_kezan_bank() : PlayerScript("player_kezan_bank") { }
+    void Cleanup(Player* player)
+    {
+        Creature* base = player->GetVehicleBase() ? player->GetVehicleBase()->ToCreature() : nullptr;
+        if (base && base->GetEntry() == KezanBank::Vault && Kezan::Owner(base) == player->GetGUID())
+        { player->ExitVehicle(); base->DespawnOrUnsummon(100); }
+        player->RemoveAura(KezanBank::Toolset);
+        player->RemoveAura(KezanBank::Timer);
+    }
+    void OnLogout(Player* player) OVERRIDE { Cleanup(player); }
+    void OnLogin(Player* player, bool) OVERRIDE { if (!player->GetVehicle()) Cleanup(player); }
+    void OnQuestReward(Player* player, Quest const* quest, Object*) OVERRIDE { if (quest->GetQuestId() == KezanBank::Quest) Cleanup(player); }
+};
+
 class player_kezan_opening : public PlayerScript
 {
 public:
@@ -1827,5 +2134,11 @@ void AddSC_kezan()
     new player_kezan_pirates();
     new npc_kezan_upstairs_gallywix();
     new player_kezan_upstairs_gallywix();
+    new npc_kezan_bank_vault();
+    new go_kezan_bank_vault();
+    new spell_kezan_bank_interact();
+    new spell_kezan_bank_tool();
+    new spell_kezan_bank_reward();
+    new player_kezan_bank();
     new player_kezan_opening();
 }
