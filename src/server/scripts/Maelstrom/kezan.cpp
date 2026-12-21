@@ -1424,6 +1424,241 @@ public:
     }
 };
 
+namespace KezanPirates
+{
+    uint32 const Quest = 14115;
+    uint32 const Pirate = 35200;
+    // Initial create-object positions from the retail Kezan encounter.
+    Position const Locations[] = {
+        {-8447.8896f, 1356.7300f, 102.0490f, 0.0f},
+        {-8450.3633f, 1373.9606f, 102.3079f, 0.0f},
+        {-8480.8594f, 1379.5459f, 101.7871f, 0.0f},
+        {-8454.5977f, 1352.9185f, 101.8852f, 0.0f},
+        {-8452.7100f, 1348.4200f, 101.9980f, 0.0f},
+        {-8462.7393f, 1376.2673f, 101.7800f, 0.0f},
+        {-8461.9932f, 1347.3438f, 101.7800f, 0.0f},
+        {-8452.3037f, 1330.9740f, 101.8217f, 0.0f},
+        {-8459.2012f, 1329.4098f, 101.7800f, 0.0f},
+        {-8468.0400f, 1386.4700f, 102.2910f, 0.0f},
+        {-8482.0068f, 1357.1892f, 99.5174f, 0.0f},
+        {-8486.4199f, 1375.5000f, 101.7800f, 0.0f},
+        {-8479.6846f, 1332.9705f, 100.4745f, 0.0f},
+        {-8487.1846f, 1336.3108f, 99.6689f, 0.0f},
+        {-8482.9424f, 1309.0156f, 101.7743f, 0.0f},
+        {-8503.0000f, 1384.4399f, 102.0000f, 0.0f},
+        {-8507.2783f, 1347.1823f, 101.7800f, 0.0f},
+        {-8508.2080f, 1377.3229f, 101.8217f, 0.0f},
+        {-8510.2236f, 1374.2899f, 101.7800f, 0.0f},
+        {-8505.2236f, 1327.0278f, 101.7800f, 0.0f},
+        {-8499.3389f, 1312.7205f, 101.7800f, 0.0f},
+        {-8515.7012f, 1373.1962f, 101.7800f, 0.0f},
+        {-8503.5332f, 1315.5087f, 101.8217f, 0.0f},
+        {-8518.4902f, 1357.3900f, 101.7660f, 0.0f},
+        {-8517.0908f, 1336.7430f, 102.2934f, 0.0f},
+    };
+    // Motorcycle display and upper street points from mounted 35200 actors in the retail capture.
+    // Traverse the captured street in both directions, using ground pathfinding between points.
+    uint32 const Motorcycle = 25871;
+    uint32 const RiderData = 1;
+    float const RoamRadius = 6.0f;
+    Position const Street[] = {
+        {-8367.7393f, 1348.2344f, 101.1581f, 0.0f},
+        {-8380.6143f, 1347.0874f, 102.1039f, 0.0f},
+        {-8404.9893f, 1335.2483f, 102.1484f, 0.0f},
+        {-8442.8506f, 1321.8490f, 101.8217f, 0.0f},
+        {-8467.5068f, 1298.3872f, 102.2739f, 0.0f},
+    };
+    uint32 const StreetCount = sizeof(Street) / sizeof(Position);
+    uint32 const FootCount = sizeof(Locations) / sizeof(Position);
+    uint32 const RiderStarts[] = {1, 3, 0};
+    uint32 const RiderDisplays[] = {29678, 29677, 29678};
+    uint32 const RiderCount = sizeof(RiderStarts) / sizeof(uint32);
+    bool Eligible(Player const* player)
+    {
+        return player && player->IsInWorld() && player->IsAlive() &&
+            player->getRace() == RACE_GOBLIN && Kezan::InCity(player) &&
+            player->GetQuestStatus(Quest) == QUEST_STATUS_INCOMPLETE;
+    }
+}
+
+class npc_kezan_pirate_party_crasher : public CreatureScript
+{
+public:
+    npc_kezan_pirate_party_crasher() : CreatureScript("npc_kezan_pirate_party_crasher") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        uint32 check = 500;
+        bool rider = false;
+        bool streetPending = false;
+        uint32 streetPoint = 0;
+        bool forward = true;
+        void Roam()
+        {
+            if (rider)
+            {
+                me->SetWalk(false);
+                // MovementInform and JustReachedHome run inside movement finalization.
+                // Starting a new point there lets MotionMaster reset and stop it immediately.
+                streetPending = true;
+            }
+            else
+            {
+                me->SetWalk(true);
+                me->SetDefaultMovementType(RANDOM_MOTION_TYPE);
+                me->SetRespawnRadius(KezanPirates::RoamRadius);
+                me->GetMotionMaster()->MoveRandom(KezanPirates::RoamRadius);
+            }
+        }
+        void SetData(uint32 type, uint32 index) OVERRIDE
+        {
+            if (type != KezanPirates::RiderData || index >= KezanPirates::RiderCount)
+                return;
+            rider = true;
+            me->Mount(KezanPirates::Motorcycle);
+            me->SetDisplayId(KezanPirates::RiderDisplays[index]);
+            // A captured 35.15-yard street segment takes 3.515 seconds.
+            me->SetSpeed(MOVE_RUN, 10.0f / 7.0f);
+            me->SetDefaultMovementType(IDLE_MOTION_TYPE);
+            me->SetRespawnRadius(0.0f);
+            me->GetMotionMaster()->MoveIdle();
+            uint32 start = KezanPirates::RiderStarts[index];
+            forward = start + 1 < KezanPirates::StreetCount;
+            streetPoint = forward ? start + 1 : start - 1;
+            Roam();
+        }
+        void MovementInform(uint32 type, uint32 id) OVERRIDE
+        {
+            if (!rider || type != POINT_MOTION_TYPE || id != streetPoint + 1 || me->GetVictim())
+                return;
+            if (streetPoint + 1 == KezanPirates::StreetCount) forward = false;
+            else if (!streetPoint) forward = true;
+            streetPoint = forward ? streetPoint + 1 : streetPoint - 1;
+            Roam();
+        }
+        void JustReachedHome() OVERRIDE { Roam(); }
+        void Reset() OVERRIDE
+        {
+            me->SetReactState(REACT_AGGRESSIVE);
+            me->SetUInt32Value(UNIT_FIELD_NPC_FLAGS, 0);
+        }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return owner && owner == player->GetGUID(); }
+        bool Participant(Unit* unit) const
+        {
+            Player* player = unit ? unit->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
+            return player && player->GetGUID() == owner && KezanPirates::Eligible(player);
+        }
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Player* player = summoner ? summoner->ToPlayer() : nullptr;
+            if (!KezanPirates::Eligible(player)) { me->DespawnOrUnsummon(100); return; }
+            owner = player->GetGUID();
+            // This wild summon retains its hostile template faction; the summoner is not its faction owner.
+            me->setFaction(me->GetCreatureTemplate()->faction_A);
+            me->SetLootRecipient(player);
+            Roam();
+            me->UpdateObjectVisibility();
+        }
+        void AttackStart(Unit* who) OVERRIDE
+        {
+            if (Participant(who))
+                ScriptedAI::AttackStart(who);
+        }
+        void MoveInLineOfSight(Unit* who) OVERRIDE
+        {
+            if (!me->GetVictim() && Participant(who) && me->CanStartAttack(who, false))
+                AttackStart(who);
+        }
+        void DamageTaken(Unit* attacker, uint32& damage) OVERRIDE
+        {
+            if (!Participant(attacker))
+                damage = 0;
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (check <= diff)
+            {
+                check = 500;
+                Player* player = ObjectAccessor::GetPlayer(*me, owner);
+                if (!KezanPirates::Eligible(player) || !KezanParty::NearPool(player))
+                {
+                    me->DespawnOrUnsummon();
+                    return;
+                }
+            }
+            else
+                check -= diff;
+            if (UpdateVictim())
+                DoMeleeAttackIfReady();
+            else if (rider && streetPending && !me->IsInCombat() && !me->IsInEvadeMode())
+            {
+                streetPending = false;
+                me->SetWalk(false);
+                me->GetMotionMaster()->MovePoint(streetPoint + 1, KezanPirates::Street[streetPoint]);
+            }
+        }
+        // Entry 35200 uses the normal creature death/quest-credit path, including owner pet kills.
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class player_kezan_pirates : public PlayerScript
+{
+public:
+    player_kezan_pirates() : PlayerScript("player_kezan_pirates") { }
+    struct Scene
+    {
+        uint32 tick = 0;
+        std::array<uint64, KezanPirates::FootCount + KezanPirates::RiderCount> pirates = {{}};
+    };
+    std::map<uint64, Scene> scenes;
+    void Clear(Player* player)
+    {
+        auto scene = scenes.find(player->GetGUID());
+        if (scene == scenes.end()) return;
+        for (uint64 guid : scene->second.pirates)
+            if (Creature* pirate = ObjectAccessor::GetCreature(*player, guid))
+                pirate->DespawnOrUnsummon();
+        scenes.erase(scene);
+    }
+    void Refresh(Player* player)
+    {
+        if (!KezanPirates::Eligible(player) || !KezanParty::NearPool(player)) { Clear(player); return; }
+        Scene& scene = scenes[player->GetGUID()];
+        for (size_t i = 0; i < scene.pirates.size(); ++i)
+            if (!scene.pirates[i] || !ObjectAccessor::GetCreature(*player, scene.pirates[i]))
+                if (TempSummon* pirate = player->SummonCreature(KezanPirates::Pirate,
+                    i < KezanPirates::FootCount ? KezanPirates::Locations[i] :
+                        KezanPirates::Street[KezanPirates::RiderStarts[i - KezanPirates::FootCount]],
+                    TempSummonType::TEMPSUMMON_MANUAL_DESPAWN))
+                {
+                    scene.pirates[i] = pirate->GetGUID();
+                    if (i >= KezanPirates::FootCount)
+                        pirate->AI()->SetData(KezanPirates::RiderData, uint32(i - KezanPirates::FootCount));
+                }
+    }
+    void OnQuestAdd(Player* player, Quest const* quest) OVERRIDE
+    {
+        if (quest->GetQuestId() == KezanPirates::Quest) Refresh(player);
+    }
+    void OnLogin(Player* player, bool) OVERRIDE { if (KezanPirates::Eligible(player)) Refresh(player); }
+    void OnLogout(Player* player) OVERRIDE { Clear(player); }
+    void OnQuestReward(Player* player, Quest const* quest, Object*) OVERRIDE
+    {
+        if (quest->GetQuestId() == KezanPirates::Quest) Clear(player);
+    }
+    void OnUpdate(Player* player, uint32 diff) OVERRIDE
+    {
+        if (!KezanPirates::Eligible(player) || !KezanParty::NearPool(player)) { Clear(player); return; }
+        Scene& scene = scenes[player->GetGUID()];
+        scene.tick += diff;
+        if (scene.tick < 1000) return;
+        scene.tick = 0;
+        Refresh(player);
+    }
+};
+
 class player_kezan_opening : public PlayerScript
 {
 public:
@@ -1472,5 +1707,7 @@ void AddSC_kezan()
     new npc_kezan_party_guest();
     new spell_kezan_party_activity();
     new player_kezan_party();
+    new npc_kezan_pirate_party_crasher();
+    new player_kezan_pirates();
     new player_kezan_opening();
 }
