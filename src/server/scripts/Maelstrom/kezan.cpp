@@ -1659,6 +1659,122 @@ public:
     }
 };
 
+namespace KezanGallywix
+{
+    uint32 const Entry = 35222;
+    uint32 const Uninvited = 14116;
+    uint32 const Macaroons = 14120;
+    // Mounted upstairs actor, observed twice in the retail Kezan capture.
+    Position const Upstairs = {-8423.7471f, 1362.0642f, 116.9450f, 4.660029f};
+    bool Active(Player const* player, uint32 quest)
+    {
+        QuestStatus status = player->GetQuestStatus(quest);
+        return status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE;
+    }
+    bool Available(Player const* player)
+    {
+        if (!player || !player->IsInWorld() || !player->IsAlive() ||
+            player->getRace() != RACE_GOBLIN || !Kezan::InCity(player) ||
+            player->GetQuestRewardStatus(Macaroons))
+            return false;
+        // Keep the same host while the native reward dialog offers the follow-up.
+        return Active(player, Uninvited) || Active(player, Macaroons) ||
+            player->GetQuestRewardStatus(Uninvited);
+    }
+    bool Nearby(Player const* player)
+    {
+        return player->GetExactDist2d(Upstairs.GetPositionX(), Upstairs.GetPositionY()) <= 90.0f &&
+            std::fabs(player->GetPositionZ() - Upstairs.GetPositionZ()) <= 45.0f;
+    }
+}
+
+class npc_kezan_upstairs_gallywix : public CreatureScript
+{
+public:
+    npc_kezan_upstairs_gallywix() : CreatureScript("npc_kezan_upstairs_gallywix") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        uint32 check = 500;
+        bool CanBeSeenBy(Player const* player) const OVERRIDE
+        {
+            return owner ? owner == player->GetGUID() : !me->ToTempSummon();
+        }
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Player* player = summoner ? summoner->ToPlayer() : nullptr;
+            if (!KezanGallywix::Available(player)) { me->DespawnOrUnsummon(100); return; }
+            owner = player->GetGUID();
+            me->setFaction(me->GetCreatureTemplate()->faction_A);
+            me->SetReactState(REACT_PASSIVE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            me->UpdateObjectVisibility();
+        }
+        void DamageTaken(Unit*, uint32& damage) OVERRIDE { if (owner) damage = 0; }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            // The existing persistent yacht spawn keeps its ordinary visibility and quest relations.
+            if (!owner) return;
+            if (check > diff) { check -= diff; return; }
+            check = 500;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (!KezanGallywix::Available(player) || !KezanGallywix::Nearby(player))
+                me->DespawnOrUnsummon();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class player_kezan_upstairs_gallywix : public PlayerScript
+{
+public:
+    player_kezan_upstairs_gallywix() : PlayerScript("player_kezan_upstairs_gallywix") { }
+    struct Scene { uint32 tick = 0; uint64 host = 0; };
+    std::map<uint64, Scene> scenes;
+    void Clear(Player* player)
+    {
+        auto scene = scenes.find(player->GetGUID());
+        if (scene == scenes.end()) return;
+        if (Creature* host = ObjectAccessor::GetCreature(*player, scene->second.host))
+            host->DespawnOrUnsummon();
+        scenes.erase(scene);
+    }
+    void Refresh(Player* player)
+    {
+        if (!KezanGallywix::Available(player) || !KezanGallywix::Nearby(player)) { Clear(player); return; }
+        Scene& scene = scenes[player->GetGUID()];
+        if (Creature* host = ObjectAccessor::GetCreature(*player, scene.host))
+        {
+            if (host->IsAlive()) return;
+            host->DespawnOrUnsummon();
+        }
+        if (TempSummon* host = player->SummonCreature(KezanGallywix::Entry,
+            KezanGallywix::Upstairs, TempSummonType::TEMPSUMMON_MANUAL_DESPAWN))
+            scene.host = host->GetGUID();
+    }
+    void OnLogin(Player* player, bool) OVERRIDE { Refresh(player); }
+    void OnLogout(Player* player) OVERRIDE { Clear(player); }
+    void OnQuestAdd(Player* player, Quest const* quest) OVERRIDE
+    {
+        if (quest->GetQuestId() == KezanGallywix::Uninvited || quest->GetQuestId() == KezanGallywix::Macaroons)
+            Refresh(player);
+    }
+    void OnQuestReward(Player* player, Quest const* quest, Object*) OVERRIDE
+    {
+        if (quest->GetQuestId() == KezanGallywix::Macaroons) Clear(player);
+    }
+    void OnUpdate(Player* player, uint32 diff) OVERRIDE
+    {
+        if (!KezanGallywix::Available(player) || !KezanGallywix::Nearby(player)) { Clear(player); return; }
+        Scene& scene = scenes[player->GetGUID()];
+        scene.tick += diff;
+        if (scene.tick < 1000) return;
+        scene.tick = 0;
+        Refresh(player);
+    }
+};
+
 class player_kezan_opening : public PlayerScript
 {
 public:
@@ -1709,5 +1825,7 @@ void AddSC_kezan()
     new player_kezan_party();
     new npc_kezan_pirate_party_crasher();
     new player_kezan_pirates();
+    new npc_kezan_upstairs_gallywix();
+    new player_kezan_upstairs_gallywix();
     new player_kezan_opening();
 }
