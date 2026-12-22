@@ -2082,6 +2082,112 @@ public:
     void OnQuestReward(Player* player, Quest const* quest, Object*) OVERRIDE { if (quest->GetQuestId() == KezanBank::Quest) Cleanup(player); }
 };
 
+namespace KezanKajamite
+{
+    uint32 const Quest = 14124, Deposit = 195488, Chunk = 195492, Troll = 35294;
+    bool Active(Player const* player)
+    {
+        return player && Kezan::InCity(player) && player->GetQuestStatus(Quest) == QUEST_STATUS_INCOMPLETE;
+    }
+}
+
+class go_kezan_kajamite_deposit : public GameObjectScript
+{
+public:
+    go_kezan_kajamite_deposit() : GameObjectScript("go_kezan_kajamite_deposit") { }
+    // The quest item activates deposits; ordinary clicks must not break them.
+    bool OnGossipHello(Player*, GameObject*) OVERRIDE { return true; }
+};
+
+class go_kezan_kajamite_chunk : public GameObjectScript
+{
+public:
+    go_kezan_kajamite_chunk() : GameObjectScript("go_kezan_kajamite_chunk") { }
+    bool OnGossipHello(Player* player, GameObject* chunk) OVERRIDE
+    {
+        return !KezanKajamite::Active(player) ||
+            (chunk->GetOwnerGUID() && chunk->GetOwnerGUID() != player->GetGUID());
+    }
+};
+
+class spell_kezan_kablooey_bombs : public SpellScriptLoader
+{
+public:
+    spell_kezan_kablooey_bombs() : SpellScriptLoader("spell_kezan_kablooey_bombs") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        SpellCastResult Check()
+        {
+            return KezanKajamite::Active(GetCaster()->ToPlayer()) ?
+                SpellCastResult::SPELL_CAST_OK : SpellCastResult::SPELL_FAILED_NOT_HERE;
+        }
+        void Deposits(std::list<WorldObject*>& targets)
+        {
+            targets.remove_if([](WorldObject* object)
+            {
+                GameObject* deposit = object->ToGameObject();
+                return !deposit || deposit->GetEntry() != KezanKajamite::Deposit ||
+                    !deposit->isSpawned() || deposit->getLootState() != LootState::GO_READY;
+            });
+        }
+        void Trolls(std::list<WorldObject*>& targets)
+        {
+            targets.remove_if([](WorldObject* object)
+            {
+                Creature* troll = object->ToCreature();
+                return !troll || troll->GetEntry() != KezanKajamite::Troll;
+            });
+        }
+        void Break(SpellEffIndex effIndex)
+        {
+            PreventHitDefaultEffect(effIndex);
+            Player* player = GetCaster()->ToPlayer();
+            GameObject* deposit = GetHitGObj();
+            if (!KezanKajamite::Active(player) || !deposit ||
+                deposit->GetEntry() != KezanKajamite::Deposit || !deposit->isSpawned() ||
+                deposit->getLootState() != LootState::GO_READY)
+                return;
+            // Retail breaks a deposit into three individually lootable quest chunks.
+            // Use normal chest loot so inventory, quest counters and turn-in stay native.
+            std::vector<GameObject*> chunks;
+            for (uint32 i = 0; i < 3; ++i)
+            {
+                Position position;
+                float angle = deposit->GetOrientation() + float(i) * 2.0943951f;
+                deposit->GetFirstCollisionPosition(position, 2.5f, float(i) * 2.0943951f);
+                GameObject* chunk = player->SummonGameObject(KezanKajamite::Chunk,
+                    position.GetPositionX(), position.GetPositionY(), position.GetPositionZ(), angle,
+                    0.0f, 0.0f, std::sin(angle * 0.5f), std::cos(angle * 0.5f), 120);
+                if (!chunk)
+                {
+                    for (GameObject* created : chunks) created->Delete();
+                    return; // A failed summon must not consume the deposit.
+                }
+                chunks.push_back(chunk);
+            }
+            // Hide immediately and retain the database respawn timer.
+            deposit->ForcedDespawn();
+        }
+        void Stun(SpellEffIndex)
+        {
+            if (!KezanKajamite::Active(GetCaster()->ToPlayer())) return;
+            if (Creature* troll = GetHitCreature())
+                if (troll->GetEntry() == KezanKajamite::Troll)
+                    GetCaster()->CastSpell(troll, 67685, true);
+        }
+        void Register() OVERRIDE
+        {
+            OnCheckCast += SpellCheckCastFn(Script::Check);
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(Script::Deposits, EFFECT_0, TARGET_GAMEOBJECT_DEST_AREA);
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(Script::Trolls, EFFECT_1, TARGET_UNIT_DEST_AREA_ENEMY);
+            OnEffectHitTarget += SpellEffectFn(Script::Break, EFFECT_0, SPELL_EFFECT_ACTIVATE_OBJECT);
+            OnEffectHitTarget += SpellEffectFn(Script::Stun, EFFECT_1, SPELL_EFFECT_DUMMY);
+        }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
 namespace KezanServices
 {
     bool MayVisitVinny(Player const* player)
@@ -2180,6 +2286,9 @@ void AddSC_kezan()
     new spell_kezan_bank_tool();
     new spell_kezan_bank_reward();
     new player_kezan_bank();
+    new go_kezan_kajamite_deposit();
+    new go_kezan_kajamite_chunk();
+    new spell_kezan_kablooey_bombs();
     new npc_kezan_vinny_slapchop();
     new player_kezan_opening();
 }
