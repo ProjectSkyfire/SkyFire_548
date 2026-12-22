@@ -2082,6 +2082,46 @@ public:
     void OnQuestReward(Player* player, Quest const* quest, Object*) OVERRIDE { if (quest->GetQuestId() == KezanBank::Quest) Cleanup(player); }
 };
 
+namespace KezanServices
+{
+    bool MayVisitVinny(Player const* player)
+    {
+        // Souvenir sales belong to the eruption/wealth-gathering stage, before evacuation.
+        return player && Kezan::InCity(player) && player->GetQuestRewardStatus(14120) &&
+            !player->GetQuestRewardStatus(14125) && !player->GetQuestRewardStatus(14126);
+    }
+}
+
+class npc_kezan_vinny_slapchop : public CreatureScript
+{
+public:
+    npc_kezan_vinny_slapchop() : CreatureScript("npc_kezan_vinny_slapchop") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint32 visibilityTimer = 1000;
+        bool CanBeSeenBy(Player const* player) const OVERRIDE
+        {
+            return KezanServices::MayVisitVinny(player);
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            // Quest rewards and GM quest resets can change visibility without moving grids.
+            if (visibilityTimer > diff) { visibilityTimer -= diff; return; }
+            visibilityTimer = 1000;
+            me->UpdateObjectVisibility();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+    bool OnGossipHello(Player* player, Creature*) OVERRIDE
+    {
+        if (KezanServices::MayVisitVinny(player))
+            return false; // Keep the native vendor gossip and inventory path.
+        player->CLOSE_GOSSIP_MENU();
+        return true;
+    }
+};
+
 class player_kezan_opening : public PlayerScript
 {
 public:
@@ -2140,5 +2180,6 @@ void AddSC_kezan()
     new spell_kezan_bank_tool();
     new spell_kezan_bank_reward();
     new player_kezan_bank();
+    new npc_kezan_vinny_slapchop();
     new player_kezan_opening();
 }
