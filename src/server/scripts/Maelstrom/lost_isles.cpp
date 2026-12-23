@@ -16,6 +16,9 @@
 #include "Chat.h"
 #include "WorldPacket.h"
 #include "Opcodes.h"
+#include "SpellScript.h"
+#include "MotionMaster.h"
+#include "MovementTypedefs.h"
 #include <map>
 #include <set>
 
@@ -351,10 +354,167 @@ public:
     }
 };
 
+namespace LostIslesMonkeys
+{
+    uint32 const QuestId = 14019, Monkey = 34699, Credit = 35760, Bananas = 67917, Explosion = 67919;
+    bool Eligible(Player const* player)
+    {
+        if (!LostIsles::InZone(player) || !player->IsAlive() ||
+            player->GetQuestRewardStatus(QuestId) || player->GetQuestStatus(QuestId) != QUEST_STATUS_INCOMPLETE)
+            return false;
+        if (Quest const* quest = sObjectMgr->GetQuestTemplate(QuestId))
+            for (QuestObjective const* objective : quest->m_questObjectives)
+                if (objective->Type == QUEST_OBJECTIVE_TYPE_NPC && objective->ObjectId == Credit)
+                    return player->GetQuestObjectiveCounter(objective->Id) < 10;
+        return false;
+    }
+}
+
+class npc_lost_isles_bomb_throwing_monkey : public CreatureScript
+{
+public:
+    npc_lost_isles_bomb_throwing_monkey() : CreatureScript("npc_lost_isles_bomb_throwing_monkey") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 feeder = 0;
+        bool fed = false, awarded = false;
+        uint32 removal = 0;
+        void Reset() OVERRIDE
+        {
+            // Evade must not make an already fed monkey eligible again.
+            if (!fed) me->SetReactState(REACT_DEFENSIVE);
+        }
+        void JustRespawned() OVERRIDE
+        {
+            feeder = 0;
+            fed = awarded = false;
+            removal = 0;
+            Reset();
+        }
+        uint32 GetData(uint32 id) const OVERRIDE { return id == 1 && fed ? 1 : 0; }
+        void SpellHit(Unit* caster, SpellInfo const* spell) OVERRIDE
+        {
+            if (spell->Id == LostIslesMonkeys::Bananas)
+            {
+                Player* player = caster->ToPlayer();
+                if (fed || !me->IsAlive() || !LostIslesMonkeys::Eligible(player)) return;
+                // Reserve on projectile impact: simultaneous throws can only feed once.
+                fed = true;
+                feeder = player->GetGUID();
+                removal = 20000;
+                me->CombatStop(true);
+                me->SetReactState(REACT_PASSIVE);
+                me->StopMoving();
+                me->SetFacingToObject(player);
+                // The native 1.5-second cast supplies the eating pause and explosion visual.
+                me->CastSpell(me, LostIslesMonkeys::Explosion, false);
+            }
+            else if (spell->Id == LostIslesMonkeys::Explosion && caster == me && fed && !awarded)
+            {
+                awarded = true;
+                if (Player* player = ObjectAccessor::GetPlayer(*me, feeder))
+                    if (LostIslesMonkeys::Eligible(player) && player->IsWithinDistInMap(me, 100.0f))
+                        player->KilledMonsterCredit(LostIslesMonkeys::Credit);
+            }
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (fed)
+            {
+                if (removal <= diff) me->DespawnOrUnsummon(); else removal -= diff;
+                return;
+            }
+            if (UpdateVictim()) DoMeleeAttackIfReady();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class spell_lost_isles_nitro_bananas : public SpellScriptLoader
+{
+public:
+    spell_lost_isles_nitro_bananas() : SpellScriptLoader("spell_lost_isles_nitro_bananas") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+    public:
+        SpellCastResult Check()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            Unit* target = GetExplTargetUnit();
+            Creature* monkey = target ? target->ToCreature() : nullptr;
+            if (!LostIslesMonkeys::Eligible(player) || !monkey || !monkey->IsAlive() ||
+                monkey->GetEntry() != LostIslesMonkeys::Monkey || !monkey->IsAIEnabled || monkey->AI()->GetData(1))
+                return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+            // Keep the DBC's 35-yard range and native line-of-sight/phase checks.
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+        void Register() OVERRIDE { OnCheckCast += SpellCheckCastFn(Script::Check); }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+class spell_lost_isles_exploding_bananas : public SpellScriptLoader
+{
+public:
+    spell_lost_isles_exploding_bananas() : SpellScriptLoader("spell_lost_isles_exploding_bananas") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+    public:
+        void Launch(SpellEffIndex effect)
+        {
+            Creature* monkey = GetHitCreature();
+            if (!monkey || monkey->GetEntry() != LostIslesMonkeys::Monkey) return;
+            PreventHitDefaultEffect(effect);
+            float const speedZ = GetEffectValue() * 0.1f;
+            if (speedZ <= 0.0f) return;
+            // Zero horizontal speed gives the core a zero-length, one-ms spline.
+            // A sub-yard landing offset retains the vertical arc and the spell's launch speed.
+            float const speedXY = 0.1f;
+            float const offset = speedXY * 2.0f * speedZ / float(Movement::gravity);
+            monkey->GetMotionMaster()->MoveJump(monkey->GetPositionX() + offset,
+                monkey->GetPositionY(), monkey->GetPositionZ(), speedXY, speedZ);
+        }
+        void Register() OVERRIDE { OnEffectHitTarget += SpellEffectFn(Script::Launch, EFFECT_0, SPELL_EFFECT_KNOCK_BACK); }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+class spell_lost_isles_pod_opening : public SpellScriptLoader
+{
+public:
+    spell_lost_isles_pod_opening() : SpellScriptLoader("spell_lost_isles_pod_opening") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+    public:
+        SpellCastResult Check()
+        {
+            // Opening is shared by other objects and inventory items.
+            GameObject* pod = GetExplTargetGObj();
+            if (!pod || pod->GetEntry() != 195188) return SpellCastResult::SPELL_CAST_OK;
+            Player* player = GetCaster()->ToPlayer();
+            uint32 quest = LostIsles::ActivePods(player);
+            if (!quest || LostIsles::Rescued(player, quest) >= 6) return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+            auto it = LostIsles::OpenedPods.find(player->GetGUID());
+            if (it != LostIsles::OpenedPods.end() && it->second.count(pod->GetGUID())) return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+        void Register() OVERRIDE { OnCheckCast += SpellCheckCastFn(Script::Check); }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
 void AddSC_lost_isles()
 {
     new npc_lost_isles_arrival_doc();
     new npc_lost_isles_pod_survivor();
     new go_lost_isles_escape_pod();
     new player_lost_isles_opening();
+    new spell_lost_isles_pod_opening();
+    new npc_lost_isles_bomb_throwing_monkey();
+    new spell_lost_isles_nitro_bananas();
+    new spell_lost_isles_exploding_bananas();
 }
