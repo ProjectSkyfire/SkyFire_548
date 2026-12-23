@@ -2663,6 +2663,344 @@ public:
     }
 };
 
+// Quest 14125 (title "447"): personal sabotage effects and the Gasbot finale.
+namespace Kezan447
+{
+    uint32 const Quest = 14125, Evacuation = 14126, Phase = 384;
+    uint32 const Panel = 201736, Gasbot = 37598, GasTarget = 37599, Adjuster = 37602, Sassy = 34668;
+    uint32 const Objects[] = {201735, 201733, 201734};
+    uint32 const Objectives[] = {266731, 266732, 266733, 266734};
+    uint32 const Actors[] = {37561, 37590, 37594};
+    uint32 const Visuals[] = {70226, 70236, 70250};
+    // MoP retail capture: generator, stove, bed, panel, Gasbot and adjuster.
+    Position const Effects[] = {
+        {-8420.8613f, 1372.6111f, 105.7554f, 0.0f},
+        {-8402.4170f, 1371.3733f, 105.6856f, 0.0f},
+        {-8402.3096f, 1363.6007f, 118.2752f, 0.0f},
+    };
+    Position const Start = {-8424.3457f, 1328.0365f, 102.0427f, 1.56f};
+    Position const Claim = {-8419.5557f, 1323.3854f, 104.5969f, 1.5f};
+    // Grounded crate: terrain 102.069437 + scaled model height 0.986520.
+    Position const OutsideSassy = {-8424.7480f, 1322.3298f, 103.05596f, 1.5f};
+    Position const Route[] = {
+        {-8424.217f, 1341.339f, 102.523f, 0.0f},
+        {-8424.147f, 1346.436f, 104.525f, 0.0f},
+        {-8424.134f, 1354.351f, 104.662f, 0.0f},
+        {-8423.950f, 1364.016f, 104.677f, 0.0f},
+    };
+    struct Decoration { uint32 entry; Position position; float scale; };
+    Decoration const Decorations[] = {
+        {201745, {-8435.665039f, 1355.816040f, 104.662643f, 0.000000f}, 1.000000f},
+        {201745, {-8434.334961f, 1357.258667f, 112.396690f, 0.000000f}, 1.000000f},
+        {201745, {-8431.051758f, 1356.361084f, 133.901642f, 0.000000f}, 1.000000f},
+        {201745, {-8428.972656f, 1380.368042f, 112.363632f, 0.000000f}, 1.000000f},
+        {201745, {-8426.998047f, 1377.477417f, 148.792648f, 0.000000f}, 1.000000f},
+        {201745, {-8425.504883f, 1372.166626f, 113.999687f, 0.000000f}, 1.000000f},
+        {201745, {-8425.448242f, 1348.560791f, 114.782562f, 0.000000f}, 1.000000f},
+        {201745, {-8424.323242f, 1350.473999f, 104.662643f, 0.000000f}, 1.000000f},
+        {201745, {-8424.218750f, 1352.505249f, 131.307159f, 0.000000f}, 1.000000f},
+        {201745, {-8424.029297f, 1358.387207f, 125.107903f, 0.000000f}, 1.000000f},
+        {201745, {-8423.965820f, 1365.487915f, 104.676247f, 0.000000f}, 1.000000f},
+        {201745, {-8423.841797f, 1376.500000f, 130.334946f, 0.000000f}, 1.000000f},
+        {201745, {-8423.727539f, 1359.307251f, 117.705063f, 0.000000f}, 1.000000f},
+        {201745, {-8423.707031f, 1374.991333f, 125.629562f, 0.000000f}, 1.000000f},
+        {201745, {-8419.529297f, 1364.067749f, 116.868858f, 0.000000f}, 1.000000f},
+        {201745, {-8417.769531f, 1374.505249f, 134.561874f, 0.000000f}, 1.000000f},
+        {201745, {-8417.583008f, 1356.237915f, 134.549622f, 0.000000f}, 1.000000f},
+        {201745, {-8410.708008f, 1352.564209f, 108.079910f, 0.000000f}, 1.000000f},
+        {201745, {-8407.381836f, 1364.277832f, 104.020813f, 0.000000f}, 1.000000f},
+        {201745, {-8406.050781f, 1363.654541f, 117.270264f, 0.000000f}, 1.000000f},
+        {201745, {-8405.658203f, 1362.576416f, 129.058914f, 0.000000f}, 1.000000f},
+        {201745, {-8404.120117f, 1374.842041f, 108.255386f, 0.000000f}, 1.000000f},
+        {201745, {-8399.953125f, 1364.208374f, 124.003937f, 0.000000f}, 1.000000f},
+        {207751, {-8419.772461f, 1323.258667f, 101.980766f, 3.141593f}, 0.820000f},
+    };
+    struct Scene
+    {
+        uint32 timer = 0;
+        uint64 effects[3] = {}, gasbot = 0, adjuster = 0, sassy = 0;
+        std::vector<uint64> fire;
+    };
+    std::map<uint64, Scene> Scenes;
+    bool Relevant(Player const* player)
+    {
+        return player && player->IsInWorld() && player->getRace() == RACE_GOBLIN && Kezan::InCity(player) &&
+            !player->GetQuestRewardStatus(Evacuation) &&
+            (player->GetQuestStatus(Quest) == QUEST_STATUS_INCOMPLETE ||
+             player->GetQuestStatus(Quest) == QUEST_STATUS_COMPLETE || player->GetQuestRewardStatus(Quest));
+    }
+    bool Nearby(Player const* player)
+    {
+        return player->GetExactDist2d(-8415.0f, 1350.0f) < 110.0f &&
+            player->GetPositionZ() > 80.0f && player->GetPositionZ() < 155.0f;
+    }
+    bool Done(Player const* player, uint32 objective)
+    {
+        return player->GetQuestRewardStatus(Quest) || player->GetQuestObjectiveCounter(objective) >= 1;
+    }
+    bool Ready(Player const* player)
+    {
+        return Done(player, Objectives[0]) && Done(player, Objectives[1]) && Done(player, Objectives[2]);
+    }
+    bool Active(Player const* player)
+    {
+        return Relevant(player) && player->IsAlive() && Nearby(player) &&
+            player->GetQuestStatus(Quest) == QUEST_STATUS_INCOMPLETE;
+    }
+    void Despawn(Player* player, uint64 guid)
+    {
+        if (Creature* actor = ObjectAccessor::GetCreature(*player, guid)) actor->DespawnOrUnsummon();
+    }
+    void Clear(Player* player)
+    {
+        auto it = Scenes.find(player->GetGUID());
+        if (it == Scenes.end()) return;
+        for (uint64 guid : it->second.effects) Despawn(player, guid);
+        for (uint64 guid : it->second.fire)
+            if (GameObject* prop = ObjectAccessor::GetGameObject(*player, guid)) prop->Delete();
+        Despawn(player, it->second.gasbot);
+        Despawn(player, it->second.adjuster);
+        Despawn(player, it->second.sassy);
+        Scenes.erase(it);
+        if (player->IsInWorld()) player->UpdateObjectVisibility();
+    }
+    uint64 Spawn(Player* player, uint32 entry, Position const& position)
+    {
+        if (TempSummon* actor = player->SummonCreature(entry, position, TempSummonType::TEMPSUMMON_MANUAL_DESPAWN))
+        {
+            // Quest-add hooks may precede the player's phase refresh.
+            actor->SetPhased(Phase, true, true);
+            return actor->GetGUID();
+        }
+        return 0;
+    }
+    void Refresh(Player* player)
+    {
+        if (!Relevant(player) || !player->IsAlive() || !Nearby(player)) { Clear(player); return; }
+        Scene& scene = Scenes[player->GetGUID()];
+        if (!ObjectAccessor::GetCreature(*player, scene.sassy))
+            scene.sassy = Spawn(player, Sassy, OutsideSassy);
+        bool const burned = Done(player, Objectives[3]);
+        for (uint32 i = 0; i < 3; ++i)
+        {
+            if (!burned && Done(player, Objectives[i]))
+            {
+                if (!ObjectAccessor::GetCreature(*player, scene.effects[i]))
+                    scene.effects[i] = Spawn(player, Actors[i], Effects[i]);
+            }
+            else { Despawn(player, scene.effects[i]); scene.effects[i] = 0; }
+        }
+        if (!burned) return;
+        // Saved objective progress rebuilds the completed scene after a relog.
+        if (scene.fire.empty())
+            for (Decoration const& decoration : Decorations)
+                if (GameObject* prop = player->SummonGameObject(decoration.entry,
+                    decoration.position.GetPositionX(), decoration.position.GetPositionY(), decoration.position.GetPositionZ(),
+                    decoration.position.GetOrientation(), 0.0f, 0.0f, 0.0f, 1.0f, 0))
+                {
+                    prop->SetPhased(Phase, false, true);
+                    prop->SetObjectScale(decoration.scale);
+                    prop->EnableCollision(false);
+                    prop->UpdateObjectVisibility();
+                    scene.fire.push_back(prop->GetGUID());
+                }
+        if (!ObjectAccessor::GetCreature(*player, scene.adjuster))
+            scene.adjuster = Spawn(player, Adjuster, Claim);
+    }
+}
+
+class npc_kezan_447_actor : public CreatureScript
+{
+public:
+    npc_kezan_447_actor() : CreatureScript("npc_kezan_447_actor") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        uint32 timer = 0;
+        bool CanBeSeenBy(Player const* player) const OVERRIDE
+        {
+            // Keep the original indoor quest giver for earlier stages.
+            if (me->GetEntry() == Kezan447::Sassy && !owner) return !Kezan447::Relevant(player);
+            return owner && owner == player->GetGUID();
+        }
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Player* player = summoner ? summoner->ToPlayer() : nullptr;
+            if (!Kezan447::Relevant(player)) { me->DespawnOrUnsummon(1); return; }
+            owner = player->GetGUID();
+            // This stationary quest giver stands on a prop, above terrain height.
+            if (me->GetEntry() == Kezan447::Sassy) me->SetDisableGravity(true);
+            me->SetReactState(REACT_PASSIVE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            if (me->GetEntry() != Kezan447::Adjuster && me->GetEntry() != Kezan447::Sassy) me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            for (uint32 i = 0; i < 3; ++i)
+                if (me->GetEntry() == Kezan447::Actors[i]) me->CastSpell(me, Kezan447::Visuals[i], true);
+            if (me->GetEntry() == Kezan447::GasTarget) me->CastSpell(me, 70262, true);
+            me->UpdateObjectVisibility();
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (!owner) return; // The persistent indoor Sassy is never a scene summon.
+            timer += diff;
+            if (timer < 1000) return;
+            timer = 0;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (!Kezan447::Relevant(player) || !player->IsAlive() || !Kezan447::Nearby(player))
+                me->DespawnOrUnsummon();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_kezan_447_gasbot : public CreatureScript
+{
+public:
+    npc_kezan_447_gasbot() : CreatureScript("npc_kezan_447_gasbot") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        uint32 age = 0, point = 0;
+        bool running = false, arrived = false, finished = false;
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return owner && owner == player->GetGUID(); }
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Player* player = summoner ? summoner->ToPlayer() : nullptr;
+            if (!Kezan447::Active(player) || !Kezan447::Ready(player)) { me->DespawnOrUnsummon(1); return; }
+            owner = player->GetGUID();
+            me->SetReactState(REACT_PASSIVE);
+            me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            me->SetWalk(false);
+            me->SetSpeed(MOVE_RUN, 0.4f);
+            me->UpdateObjectVisibility();
+        }
+        void Move()
+        {
+            Position const& destination = Kezan447::Route[point];
+            me->GetMotionMaster()->MovePoint(point + 1, destination.GetPositionX(), destination.GetPositionY(), destination.GetPositionZ());
+        }
+        void MovementInform(uint32 type, uint32 id) OVERRIDE
+        {
+            if (type != POINT_MOTION_TYPE || !running || finished || id != point + 1) return;
+            if (++point == 4) arrived = true;
+            else Move();
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (!Kezan447::Active(player) || !Kezan447::Ready(player)) { me->DespawnOrUnsummon(); return; }
+            age += diff;
+            if (age >= 45000) { me->DespawnOrUnsummon(); return; } // Failed travel remains retryable.
+            if (!running && age >= 1200)
+            {
+                running = true;
+                me->CastSpell(me, 70256, true);
+                Move();
+            }
+            // Retail sends the explosion roughly fifteen seconds after the gas stream starts.
+            if (!finished && arrived && age >= 16500)
+            {
+                finished = true;
+                me->RemoveAurasDueToSpell(70256);
+                me->CastSpell(me, 70259, true);
+                player->KilledMonsterCredit(Kezan447::Gasbot, me->GetGUID());
+                Kezan447::Refresh(player);
+                me->DespawnOrUnsummon(1500);
+            }
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class go_kezan_447_sabotage : public GameObjectScript
+{
+public:
+    go_kezan_447_sabotage() : GameObjectScript("go_kezan_447_sabotage") { }
+    static bool Interact(Player* player, GameObject* object)
+    {
+        // Native interaction spells already perform their cast checks. These models
+        // have recessed origins; a second generic +2-yard LOS ray can reject a valid cast.
+        if (!Kezan447::Active(player) || !object->isSpawned() || !object->InSamePhase(player) ||
+            !object->IsWithinDistInMap(player, INTERACTION_DISTANCE) || player->GetVehicle() || player->IsInCombat()) return true;
+        for (uint32 i = 0; i < 3; ++i)
+            if (object->GetEntry() == Kezan447::Objects[i])
+            {
+                if (!Kezan447::Done(player, Kezan447::Objectives[i]))
+                {
+                    player->KillCreditGO(object->GetEntry(), object->GetGUID());
+                    Kezan447::Refresh(player);
+                }
+                return true;
+            }
+        if (object->GetEntry() == Kezan447::Panel && Kezan447::Ready(player))
+        {
+            Kezan447::Scene& scene = Kezan447::Scenes[player->GetGUID()];
+            if (!ObjectAccessor::GetCreature(*player, scene.gasbot))
+                scene.gasbot = Kezan447::Spawn(player, Kezan447::Gasbot, Kezan447::Start);
+        }
+        return true; // Suppress the unimplemented native master spells and global GO cooldowns.
+    }
+    bool OnGossipHello(Player* player, GameObject* object) OVERRIDE { return Interact(player, object); }
+    struct AI : GameObjectAI
+    {
+        explicit AI(GameObject* object) : GameObjectAI(object) { }
+        bool GossipHello(Player* player) OVERRIDE { return Interact(player, go); }
+    };
+    // GAME_OBJ_REPORT_USE calls the AI directly; spell completion also reaches the script hook.
+    GameObjectAI* GetAI(GameObject* object) const OVERRIDE { return new AI(object); }
+};
+
+class go_kezan_447_scene : public GameObjectScript
+{
+public:
+    go_kezan_447_scene() : GameObjectScript("go_kezan_447_scene") { }
+    struct AI : GameObjectAI
+    {
+        explicit AI(GameObject* object) : GameObjectAI(object) { }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE
+        {
+            return go->GetOwnerGUID() && go->GetOwnerGUID() == player->GetGUID();
+        }
+    };
+    GameObjectAI* GetAI(GameObject* object) const OVERRIDE { return new AI(object); }
+};
+
+class player_kezan_447 : public PlayerScript
+{
+public:
+    player_kezan_447() : PlayerScript("player_kezan_447") { }
+    void OnLogin(Player* player, bool) OVERRIDE { Kezan447::Refresh(player); }
+    void OnLogout(Player* player) OVERRIDE { Kezan447::Clear(player); }
+    void OnQuestAdd(Player* player, Quest const* quest) OVERRIDE
+    {
+        if (quest->GetQuestId() == Kezan447::Quest)
+        { Kezan447::Refresh(player); player->UpdateObjectVisibility(); }
+    }
+    void OnQuestReward(Player* player, Quest const* quest, Object*) OVERRIDE
+    {
+        if (quest->GetQuestId() == Kezan447::Quest)
+        { Kezan447::Refresh(player); player->UpdateObjectVisibility(); }
+        if (quest->GetQuestId() == Kezan447::Evacuation) Kezan447::Clear(player);
+    }
+    void OnUpdate(Player* player, uint32 diff) OVERRIDE
+    {
+        if (!Kezan::InCity(player) && player->IsPhased(Kezan447::Phase))
+        {
+            player->SetPhased(Kezan447::Phase, false, false);
+            player->UpdatePhasing();
+        }
+        if (!Kezan447::Relevant(player) || !player->IsAlive() || !Kezan447::Nearby(player))
+        { Kezan447::Clear(player); return; }
+        Kezan447::Scene& scene = Kezan447::Scenes[player->GetGUID()];
+        scene.timer += diff;
+        if (scene.timer < 1000) return;
+        scene.timer = 0;
+        Kezan447::Refresh(player);
+    }
+};
+
 void AddSC_kezan()
 {
     new npc_defiant_troll();
@@ -2704,5 +3042,10 @@ void AddSC_kezan()
     new player_kezan_mook_disguise();
     new spell_kezan_mook_cap();
     new npc_kezan_vinny_slapchop();
+    new npc_kezan_447_actor();
+    new npc_kezan_447_gasbot();
+    new go_kezan_447_sabotage();
+    new go_kezan_447_scene();
+    new player_kezan_447();
     new player_kezan_opening();
 }

@@ -11,6 +11,7 @@
 #include "Common.h"
 #include "Creature.h"
 #include "CreatureAI.h"
+#include "GameObjectAI.h"
 #include "DynamicTree.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -2213,9 +2214,14 @@ bool WorldObject::CanSeeOrDetect(WorldObject const* obj, bool ignoreStealth, boo
 
     if (!m_serverSideVisibilityDetect.GetValue(SERVERSIDE_VISIBILITY_GM))
         if (Player const* player = ToPlayer())
+        {
             if (Creature const* creature = obj->ToCreature())
                 if (creature->IsAIEnabled && !creature->AI()->CanBeSeenBy(player))
                     return false;
+            if (GameObject const* object = obj->ToGameObject())
+                if (object->AI() && !object->AI()->CanBeSeenBy(player))
+                    return false;
+        }
 
     if (obj->IsAlwaysVisibleFor(this) || CanAlwaysSee(obj))
         return true;
