@@ -22,6 +22,7 @@
 #include "Chat.h"
 #include "WorldPacket.h"
 #include "KezanOpeningRules.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <map>
@@ -388,6 +389,225 @@ public:
         void MoveInLineOfSight(Unit*) OVERRIDE { }
     };
     CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+namespace KezanRobbing
+{
+    uint32 const Quest = 14121;
+    uint32 const Looter = 35234;
+    uint32 const Loot = 47530;
+    uint32 const Collect = 67041;
+
+    bool Active(Player const* player)
+    {
+        return player->IsAlive() && player->getRace() == RACE_GOBLIN && Kezan::InCity(player) &&
+            player->GetQuestStatus(Quest) == QUEST_STATUS_INCOMPLETE && player->HasQuestForItem(Loot);
+    }
+
+    bool Crosses(Position const& from, Position const& to, Position const& target)
+    {
+        float dx = to.GetPositionX() - from.GetPositionX();
+        float dy = to.GetPositionY() - from.GetPositionY();
+        float lengthSq = dx * dx + dy * dy;
+        // Require driving, and never sweep across a teleport or map transition.
+        if (lengthSq < 0.0025f || lengthSq > 625.0f) return false;
+        float t = ((target.GetPositionX() - from.GetPositionX()) * dx +
+            (target.GetPositionY() - from.GetPositionY()) * dy) / lengthSq;
+        t = std::max(0.0f, std::min(1.0f, t));
+        float x = from.GetPositionX() + t * dx - target.GetPositionX();
+        float y = from.GetPositionY() + t * dy - target.GetPositionY();
+        float z = from.GetPositionZ() + t * (to.GetPositionZ() - from.GetPositionZ());
+        return x * x + y * y <= 9.0f && std::fabs(z - target.GetPositionZ()) <= 3.0f;
+    }
+}
+
+class npc_kezan_hired_looter : public CreatureScript
+{
+public:
+    npc_kezan_hired_looter() : CreatureScript("npc_kezan_hired_looter") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        bool collected = false;
+        bool awarded = false;
+        uint64 driver = 0;
+        uint32 pending = 0;
+        uint32 reaction = 0;
+        uint32 removal = 0;
+        void Reset() OVERRIDE
+        {
+            // Evade and movement resets must not reopen a pending or consumed victim.
+            if (collected) return;
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE);
+            me->SetReactState(REACT_DEFENSIVE);
+        }
+        void JustRespawned() OVERRIDE
+        {
+            collected = awarded = false;
+            driver = pending = reaction = removal = 0;
+            Reset();
+        }
+        bool Awaiting(Player const* player) const
+        {
+            return collected && !awarded && player && player->GetGUID() == driver;
+        }
+        void Release()
+        {
+            collected = awarded = false;
+            driver = pending = reaction = removal = 0;
+            Reset();
+            me->GetMotionMaster()->Initialize();
+        }
+        void Delivery(Player* player, bool success)
+        {
+            if (!Awaiting(player)) return;
+            if (!success) { Release(); return; }
+            awarded = true;
+            pending = 0;
+            reaction = 100;
+            removal = 2000;
+        }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE
+        {
+            QuestStatus status = player->GetQuestStatus(KezanRobbing::Quest);
+            return player->getRace() == RACE_GOBLIN && Kezan::InCity(player) &&
+                (status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE);
+        }
+        bool RunOver(Player* player, Creature* car)
+        {
+            if (collected || !me->IsAlive() || !KezanRobbing::Active(player)) return false;
+            ItemPosCountVec destination;
+            InventoryResult result = player->CanStoreNewItem(NULL_BAG, NULL_SLOT, destination, KezanRobbing::Loot, 1);
+            if (result != EQUIP_ERR_OK)
+            {
+                player->SendEquipError(result, nullptr, nullptr, KezanRobbing::Loot);
+                return false;
+            }
+            // Reserve before casting: spell 67041 has speed and delivers on a later update.
+            collected = true;
+            driver = player->GetGUID();
+            pending = 3000;
+            me->CombatStop(true);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_NOT_SELECTABLE);
+            me->GetMotionMaster()->Clear();
+            me->KnockbackFrom(car->GetPositionX(), car->GetPositionY(), 8.0f, 4.0f);
+            player->CastSpell(player, KezanRobbing::Collect, true, nullptr, nullptr, me->GetGUID());
+            return true;
+        }
+        void DamageTaken(Unit*, uint32& damage) OVERRIDE { if (collected) damage = 0; }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (collected)
+            {
+                if (!awarded)
+                {
+                    if (pending <= diff) me->DespawnOrUnsummon(); else pending -= diff;
+                    return;
+                }
+                if (reaction)
+                {
+                    if (reaction <= diff)
+                    {
+                        if (Player* player = ObjectAccessor::GetPlayer(*me, driver)) Talk(0, player);
+                        reaction = 0;
+                    }
+                    else reaction -= diff;
+                }
+                if (removal <= diff) me->DespawnOrUnsummon(); else removal -= diff;
+                return;
+            }
+            if (UpdateVictim()) DoMeleeAttackIfReady();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class spell_kezan_stolen_loot : public SpellScriptLoader
+{
+public:
+    spell_kezan_stolen_loot() : SpellScriptLoader("spell_kezan_stolen_loot") { }
+    class Script : public SpellScript
+    {
+    public:
+        PrepareSpellScript(Script);
+        uint32 before = 0;
+        bool eligible = false;
+        npc_kezan_hired_looter::AI* Victim()
+        {
+            Creature* looter = GetOriginalCaster() ? GetOriginalCaster()->ToCreature() : nullptr;
+            return looter && looter->IsAlive() && looter->GetEntry() == KezanRobbing::Looter && looter->IsAIEnabled ?
+                dynamic_cast<npc_kezan_hired_looter::AI*>(looter->AI()) : nullptr;
+        }
+        void Before(SpellEffIndex effect)
+        {
+            Player* player = GetHitPlayer();
+            auto* ai = Victim();
+            // Recheck on delivery: another queued hit may already have filled the objective.
+            eligible = player && ai && ai->Awaiting(player) && KezanRobbing::Active(player);
+            if (!eligible) { PreventHitDefaultEffect(effect); return; }
+            before = player->GetItemCount(KezanRobbing::Loot);
+        }
+        void After()
+        {
+            if (auto* ai = Victim())
+                if (Player* player = GetHitPlayer())
+                    ai->Delivery(player, eligible && player->GetItemCount(KezanRobbing::Loot) > before);
+        }
+        void Register() OVERRIDE
+        {
+            OnEffectHitTarget += SpellEffectFn(Script::Before, EFFECT_0, SPELL_EFFECT_CREATE_ITEM);
+            AfterHit += SpellHitFn(Script::After);
+        }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+class player_kezan_robbing_hoods : public PlayerScript
+{
+public:
+    player_kezan_robbing_hoods() : PlayerScript("player_kezan_robbing_hoods") { }
+    struct Drive { uint64 car = 0; Position previous; };
+    std::map<uint64, Drive> drives;
+    void OnLogout(Player* player) OVERRIDE { drives.erase(player->GetGUID()); }
+    void OnUpdate(Player* player, uint32) OVERRIDE
+    {
+        if (!KezanRobbing::Active(player) || !player->GetVehicle()) drives.erase(player->GetGUID());
+    }
+    void OnMovementApplied(Player* player, Unit* mover, MovementInfo const&, uint16) OVERRIDE
+    {
+        Creature* car = mover ? mover->ToCreature() : nullptr;
+        if (!car || car->GetEntry() != Kezan::HotRod || !car->IsAlive() ||
+            !KezanRobbing::Active(player) || Kezan::Owner(car) != player->GetGUID() ||
+            player->GetVehicleBase() != car || !car->GetVehicleKit() ||
+            car->GetVehicleKit()->GetPassenger(0) != player)
+        {
+            drives.erase(player->GetGUID());
+            return;
+        }
+        Drive& drive = drives[player->GetGUID()];
+        Position now = *car;
+        if (drive.car != car->GetGUID())
+        {
+            drive.car = car->GetGUID();
+            drive.previous = now;
+            return;
+        }
+        Position from = drive.previous;
+        drive.previous = now;
+        float distance = from.GetExactDist2d(&now);
+        if (distance < 0.05f || distance > 25.0f) return;
+        std::list<Creature*> looters;
+        GetCreatureListWithEntryInGrid(looters, car, KezanRobbing::Looter, distance + 4.0f);
+        for (Creature* looter : looters)
+        {
+            if (!KezanRobbing::Active(player)) break;
+            if (!looter->IsAlive() || !looter->IsAIEnabled ||
+                !KezanRobbing::Crosses(from, now, *looter) ||
+                !player->CanSeeOrDetect(looter) || !car->IsWithinLOSInMap(looter)) continue;
+            if (auto* ai = dynamic_cast<npc_kezan_hired_looter::AI*>(looter->AI()))
+                ai->RunOver(player, car);
+        }
+    }
 };
 
 class spell_kezan_hot_rod_key : public SpellScriptLoader
@@ -2449,6 +2669,9 @@ void AddSC_kezan()
     new npc_kezan_training_dummy();
     new npc_kezan_homie();
     new npc_kezan_hot_rod();
+    new npc_kezan_hired_looter();
+    new spell_kezan_stolen_loot();
+    new player_kezan_robbing_hoods();
     new spell_kezan_hot_rod_key();
     new spell_kezan_hot_rod_radio();
     new npc_kezan_parked_buccaneer();
