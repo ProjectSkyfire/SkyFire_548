@@ -862,6 +862,9 @@ public:
     // Called when a player logs out.
     virtual void OnLogout(Player* /*player*/) { }
 
+    // Called after the client finishes or skips its cinematic.
+    virtual void OnCinematicComplete(Player* /*player*/) { }
+
     // Called when a player is created.
     virtual void OnCreate(Player* /*player*/) { }
 
@@ -1246,6 +1249,7 @@ public: /* Initialization */
     void OnPlayerMovementChanged(Player* player, Unit* mover, PlayerMovementChange change);
     void OnPlayerLogin(Player* player, bool firstLogin);
     void OnPlayerLogout(Player* player);
+    void OnPlayerCinematicComplete(Player* player);
     void OnPlayerCreate(Player* player);
     void OnPlayerDelete(uint64 guid);
     void OnPlayerSave(Player* player);

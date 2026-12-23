@@ -1371,6 +1371,11 @@ void ScriptMgr::OnPlayerQuestAdd(Player* player, Quest const* quest)
     FOREACH_SCRIPT(PlayerScript)->OnQuestAdd(player, quest);
 }
 
+void ScriptMgr::OnPlayerCinematicComplete(Player* player)
+{
+    FOREACH_SCRIPT(PlayerScript)->OnCinematicComplete(player);
+}
+
 void ScriptMgr::OnPlayerQuestReward(Player* player, Quest const* quest, Object* questGiver)
 {
     sScriptMgr->OnAdapterQuestStatusChanged(player, quest->GetQuestId(), uint8(player->GetQuestStatus(quest->GetQuestId())));

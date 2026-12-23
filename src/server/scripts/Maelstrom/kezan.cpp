@@ -22,6 +22,8 @@
 #include "Chat.h"
 #include "WorldPacket.h"
 #include "KezanOpeningRules.h"
+#include "MoveSplineInit.h"
+#include "MoveSpline.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -2850,6 +2852,8 @@ public:
                 me->DespawnOrUnsummon();
         }
     };
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE;
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE;
     CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
 };
 
@@ -3001,6 +3005,304 @@ public:
     }
 };
 
+// Quest 14126: Sassy drives to the dock; the boarding mortar reaches the yacht.
+namespace KezanSavings
+{
+    uint32 const Quest = 14126, Car = 37676, Driver = 37680, MovieAura = 91847;
+    bool Active(Player const* player)
+    {
+        if (!player || !player->IsInWorld() || !player->IsAlive() ||
+            player->getRace() != RACE_GOBLIN || !Kezan::InCity(player) || player->GetQuestRewardStatus(Quest)) return false;
+        QuestStatus status = player->GetQuestStatus(Quest);
+        return status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE;
+    }
+    void Depart(Player* player, Creature* sassy)
+    {
+        if (!Active(player) || player->IsInCombat() || !sassy ||
+            !sassy->IsWithinDistInMap(player, INTERACTION_DISTANCE) ||
+            !sassy->IsAIEnabled || !sassy->AI()->CanBeSeenBy(player)) return;
+        if (Unit* car = player->GetVehicleBase())
+            if (car->GetEntry() == Car) return;
+        player->ExitVehicle();
+        player->CastSpell(player, 70321, true); // Native summon and seat-one ride aura 66724.
+    }
+    bool NeedsTransfer(Player const* player)
+    {
+        return player && player->IsInWorld() && player->getRace() == RACE_GOBLIN &&
+            Kezan::InCity(player) && player->GetQuestRewardStatus(Quest);
+    }
+    void Transfer(Player* player)
+    {
+        if (!NeedsTransfer(player) || !player->IsAlive()) return;
+        player->ExitVehicle();
+        player->RemoveAurasDueToSpell(MovieAura);
+        player->CastSpell(player, 74100, true); // Native teleport and home bind to Shipwreck Shore.
+    }
+    void ArrivalPhase(Player* player)
+    {
+        if (player && player->IsInWorld() && player->IsAlive() && player->getRace() == RACE_GOBLIN &&
+            player->GetZoneId() == 4720 && player->GetQuestRewardStatus(Quest) &&
+            !player->GetQuestRewardStatus(14239) && !player->HasAura(67851))
+            player->CastSpell(player, 67851, true); // Captured Lost Isles Quest Phase 01 (170).
+    }
+    Position const DriveRoute[] = {
+        {-8421.739258f, 1320.237915f, 102.468239f, 0.0f},
+        {-8410.167969f, 1328.460449f, 102.301956f, 0.0f},
+        {-8397.203125f, 1337.673096f, 102.209015f, 0.0f},
+        {-8384.456055f, 1346.730591f, 102.117645f, 0.0f},
+        {-8369.579102f, 1348.403564f, 101.086578f, 0.0f},
+        {-8342.950195f, 1337.795166f, 89.148422f, 0.0f},
+        {-8330.457031f, 1329.067871f, 87.226723f, 0.0f},
+        {-8317.763672f, 1319.943237f, 87.773170f, 0.0f},
+        {-8305.110352f, 1312.178589f, 82.903160f, 0.0f},
+        {-8293.255859f, 1305.998413f, 74.914886f, 0.0f},
+        {-8282.540039f, 1301.202759f, 64.768524f, 0.0f},
+        {-8270.350586f, 1297.239136f, 55.676590f, 0.0f},
+        {-8242.799805f, 1292.695312f, 41.069904f, 0.0f},
+        {-8228.319336f, 1291.770996f, 35.778225f, 0.0f},
+        {-8213.317383f, 1291.567139f, 31.779392f, 0.0f},
+        {-8197.813477f, 1291.898560f, 29.182610f, 0.0f},
+        {-8166.768555f, 1295.730469f, 24.992208f, 0.0f},
+        {-8137.721191f, 1296.735474f, 20.872149f, 0.0f},
+        {-8128.993164f, 1309.821655f, 19.229609f, 0.0f},
+        {-8124.812988f, 1324.893921f, 18.010490f, 0.0f},
+        {-8121.137695f, 1356.043823f, 18.500309f, 0.0f},
+        {-8121.215820f, 1370.792725f, 22.178635f, 0.0f},
+        {-8120.568848f, 1386.255493f, 23.702044f, 0.0f},
+        {-8115.632324f, 1416.532837f, 16.946747f, 0.0f},
+        {-8108.864746f, 1457.717041f, 9.980027f, 0.0f},
+        {-8121.100830f, 1472.685791f, 10.543935f, 0.0f},
+        {-8122.350830f, 1499.935791f, 11.043935f, 0.0f},
+        {-8104.850830f, 1530.185791f, 9.543935f, 0.0f},
+        {-8095.600830f, 1572.185791f, 9.043935f, 0.0f},
+        {-8095.100830f, 1604.185791f, 8.793935f, 0.0f},
+        {-8094.350830f, 1641.435791f, 9.543935f, 0.0f},
+        {-8101.600830f, 1686.185791f, 14.793935f, 0.0f},
+        {-8112.350830f, 1697.935791f, 18.793935f, 0.0f},
+        {-8124.350830f, 1710.185791f, 27.043935f, 0.0f},
+        {-8133.850830f, 1725.935791f, 33.043935f, 0.0f},
+        {-8137.100830f, 1736.435791f, 34.793935f, 0.0f},
+        {-8137.850830f, 1745.685791f, 35.293935f, 0.0f},
+        {-8134.100830f, 1759.435791f, 34.043935f, 0.0f},
+        {-8126.350830f, 1771.185791f, 31.543935f, 0.0f},
+        {-8113.100830f, 1783.685791f, 28.543935f, 0.0f},
+        {-8101.350830f, 1795.185791f, 31.293935f, 0.0f},
+        {-8085.350830f, 1821.185791f, 39.293935f, 0.0f},
+        {-8070.600830f, 1822.935791f, 42.793935f, 0.0f},
+        {-8055.600830f, 1822.185791f, 43.043935f, 0.0f},
+        {-8040.600830f, 1822.435791f, 41.793935f, 0.0f},
+        {-8024.600830f, 1821.685791f, 35.543935f, 0.0f},
+        {-8000.850830f, 1821.185791f, 24.793935f, 0.0f},
+        {-7976.600830f, 1829.935791f, 14.043935f, 0.0f},
+        {-7956.850830f, 1834.685791f, 9.793935f, 0.0f},
+        {-7934.600830f, 1834.935791f, 6.543935f, 0.0f},
+        {-7902.350830f, 1836.185791f, 5.293935f, 0.0f},
+        {-7885.850830f, 1835.685791f, 4.793935f, 0.0f},
+    };
+}
+
+bool npc_kezan_447_actor::OnGossipHello(Player* player, Creature* creature)
+{
+    if (creature->GetEntry() != Kezan447::Sassy || !KezanSavings::Active(player)) return false;
+    player->PrepareQuestMenu(creature->GetGUID());
+    player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I'm ready. Let's get to the yacht!", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF + 14126);
+    player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+    return true;
+}
+
+bool npc_kezan_447_actor::OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action)
+{
+    if (sender != GOSSIP_SENDER_MAIN || action != GOSSIP_ACTION_INFO_DEF + 14126) return false;
+    player->CLOSE_GOSSIP_MENU();
+    KezanSavings::Depart(player, creature);
+    return true;
+}
+
+class npc_kezan_savings_driver : public CreatureScript
+{
+public:
+    npc_kezan_savings_driver() : CreatureScript("npc_kezan_savings_driver") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return owner && owner == player->GetGUID(); }
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Creature* car = summoner ? summoner->ToCreature() : nullptr;
+            owner = car ? Kezan::Owner(car) : 0;
+            if (!owner || !car || car->GetEntry() != KezanSavings::Car || !car->GetVehicleKit())
+            { me->DespawnOrUnsummon(1); return; }
+            me->SetReactState(REACT_PASSIVE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC | UNIT_FLAG_NOT_SELECTABLE);
+            me->EnterVehicle(car, 0);
+            me->UpdateObjectVisibility();
+        }
+        uint32 check = 0;
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            check += diff;
+            if (check < 1000) return;
+            check = 0;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (!KezanSavings::Active(player) || !me->GetVehicleBase() ||
+                me->GetVehicleBase()->GetEntry() != KezanSavings::Car) me->DespawnOrUnsummon();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_kezan_savings_hot_rod : public CreatureScript
+{
+public:
+    npc_kezan_savings_hot_rod() : CreatureScript("npc_kezan_savings_hot_rod") { }
+    struct AI : ScriptedAI
+    {
+        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0, driver = 0;
+        uint32 timer = 0, age = 0;
+        bool driving = false, ending = false;
+        void OnCharmed(bool) OVERRIDE { }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return owner && owner == player->GetGUID(); }
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            Player* player = summoner ? summoner->ToPlayer() : nullptr;
+            if (!KezanSavings::Active(player) || !me->GetVehicleKit()) { me->DespawnOrUnsummon(1); return; }
+            owner = player->GetGUID();
+            me->setFaction(player->getFaction());
+            me->SetReactState(REACT_PASSIVE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            me->SetPhased(Kezan447::Phase, true, true);
+            std::list<Creature*> cars;
+            GetCreatureListWithEntryInGrid(cars, me, KezanSavings::Car, 200.0f);
+            for (Creature* car : cars)
+                if (car != me && Kezan::Owner(car) == owner) car->DespawnOrUnsummon();
+            if (TempSummon* sassy = me->SummonCreature(KezanSavings::Driver, *me, TempSummonType::TEMPSUMMON_MANUAL_DESPAWN))
+                driver = sassy->GetGUID();
+            me->UpdateObjectVisibility();
+        }
+        void Cleanup()
+        {
+            if (ending) return;
+            ending = true;
+            me->StopMoving();
+            if (Player* player = ObjectAccessor::GetPlayer(*me, owner))
+                if (player->GetVehicleBase() == me)
+                {
+                    // Clear the ride's descent before the client reports its landing.
+                    if (player->IsAlive()) player->CastSpell(player, 89099, true);
+                    player->ExitVehicle();
+                    player->SetFallInformation(0, me->GetPositionZ());
+                }
+            if (Creature* sassy = ObjectAccessor::GetCreature(*me, driver)) sassy->DespawnOrUnsummon();
+            me->DespawnOrUnsummon(1000);
+        }
+        void JustDied(Unit*) OVERRIDE { Cleanup(); }
+        void OnSpellClick(Unit* clicker, bool& result) OVERRIDE { result = clicker && clicker->GetGUID() == owner; }
+        void PassengerBoarded(Unit* passenger, int8 seat, bool apply) OVERRIDE
+        {
+            if (ending || !passenger || passenger->GetGUID() != owner) return;
+            if (!apply || seat != 1) Cleanup();
+        }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (ending) return;
+            age += diff; timer += diff;
+            if (timer < 200) return;
+            timer = 0;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (!KezanSavings::Active(player) || !me->GetVehicleKit() ||
+                !ObjectAccessor::GetCreature(*me, driver) || age > 100000)
+            { Cleanup(); return; }
+            if (player->GetVehicleBase() != me)
+            {
+                if (driving || age > 5000) Cleanup();
+                return;
+            }
+            if (!driving)
+            {
+                if (age < 1000) return;
+                driving = true;
+                Movement::MoveSplineInit init(me);
+                Movement::PointsArray path;
+                for (Position const& point : KezanSavings::DriveRoute)
+                    path.emplace_back(point.GetPositionX(), point.GetPositionY(), point.GetPositionZ());
+                init.MovebyPath(path);
+                // The road spans more than the packed +/-256 yard XY range.
+                // Packing this entire spline wraps points into buildings and sky.
+                init.SetUncompressed();
+                init.SetWalk(false);
+                init.SetVelocity(21.98f);
+                if (init.Launch() <= 0) Cleanup();
+                return;
+            }
+            if (me->movespline->Finalized()) Cleanup();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class go_kezan_savings_boarding_mortar : public GameObjectScript
+{
+public:
+    go_kezan_savings_boarding_mortar() : GameObjectScript("go_kezan_savings_boarding_mortar") { }
+    struct AI : GameObjectAI
+    {
+        explicit AI(GameObject* object) : GameObjectAI(object) { }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return KezanSavings::Active(player); }
+    };
+    GameObjectAI* GetAI(GameObject* object) const OVERRIDE { return new AI(object); }
+    bool OnGossipHello(Player* player, GameObject* mortar) OVERRIDE
+    {
+        if (!KezanSavings::Active(player) || player->IsInCombat() || player->GetVehicleBase() ||
+            player->IsInFlight() || player->IsFalling() || !mortar->IsWithinDistInMap(player, INTERACTION_DISTANCE)) return true;
+        player->CastSpell(player, 89099, true); // Native vehicle-exit safe fall also protects the launch.
+        player->SetFallInformation(0, player->GetPositionZ());
+        player->CastSpell(player, 92633, true); // Native boarding-mortar jump to its database destination.
+        return true;
+    }
+};
+
+class player_kezan_life_savings : public PlayerScript
+{
+public:
+    player_kezan_life_savings() : PlayerScript("player_kezan_life_savings") { }
+    std::map<uint64, uint32> movieTimers;
+    void OnQuestReward(Player* player, Quest const* quest, Object*) OVERRIDE
+    {
+        if (quest->GetQuestId() != KezanSavings::Quest) return;
+        player->ExitVehicle();
+        // The native reward spell has already started movie 22. A client completion
+        // packet normally finishes the handoff; this is only a missing-ack fallback.
+        movieTimers[player->GetGUID()] = 125000;
+    }
+    void OnCinematicComplete(Player* player) OVERRIDE
+    {
+        if (!KezanSavings::NeedsTransfer(player) || !player->HasAura(KezanSavings::MovieAura)) return;
+        movieTimers.erase(player->GetGUID());
+        KezanSavings::Transfer(player);
+    }
+    void OnLogin(Player* player, bool) OVERRIDE
+    {
+        // Rewarded progress survives a disconnect during the movie.
+        if (KezanSavings::NeedsTransfer(player)) movieTimers[player->GetGUID()] = 2000;
+        KezanSavings::ArrivalPhase(player);
+    }
+    void OnLogout(Player* player) OVERRIDE { movieTimers.erase(player->GetGUID()); }
+    void OnUpdateZone(Player* player, uint32, uint32) OVERRIDE { KezanSavings::ArrivalPhase(player); }
+    void OnUpdate(Player* player, uint32 diff) OVERRIDE
+    {
+        auto it = movieTimers.find(player->GetGUID());
+        if (it == movieTimers.end()) return;
+        if (!KezanSavings::NeedsTransfer(player)) { movieTimers.erase(it); KezanSavings::ArrivalPhase(player); return; }
+        if (!player->IsAlive()) return;
+        if (it->second > diff) { it->second -= diff; return; }
+        movieTimers.erase(it);
+        KezanSavings::Transfer(player);
+    }
+};
+
+
 void AddSC_kezan()
 {
     new npc_defiant_troll();
@@ -3047,5 +3349,9 @@ void AddSC_kezan()
     new go_kezan_447_sabotage();
     new go_kezan_447_scene();
     new player_kezan_447();
+    new npc_kezan_savings_driver();
+    new npc_kezan_savings_hot_rod();
+    new go_kezan_savings_boarding_mortar();
+    new player_kezan_life_savings();
     new player_kezan_opening();
 }
