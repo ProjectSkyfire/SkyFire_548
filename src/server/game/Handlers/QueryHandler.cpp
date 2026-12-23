@@ -15,6 +15,10 @@
 #include "Pet.h"
 #include "Player.h"
 #include "QuestDef.h"
+#include "QuestMarkerPhase.h"
+#include "Map.h"
+#include "DBCStores.h"
+#include "ObjectAccessor.h"
 #include "UpdateMask.h"
 #include "World.h"
 #include "WorldPacket.h"
@@ -539,61 +543,176 @@ void WorldSession::HandleCorpseMapPositionQuery(WorldPacket& recvData)
     SendPacket(&data);
 }
 
+namespace
+{
+    std::set<uint32> QuestMarkerEntries(std::vector<uint32> const& quests, bool objectives)
+    {
+        std::set<uint32> entries;
+        for (uint32 id : quests)
+        {
+            auto enders = sObjectMgr->GetCreatureQuestInvolvedRelationReverseBounds(id);
+            for (auto it = enders.first; it != enders.second; ++it) entries.insert(it->second);
+            if (objectives)
+                if (Quest const* quest = sObjectMgr->GetQuestTemplate(id))
+                    for (QuestObjective const* objective : quest->m_questObjectives)
+                        if (objective->Type == QUEST_OBJECTIVE_TYPE_NPC) entries.insert(objective->ObjectId);
+        }
+        return entries;
+    }
+
+    Skyfire::QuestMarkers::PhaseView QuestMarkerPhases(Player* player, std::set<uint32> const& entries)
+    {
+        Skyfire::QuestMarkers::PhaseView view(player->GetPhases(), player->IsGameMaster());
+        if (!player->IsInWorld() || !player->GetMap() || entries.empty()) return view;
+        std::set<uint32> maps = player->GetTerrainSwaps();
+        maps.insert(player->GetMapId());
+        // The spawn grid covers unloaded cells as well. Do not use proximity to
+        // the player as eligibility, or distant quest givers would disappear.
+        for (uint32 map : maps)
+        {
+            CellObjectGuidsMap const* cells = sObjectMgr->FindMapObjectGuids(uint16(map), player->GetMap()->GetSpawnMode());
+            if (!cells) continue;
+            for (auto const& cell : *cells)
+                for (uint32 guid : cell.second.creatures)
+                {
+                    CreatureData const* spawn = sObjectMgr->GetCreatureData(guid);
+                    if (!spawn || !entries.count(spawn->id)) continue;
+                    Creature* live = ObjectAccessor::GetCreature(*player, MAKE_NEW_GUID(guid, spawn->id, HIGHGUID_UNIT));
+                    if (!live) live = ObjectAccessor::GetCreature(*player, MAKE_NEW_GUID(guid, spawn->id, HIGHGUID_VEHICLE));
+                    if (live)
+                        view.AddSpawn(spawn->id, spawn->posX, spawn->posY, live->GetPhases());
+                    else
+                    {
+                        std::set<uint32> phases = GetPhasesForGroup(spawn->phaseGroup);
+                        if (spawn->phaseid) phases.insert(spawn->phaseid);
+                        view.AddSpawn(spawn->id, spawn->posX, spawn->posY, phases);
+                    }
+                }
+        }
+        // Personal and summoned quest actors can coexist with a static story copy.
+        for (uint64 guid : player->m_clientGUIDs)
+            if (IS_CRE_OR_VEH_OR_PET_GUID(guid))
+                if (Creature* actor = ObjectAccessor::GetCreature(*player, guid))
+                    if (entries.count(actor->GetEntry()))
+                        view.AddSpawn(actor->GetEntry(), actor->GetPositionX(), actor->GetPositionY(), actor->GetPhases());
+        return view;
+    }
+
+    bool QuestMarkerPOIVisible(Player* player, uint32 questId, QuestPOI const& poi, Skyfire::QuestMarkers::PhaseView const& view)
+    {
+        if (poi.points.size() != 1 || (poi.MapId != player->GetMapId() && !player->GetTerrainSwaps().count(poi.MapId)))
+            return true;
+        std::set<uint32> entries;
+        if (poi.ObjectiveIndex < 0)
+        {
+            auto objects = sObjectMgr->GetGOQuestInvolvedRelationReverseBounds(questId);
+            if (objects.first != objects.second) return true; // Mixed NPC/object anchors are ambiguous.
+            auto enders = sObjectMgr->GetCreatureQuestInvolvedRelationReverseBounds(questId);
+            for (auto it = enders.first; it != enders.second; ++it) entries.insert(it->second);
+        }
+        else if (Quest const* quest = sObjectMgr->GetQuestTemplate(questId))
+        {
+            for (QuestObjective const* objective : quest->m_questObjectives)
+                if (objective->Index == poi.ObjectiveIndex)
+                {
+                    if (objective->Type != QUEST_OBJECTIVE_TYPE_NPC) return true;
+                    entries.insert(objective->ObjectId);
+                }
+        }
+        return view.HasVisibleAnchor(entries, float(poi.points.front().x), float(poi.points.front().y));
+    }
+}
+
 void WorldSession::HandleQuestNPCQuery(WorldPacket& recvData)
 {
-    std::map<uint32, std::vector<uint32>> quests;
+    std::vector<uint32> questIds;
     for (int i = 0; i < 50; ++i)
     {
         uint32 questId;
         recvData >> questId;
-
-        // Include incomplete quests too: autocomplete / area-trigger quests need
-        // completion NPC data before the client can show the right-side complete popup.
-        QuestStatus status = _player->GetQuestStatus(questId);
-        if (sObjectMgr->GetQuestTemplate(questId) &&
-            (status == QUEST_STATUS_COMPLETE || status == QUEST_STATUS_INCOMPLETE))
-        {
-            auto creatures = sObjectMgr->GetCreatureQuestInvolvedRelationReverseBounds(questId);
-            for (auto it = creatures.first; it != creatures.second; ++it)
-                quests[questId].push_back(it->second);
-
-            auto gos = sObjectMgr->GetGOQuestInvolvedRelationReverseBounds(questId);
-            for (auto it = gos.first; it != gos.second; ++it)
-                quests[questId].push_back(it->second | 0x80000000); // GO mask
-        }
+        questIds.push_back(questId);
     }
-
     uint32 count;
     recvData >> count;
+    SendQuestNPCResponse(questIds);
+}
 
-    WorldPacket data(SMSG_QUEST_NPC_QUERY_RESPONSE, 3 + count * 14);
-    data.WriteBits(quests.size(), 21);
-
-    for (auto it = quests.begin(); it != quests.end(); ++it)
-        data.WriteBits(it->second.size(), 22);
-
-    data.FlushBits();
-
-    for (auto it = quests.begin(); it != quests.end(); ++it)
+void WorldSession::SendQuestNPCResponse(std::vector<uint32> const& questIds)
+{
+    auto view = QuestMarkerPhases(_player, QuestMarkerEntries(questIds, false));
+    std::map<uint32, std::vector<uint32>> quests;
+    for (uint32 questId : questIds)
     {
-        data << uint32(it->first);
-        for (const auto& entry : it->second)
-            data << uint32(entry);
+        QuestStatus status = _player->GetQuestStatus(questId);
+        if (!sObjectMgr->GetQuestTemplate(questId) ||
+            (status != QUEST_STATUS_COMPLETE && status != QUEST_STATUS_INCOMPLETE)) continue;
+        // Include an empty entry to clear a previously cached NPC after a phase change.
+        auto& entries = quests[questId];
+        auto creatures = sObjectMgr->GetCreatureQuestInvolvedRelationReverseBounds(questId);
+        for (auto it = creatures.first; it != creatures.second; ++it)
+            if (view.HasVisibleEntry(it->second)) entries.push_back(it->second);
+        auto gos = sObjectMgr->GetGOQuestInvolvedRelationReverseBounds(questId);
+        for (auto it = gos.first; it != gos.second; ++it) entries.push_back(it->second | 0x80000000);
     }
-
+    WorldPacket data(SMSG_QUEST_NPC_QUERY_RESPONSE, 3 + quests.size() * 14);
+    data.WriteBits(quests.size(), 21);
+    for (auto const& quest : quests) data.WriteBits(quest.second.size(), 22);
+    data.FlushBits();
+    for (auto const& quest : quests)
+    {
+        data << uint32(quest.first);
+        for (uint32 entry : quest.second) data << uint32(entry);
+    }
     SendPacket(&data);
+}
+
+void WorldSession::RefreshQuestMarkersForPhaseChange()
+{
+    if (!_player || !_player->IsInWorld() || !_player->GetMap() || IsBot() || isLogingOut()) return;
+    if (m_questMarkerCacheValid && m_questMarkerPlayerGuid == _player->GetGUID() &&
+        m_questMarkerMap == _player->GetMapId() && m_questMarkerGm == _player->IsGameMaster() &&
+        m_questMarkerPhases == _player->GetPhases() && m_questMarkerTerrains == _player->GetTerrainSwaps() &&
+        m_questMarkerWorldMaps == _player->GetWorldMapSwaps()) return;
+    m_questMarkerCacheValid = true;
+    m_questMarkerPlayerGuid = _player->GetGUID();
+    m_questMarkerMap = _player->GetMapId();
+    m_questMarkerGm = _player->IsGameMaster();
+    m_questMarkerPhases = _player->GetPhases();
+    m_questMarkerTerrains = _player->GetTerrainSwaps();
+    m_questMarkerWorldMaps = _player->GetWorldMapSwaps();
+    std::vector<uint32> quests;
+    for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+        if (uint32 quest = _player->GetQuestSlotQuestId(slot)) quests.push_back(quest);
+    if (!quests.empty())
+    {
+        SendQuestNPCResponse(quests);
+        SendQuestPOIResponse(quests);
+    }
+    SendQuestgiverStatusMultiple();
 }
 
 void WorldSession::HandleQuestPOIQuery(WorldPacket& recvData)
 {
     uint32 count = recvData.ReadBits(22);
-
-    if (count >= MAX_QUEST_LOG_SIZE)
+    if (count > MAX_QUEST_LOG_SIZE)
     {
         recvData.rfinish();
         return;
     }
+    std::vector<uint32> questIds;
+    for (uint32 i = 0; i < count; ++i)
+    {
+        uint32 questId;
+        recvData >> questId;
+        questIds.push_back(questId);
+    }
+    SendQuestPOIResponse(questIds);
+}
 
+void WorldSession::SendQuestPOIResponse(std::vector<uint32> const& questIds)
+{
+    uint32 count = uint32(questIds.size());
+    auto view = QuestMarkerPhases(_player, QuestMarkerEntries(questIds, true));
     ByteBuffer poiData;
 
     WorldPacket data(SMSG_QUEST_POI_QUERY_RESPONSE, 4 + (4 + 4) * count);
@@ -601,8 +720,7 @@ void WorldSession::HandleQuestPOIQuery(WorldPacket& recvData)
 
     for (uint32 i = 0; i < count; ++i)
     {
-        uint32 questId;
-        recvData >> questId;
+        uint32 questId = questIds[i];
 
         bool questOk = false;
 
@@ -617,9 +735,12 @@ void WorldSession::HandleQuestPOIQuery(WorldPacket& recvData)
 
             if (POI)
             {
-                data.WriteBits(POI->size(), 18);                // POI count bits
+                std::vector<QuestPOI const*> visible;
+                for (QuestPOI const& poi : *POI)
+                    if (QuestMarkerPOIVisible(_player, questId, poi, view)) visible.push_back(&poi);
+                data.WriteBits(visible.size(), 18);             // Filtered POI count bits
 
-                for (QuestPOIVector::const_iterator itr = POI->begin(); itr != POI->end(); ++itr)
+                for (QuestPOI const* itr : visible)
                 {
                     data.WriteBits(itr->points.size(), 21);     // POI points count bits
 
@@ -662,7 +783,7 @@ void WorldSession::HandleQuestPOIQuery(WorldPacket& recvData)
                 }
 
                 poiData << uint32(questId);                     // quest ID
-                poiData << uint32(POI->size());                 // POI count
+                poiData << uint32(visible.size());              // Filtered POI count
             }
             else
             {

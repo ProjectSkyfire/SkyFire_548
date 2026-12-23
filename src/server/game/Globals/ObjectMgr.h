@@ -1166,6 +1166,12 @@ public:
         return _mapObjectGuidsStore[MAKE_PAIR32(mapid, spawnMode)][cell_id];
     }
 
+    CellObjectGuidsMap const* FindMapObjectGuids(uint16 mapid, uint8 spawnMode) const
+    {
+        auto map = _mapObjectGuidsStore.find(MAKE_PAIR32(mapid, spawnMode));
+        return map == _mapObjectGuidsStore.end() ? nullptr : &map->second;
+    }
+
     CellObjectGuidsMap const& GetMapObjectGuids(uint16 mapid, uint8 spawnMode)
     {
         return _mapObjectGuidsStore[MAKE_PAIR32(mapid, spawnMode)];

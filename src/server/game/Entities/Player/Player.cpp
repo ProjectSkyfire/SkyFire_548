@@ -19228,6 +19228,8 @@ template void Player::UpdateVisibilityOf(AreaTrigger* target, UpdateData& data, 
 
 void Player::UpdateObjectVisibility(bool forced)
 {
+    if (IsInWorld() && GetSession())
+        GetSession()->RefreshQuestMarkersForPhaseChange();
     if (!forced)
         AddToNotify(NOTIFY_VISIBILITY_CHANGED);
     else

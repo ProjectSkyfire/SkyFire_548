@@ -2419,6 +2419,7 @@ void WorldSession::SendSetPhaseShift(std::set<uint32> const& phaseIds, std::set<
     data << uint32(phaseIds.size() ? 0 : 8);  // flags (not phasemask)
 
     SendPacket(&data);
+    RefreshQuestMarkersForPhaseChange();
 }
 
 // Battlefield and Battleground

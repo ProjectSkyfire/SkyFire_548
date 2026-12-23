@@ -1052,3 +1052,7 @@ add_test(NAME daily_quest_status_tests COMMAND daily_quest_status_tests)
 add_executable(kezan_opening_rules_tests KezanOpeningRulesTests.cpp)
 target_include_directories(kezan_opening_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Maelstrom)
 add_test(NAME kezan_opening_rules_tests COMMAND kezan_opening_rules_tests)
+
+add_executable(quest_marker_phase_tests QuestMarkerPhaseTests.cpp)
+target_include_directories(quest_marker_phase_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Quests)
+add_test(NAME quest_marker_phase_tests COMMAND quest_marker_phase_tests)

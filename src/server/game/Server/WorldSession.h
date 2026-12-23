@@ -1142,6 +1142,9 @@ public:                                                 // opcodes handlers
     void HandleWorldStateUITimerUpdate(WorldPacket& recvData);
     void HandleReadyForAccountDataTimes(WorldPacket& recvData);
     void HandleQuestNPCQuery(WorldPacket& recvData);
+    void SendQuestNPCResponse(std::vector<uint32> const& questIds);
+    void SendQuestPOIResponse(std::vector<uint32> const& questIds);
+    void RefreshQuestMarkersForPhaseChange();
     void HandleQueryQuestsCompleted(WorldPacket& recvData);
     void HandleQuestPOIQuery(WorldPacket& recvData);
     void HandleEjectPassenger(WorldPacket& data);
@@ -1299,6 +1302,13 @@ private:
     bool m_isBot;                                       // socketless session owned by a module
     PacketObserver m_packetObserver;
     bool m_packetObserverNeedsObjectUpdates = true;
+    bool m_questMarkerCacheValid = false;
+    uint64 m_questMarkerPlayerGuid = 0;
+    uint32 m_questMarkerMap = 0;
+    bool m_questMarkerGm = false;
+    std::set<uint32> m_questMarkerPhases;
+    std::set<uint32> m_questMarkerTerrains;
+    std::set<uint32> m_questMarkerWorldMaps;
     BotActivity m_botActivity;
     uint32 m_botSlowAccumulator;
     uint32 m_botSlowInterval;
