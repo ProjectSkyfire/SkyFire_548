@@ -4214,8 +4214,9 @@ class spell_resonanse_siphon : public AuraScript
             {
                 owner->RemoveAura(136972);
                 owner->SummonCreature(69434, *owner, TempSummonType::TEMPSUMMON_DEAD_DESPAWN);
-                if (Player* player = GetCaster()->ToPlayer())
-                    player->KilledMonsterCredit(69434);
+                if (Unit* caster = GetCaster())
+                    if (Player* player = caster->ToPlayer())
+                        player->KilledMonsterCredit(69434);
             }
         }
     }
