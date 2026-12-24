@@ -56,6 +56,7 @@ enum MasterySpells
 
     MASTERY_SPELL_LIGHTNING_BOLT        = 45284,
     MASTERY_SPELL_CHAIN_LIGHTNING       = 45297,
+    MASTERY_SPELL_LAVA_BEAM             = 114738,
     MASTERY_SPELL_LAVA_BURST            = 77451,
     MASTERY_SPELL_ELEMENTAL_BLAST       = 120588,
     MASTERY_SPELL_HAND_OF_LIGHT         = 96172,
@@ -330,7 +331,7 @@ public:
     }
 };
 
-// Called by 403 - Lightning Bolt, 421 - Chain Lightning, 51505 - Lava Burst and 117014 - Elemental Blast
+// Called by 403 - Lightning Bolt, 421 - Chain Lightning, 114074 - Lava Beam, 51505 - Lava Burst and 117014 - Elemental Blast
 // 77222 - Mastery : Elemental Overload
 class spell_mastery_elemental_overload : public SpellScriptLoader
 {
@@ -390,6 +391,16 @@ public:
 
                                 if (roll_chance_f(Mastery))
                                     caster->CastSpell(unitTarget, MASTERY_SPELL_CHAIN_LIGHTNING, true);
+
+                                break;
+                            }
+                            // Lava Beam rolls for every target the chain hits, so each roll has a third of the chance
+                            case 114074:
+                            {
+                                float Mastery = caster->GetFloatValue(PLAYER_FIELD_MASTERY) * 2.0f / 3.0f;
+
+                                if (roll_chance_f(Mastery))
+                                    caster->CastSpell(unitTarget, MASTERY_SPELL_LAVA_BEAM, true);
 
                                 break;
                             }
