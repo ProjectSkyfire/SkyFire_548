@@ -108,6 +108,8 @@ enum WarriorSpells
     SPELL_WARRIOR_GLYPH_OF_THE_EXECUTOR             = 146971,
     SPELL_WARRIOR_EXECUTOR_ENERGIZE                 = 147352,
     SPELL_WARRIOR_MEAT_CLEAVER                      = 85739,
+    SPELL_WARRIOR_GLYPH_OF_THE_RAGING_WHIRLWIND     = 146968,
+    SPELL_WARRIOR_RAGING_WHIRLWIND                  = 147297,
     SPELL_WARRIOR_RAGING_BLOW_ENABLER               = 131116,
     SPELL_WARRIOR_GLYPH_OF_COLOSSUS_SMASH           = 89003,
     SPELL_WARRIOR_PHYSICAL_VULNERABILITY            = 81326,
@@ -2121,6 +2123,40 @@ public:
     }
 };
 
+// 1680 - Whirlwind
+class spell_warr_glyph_of_the_raging_whirlwind : public SpellScriptLoader
+{
+public:
+    spell_warr_glyph_of_the_raging_whirlwind() : SpellScriptLoader("spell_warr_glyph_of_the_raging_whirlwind") { }
+
+    class spell_warr_glyph_of_the_raging_whirlwind_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_warr_glyph_of_the_raging_whirlwind_SpellScript);
+
+        bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+        {
+            return sSpellMgr->GetSpellInfo(SPELL_WARRIOR_RAGING_WHIRLWIND) != NULL;
+        }
+
+        void HandleCast()
+        {
+            Unit* caster = GetCaster();
+            if (caster->HasAura(SPELL_WARRIOR_GLYPH_OF_THE_RAGING_WHIRLWIND))
+                caster->CastSpell(caster, SPELL_WARRIOR_RAGING_WHIRLWIND, true);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnCast += SpellCastFn(spell_warr_glyph_of_the_raging_whirlwind_SpellScript::HandleCast);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_warr_glyph_of_the_raging_whirlwind_SpellScript();
+    }
+};
+
 // 76838 - Mastery: Strikes of Opportunity
 class spell_warr_strikes_of_opportunity : public SpellScriptLoader
 {
@@ -3245,6 +3281,7 @@ void AddSC_warrior_spell_scripts()
     new spell_warr_glyph_of_burning_anger();
     new spell_warr_raging_blow();
     new spell_warr_meat_cleaver();
+    new spell_warr_glyph_of_the_raging_whirlwind();
     new spell_warr_strikes_of_opportunity();
     new spell_warr_sudden_death_proc();
     new spell_warr_colossus_smash();
