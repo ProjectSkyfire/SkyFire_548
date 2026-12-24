@@ -2903,6 +2903,14 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
                 unit->SetStandState(UNIT_STAND_STATE_STAND);
     }
 
+    // Kill Shot is ready again at once when it missed or the target survived, at most once every 6 seconds
+    if (m_spellInfo->Id == 53351 && m_caster->GetTypeId() == TypeID::TYPEID_PLAYER)
+        if ((!spellHitTarget || spellHitTarget->IsAlive()) && !m_caster->HasAura(90967))
+        {
+            m_caster->CastSpell(m_caster, 90967, true);
+            m_caster->ToPlayer()->RemoveSpellCooldown(53351, true);
+        }
+
     if (spellHitTarget)
     {
         //AI functions
