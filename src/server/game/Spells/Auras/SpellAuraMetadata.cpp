@@ -448,7 +448,8 @@ namespace Spells
         {
             44413,
             40075,
-            55849
+            55849,
+            83982   // Summon Agatha: the marker of a summon that is not saved; spell_area summons her again at login
         };
 
         uint32 const UnsavableDruidEclipseAuras[] =
