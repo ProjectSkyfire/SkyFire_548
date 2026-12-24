@@ -218,6 +218,7 @@ class boss_magtheridon : public CreatureScript
 
                 Phase3 = false;
                 NeedCheckCube = false;
+                Cube.clear();
 
                 me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
                 me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
@@ -231,6 +232,7 @@ class boss_magtheridon : public CreatureScript
                 if (instance)
                 {
                     instance->SetData(DATA_MAGTHERIDON_EVENT, NOT_STARTED);
+                    instance->SetData(DATA_CHANNELER_EVENT, NOT_STARTED);
                     instance->SetData(DATA_COLLAPSE, false);
                 }
             }
@@ -276,6 +278,7 @@ class boss_magtheridon : public CreatureScript
                 if (ClickerNum >= CLICKERS_COUNT && !me->HasAura(SPELL_SHADOW_CAGE))
                 {
                     Talk(SAY_BANISH);
+                    me->InterruptNonMeleeSpells(false);
                     DoCast(me, SPELL_SHADOW_CAGE, true);
                 }
                 else
@@ -308,17 +311,28 @@ class boss_magtheridon : public CreatureScript
                     ScriptedAI::AttackStart(who);
             }
 
-            void EnterCombat(Unit* /*who*/) OVERRIDE
+            // Breaking free must not depend on a nearest-target search or on EnterCombat: the cage flag and visual come
+            // off here, the encounter starts and every living player in the instance goes on his threat list. Taken from
+            // AzerothCore.
+            void DoAction(int32 action) OVERRIDE
             {
-                if (instance)
-                    instance->SetData(DATA_MAGTHERIDON_EVENT, IN_PROGRESS);
-                DoZoneInCombat();
+                if (action != ACTION_RELEASE_MAGTHERIDON || !me->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE))
+                    return;
 
+                me->ClearUnitState(UNIT_STATE_STUNNED);
                 me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
                 me->RemoveAurasDueToSpell(SPELL_SHADOW_CAGE_C);
-
+                if (instance)
+                    instance->SetData(DATA_MAGTHERIDON_EVENT, IN_PROGRESS);
                 Talk(SAY_FREED);
-           }
+                me->SetInCombatWithZone();
+                DoZoneInCombat();
+            }
+
+            void EnterCombat(Unit* /*who*/) OVERRIDE
+            {
+                DoZoneInCombat();
+            }
 
             void UpdateAI(uint32 diff) OVERRIDE
             {

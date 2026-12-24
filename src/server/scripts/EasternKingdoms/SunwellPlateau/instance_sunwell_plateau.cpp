@@ -41,6 +41,8 @@ public:
         instance_sunwell_plateau_InstanceMapScript(Map* map) : InstanceScript(map) { }
 
         uint32 m_auiEncounter[MAX_ENCOUNTER];
+        uint32 BrutallusIntro;
+        uint64 IceBarrier;
 
         /** Creatures **/
         uint64 Kalecgos_Dragon;
@@ -71,6 +73,8 @@ public:
         void Initialize() OVERRIDE
         {
             memset(&m_auiEncounter, 0, sizeof(m_auiEncounter));
+            BrutallusIntro = NOT_STARTED;
+            IceBarrier = 0;
 
             /*** Creatures ***/
             Kalecgos_Dragon         = 0;
@@ -155,6 +159,10 @@ public:
                 case 188421: ForceField     = go->GetGUID(); break;
                 case 188523: KalecgosWall[0] = go->GetGUID(); break;
                 case 188524: KalecgosWall[0] = go->GetGUID(); break;
+                case 188119:
+                    IceBarrier = go->GetGUID();
+                    HandleGameObject(0, BrutallusIntro != IN_PROGRESS, go);
+                    break;
                 case 188075:
                     if (m_auiEncounter[2] == DONE)
                         HandleGameObject(0, true, go);
@@ -175,6 +183,7 @@ public:
             {
                 case DATA_KALECGOS_EVENT:     return m_auiEncounter[0];
                 case DATA_BRUTALLUS_EVENT:    return m_auiEncounter[1];
+                case DATA_BRUTALLUS_INTRO:    return BrutallusIntro;
                 case DATA_FELMYST_EVENT:      return m_auiEncounter[2];
                 case DATA_EREDAR_TWINS_EVENT: return m_auiEncounter[3];
                 case DATA_MURU_EVENT:         return m_auiEncounter[4];
@@ -230,6 +239,10 @@ public:
                     }
                     break;
                 case DATA_BRUTALLUS_EVENT:     m_auiEncounter[1] = data; break;
+                case DATA_BRUTALLUS_INTRO:
+                    BrutallusIntro = data;
+                    HandleGameObject(IceBarrier, data != IN_PROGRESS);
+                    break;
                 case DATA_FELMYST_EVENT:
                     if (data == DONE)
                         HandleGameObject(FireBarrier, true);
@@ -264,7 +277,7 @@ public:
             OUT_SAVE_INST_DATA;
             std::ostringstream stream;
             stream << m_auiEncounter[0] << ' '  << m_auiEncounter[1] << ' '  << m_auiEncounter[2] << ' '  << m_auiEncounter[3] << ' '
-                << m_auiEncounter[4] << ' '  << m_auiEncounter[5];
+                << m_auiEncounter[4] << ' '  << m_auiEncounter[5] << ' ' << BrutallusIntro;
 
             OUT_SAVE_INST_DATA_COMPLETE;
             return stream.str();
@@ -282,6 +295,10 @@ public:
             std::istringstream stream(in);
             stream >> m_auiEncounter[0] >> m_auiEncounter[1] >> m_auiEncounter[2] >> m_auiEncounter[3]
                 >> m_auiEncounter[4] >> m_auiEncounter[5];
+            if (!(stream >> BrutallusIntro))
+                BrutallusIntro = m_auiEncounter[1] == DONE ? DONE : NOT_STARTED;
+            if (BrutallusIntro != DONE)
+                BrutallusIntro = NOT_STARTED;
             for (uint8 i = 0; i < MAX_ENCOUNTER; ++i)
                 if (m_auiEncounter[i] == IN_PROGRESS)                // Do not load an encounter as "In Progress" - reset it instead.
                     m_auiEncounter[i] = NOT_STARTED;

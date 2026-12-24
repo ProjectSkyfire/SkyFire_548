@@ -222,7 +222,7 @@ public:
             EnrageTimer = 600000;
             Timer[TIMER_DARKNESS] = 45000;
             Timer[TIMER_HUMANOIDES] = 10000;
-            Timer[TIMER_PHASE] = 2000;
+            Timer[TIMER_PHASE] = 7000;
             Timer[TIMER_SENTINEL] = 31500;
 
             me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
@@ -244,7 +244,7 @@ public:
 
         void DamageTaken(Unit* /*done_by*/, uint32 &damage) OVERRIDE
         {
-            if (damage > me->GetHealth() && Phase == 1)
+            if (damage >= me->GetHealth() && Phase == 1)
             {
                 damage = 0;
                 Phase = 2;
@@ -261,7 +261,10 @@ public:
             switch (summoned->GetEntry())
             {
                 case BOSS_ENTROPIUS:
+                    Phase = 3;
+                    Timer[TIMER_PHASE] = 3000;
                     me->SetVisible(false);
+                    summoned->SetInCombatWithZone();
                     break;
                 case CREATURE_DARK_FIENDS:
                     summoned->CastSpell(summoned, SPELL_DARKFIEND_VISUAL, false);
@@ -273,8 +276,18 @@ public:
 
         void UpdateAI(uint32 diff) OVERRIDE
         {
-            if (!UpdateVictim())
+            if (Phase == 2)
+            {
+                if (Timer[TIMER_PHASE] <= diff)
+                {
+                    Timer[TIMER_PHASE] = 3000;
+                    me->RemoveAllAuras();
+                    DoCast(me, SPELL_SUMMON_ENTROPIUS, true);
+                }
+                else
+                    Timer[TIMER_PHASE] -= diff;
                 return;
+            }
 
             if (Phase == 3)
             {
@@ -297,6 +310,9 @@ public:
                 return;
             }
 
+            if (!UpdateVictim())
+                return;
+
             if (EnrageTimer < diff && !me->HasAura(SPELL_ENRAGE, 0))
             {
                 DoCast(me, SPELL_ENRAGE, false);
@@ -306,6 +322,8 @@ public:
             {
                 if (Timer[i] <= diff)
                 {
+                    if (i == TIMER_PHASE)
+                        continue;
                     switch (i)
                     {
                         case TIMER_DARKNESS:
@@ -328,12 +346,6 @@ public:
                                 me->SummonCreature(uint32(Humanoides[j][0]), Humanoides[j][1], Humanoides[j][2], Humanoides[j][3], Humanoides[j][4], TempSummonType::TEMPSUMMON_CORPSE_DESPAWN, 0);
                             Timer[TIMER_HUMANOIDES] = 60000;
                             break;
-                        case TIMER_PHASE:
-                            me->RemoveAllAuras();
-                            DoCast(me, SPELL_SUMMON_ENTROPIUS, false);
-                            Timer[TIMER_PHASE] = 3000;
-                            Phase = 3;
-                            return;
                         case TIMER_SENTINEL:
                             DoCastAOE(SPELL_OPEN_PORTAL_2, false);
                             Timer[TIMER_SENTINEL] = 30000;
@@ -347,7 +359,6 @@ public:
             for (uint8 i = 0; i < 4; ++i)
             {
                 if (i != TIMER_PHASE)Timer[i] -= diff;
-                else if (Phase == 2) Timer[i] -= diff;
             }
         }
 

@@ -135,7 +135,7 @@ class instance_magtheridons_lair : public InstanceMapScript
                     switch (data)
                     {
                     case NOT_STARTED: // Reset all channelers once one is reset.
-                        if (m_auiEncounter[1] != NOT_STARTED)
+                        if (m_auiEncounter[1] != NOT_STARTED && m_auiEncounter[0] != IN_PROGRESS)
                         {
                             m_auiEncounter[1] = NOT_STARTED;
                             for (std::set<uint64>::const_iterator i = ChannelerGUID.begin(); i != ChannelerGUID.end(); ++i)
@@ -156,6 +156,7 @@ class instance_magtheridons_lair : public InstanceMapScript
                         if (m_auiEncounter[1] != IN_PROGRESS)
                         {
                             m_auiEncounter[1] = IN_PROGRESS;
+                            RespawnTimer = 0;
                             // Let all five channelers aggro.
                             for (std::set<uint64>::const_iterator i = ChannelerGUID.begin(); i != ChannelerGUID.end(); ++i)
                             {
@@ -184,14 +185,24 @@ class instance_magtheridons_lair : public InstanceMapScript
                                 break;
                             }
                         }
+                        // The last channeler is dead: Magtheridon breaks free before the two minutes run out. Not tied to
+                        // the cage timer: a channeler that reset mid-fight zeroes the timer, and the five kills after it
+                        // left him caged for good.
+                        if (data == DONE)
+                        {
+                            if (ReleaseMagtheridon())
+                                CageTimer = 0;
+                        }
                         break;
                     }
-                    m_auiEncounter[1] = data;
+                    if (data != NOT_STARTED || m_auiEncounter[0] != IN_PROGRESS)
+                        m_auiEncounter[1] = data;
                     break;
                 case DATA_COLLAPSE:
                     // true - collapse / false - reset
                     for (std::set<uint64>::const_iterator i = ColumnGUID.begin(); i != ColumnGUID.end(); ++i)
-                        DoUseDoorOrButton(*i);
+                        if (GameObject* column = instance->GetGameObject(*i))
+                            column->SetGoState(data ? GOState::GO_STATE_ACTIVE : GOState::GO_STATE_READY);
                     break;
                 default:
                     break;
@@ -205,19 +216,26 @@ class instance_magtheridons_lair : public InstanceMapScript
                 return 0;
             }
 
+            bool ReleaseMagtheridon()
+            {
+                Creature* Magtheridon = instance->GetCreature(MagtheridonGUID);
+                if (!Magtheridon || !Magtheridon->IsAlive())
+                    return false;
+
+                Magtheridon->AI()->DoAction(ACTION_RELEASE_MAGTHERIDON);
+                return true;
+            }
+
             void Update(uint32 diff) OVERRIDE
             {
                 if (CageTimer)
                 {
                     if (CageTimer <= diff)
                     {
-                        Creature* Magtheridon = instance->GetCreature(MagtheridonGUID);
-                        if (Magtheridon && Magtheridon->IsAlive())
-                        {
-                            Magtheridon->ClearUnitState(UNIT_STATE_STUNNED);
-                            Magtheridon->AI()->AttackStart(Magtheridon->SelectNearestTarget(999));
-                        }
-                        CageTimer = 0;
+                        if (ReleaseMagtheridon())
+                            CageTimer = 0;
+                        else
+                            CageTimer = 1000;
                     } else CageTimer -= diff;
                 }
 
