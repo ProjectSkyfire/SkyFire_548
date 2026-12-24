@@ -77,6 +77,7 @@ enum DeathKnightSpells
     SPELL_DK_GLYPH_OF_THE_GEIST = 58640,
     SPELL_DK_GLYPH_OF_THE_LOUD_HORN = 146646,
     SPELL_DK_GLYPH_OF_THE_LOUD_HORN_ENERGIZE = 147078,
+    SPELL_DK_GLYPH_OF_TRANQUIL_GRIP = 63335,
     SPELL_DK_GLYPH_OF_UNHOLY_FRENZY = 58616,
     SPELL_DK_GOREFIENDS_GRASP_GRIP_VISUAL = 114869,
     SPELL_DK_IMPROVED_DEATH_STRIKE = 62905,
@@ -720,9 +721,27 @@ public:
             }
         }
 
+        void HandleBeforeHit()
+        {
+            if (GetCaster()->HasAura(SPELL_DK_GLYPH_OF_TRANQUIL_GRIP))
+            {
+                PreventHitDefaultEffect(EFFECT_1);
+                PreventHitDefaultEffect(EFFECT_2);
+            }
+        }
+
+        void HandleAfterHit()
+        {
+            // The taunt aura has no effect left to apply
+            if (GetCaster()->HasAura(SPELL_DK_GLYPH_OF_TRANQUIL_GRIP))
+                PreventHitAura();
+        }
+
         void Register() OVERRIDE
         {
+            BeforeHit += SpellHitFn(spell_dk_death_grip_SpellScript::HandleBeforeHit);
             OnEffectHitTarget += SpellEffectFn(spell_dk_death_grip_SpellScript::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+            AfterHit += SpellHitFn(spell_dk_death_grip_SpellScript::HandleAfterHit);
         }
     };
 
