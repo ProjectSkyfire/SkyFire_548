@@ -30,8 +30,6 @@ enum DeathKnightSpells
     SPELL_DK_BLOOD_GORGED_HEAL = 50454,
     SPELL_DK_BLOOD_PLAGUE = 55078,
     SPELL_DK_BLOOD_PRESENCE = 48263,
-    SPELL_DK_BLOOD_SHIELD_MASTERY = 77513,
-    SPELL_DK_BLOOD_SHIELD_ABSORB = 77535,
     SPELL_DK_BLOOD_TAP = 45529,
     SPELL_DK_BONE_WALL = 144948,
     SPELL_DK_CHAINS_OF_ICE = 45524,
@@ -801,9 +799,7 @@ public:
         bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
         {
             if (!sSpellMgr->GetSpellInfo(SPELL_DK_DEATH_STRIKE_ENABLER) ||
-                !sSpellMgr->GetSpellInfo(SPELL_DK_DEATH_STRIKE_HEAL) ||
-                !sSpellMgr->GetSpellInfo(SPELL_DK_BLOOD_SHIELD_MASTERY) ||
-                !sSpellMgr->GetSpellInfo(SPELL_DK_BLOOD_SHIELD_ABSORB))
+                !sSpellMgr->GetSpellInfo(SPELL_DK_DEATH_STRIKE_HEAL))
                 return false;
             return true;
         }
@@ -831,12 +827,6 @@ public:
                 heal = std::max(heal, minimumHeal);
                 GetCaster()->CastCustomSpell(SPELL_DK_DEATH_STRIKE_HEAL, SPELLVALUE_BASE_POINT0, heal, GetCaster(), true);
             }
-
-            if (!GetCaster()->HasAura(SPELL_DK_BLOOD_PRESENCE))
-                return;
-
-            if (AuraEffect const* aurEff = GetCaster()->GetAuraEffect(SPELL_DK_BLOOD_SHIELD_MASTERY, EFFECT_0))
-                GetCaster()->CastCustomSpell(SPELL_DK_BLOOD_SHIELD_ABSORB, SPELLVALUE_BASE_POINT0, GetCaster()->CountPctFromMaxHealth(aurEff->GetAmount()), GetCaster());
         }
 
         void Register() OVERRIDE
