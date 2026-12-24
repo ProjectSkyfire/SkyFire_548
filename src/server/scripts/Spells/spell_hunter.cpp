@@ -1445,6 +1445,63 @@ public:
     }
 };
 
+// 109259 - Powershot
+class spell_hun_powershot : public SpellScriptLoader
+{
+public:
+    spell_hun_powershot() : SpellScriptLoader("spell_hun_powershot") { }
+
+    class spell_hun_powershot_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_hun_powershot_SpellScript);
+
+        // The effects for the line between the hunter and the target use a target type that is not implemented
+        void SelectTargets(std::list<WorldObject*>& targets)
+        {
+            Unit* caster = GetCaster();
+            Unit* mainTarget = GetExplTargetUnit();
+            if (!mainTarget)
+                return;
+
+            std::list<Unit*> targetList;
+            float const radius = caster->GetDistance(mainTarget);
+            Skyfire::AnyUnfriendlyAttackableVisibleUnitInObjectRangeCheck u_check(caster, radius);
+            Skyfire::UnitListSearcher<Skyfire::AnyUnfriendlyAttackableVisibleUnitInObjectRangeCheck> searcher(caster, targetList, u_check);
+            caster->VisitNearbyObject(radius, searcher);
+
+            for (Unit* unit : targetList)
+                if (unit->IsInBetween(caster, mainTarget, 2.5f))
+                {
+                    targets.remove(unit);
+                    targets.push_back(unit);
+                }
+        }
+
+        // Spell::EffectWeaponDmg multiplies both 300% weapon damage effects for every target (900%). The main target
+        // takes 600% and the other targets 300%.
+        void HandleHit()
+        {
+            if (GetHitUnit() == GetExplTargetUnit())
+                SetHitDamage(GetHitDamage() * 2 / 3);
+            else
+                SetHitDamage(GetHitDamage() / 3);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_hun_powershot_SpellScript::SelectTargets, EFFECT_4, TARGET_UNIT_DEST_AREA_ENEMY);
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_hun_powershot_SpellScript::SelectTargets, EFFECT_5, TARGET_UNIT_DEST_AREA_ENEMY);
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_hun_powershot_SpellScript::SelectTargets, EFFECT_6, TARGET_UNIT_DEST_AREA_ENEMY);
+            OnHit += SpellHitFn(spell_hun_powershot_SpellScript::HandleHit);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_hun_powershot_SpellScript();
+    }
+};
+
 // 34026 - Kill Command
 class spell_hun_kill_command : public SpellScriptLoader
 {
@@ -4049,6 +4106,7 @@ void AddSC_hunter_spell_scripts()
 
     new spell_hun_glaive_toss_damage();
     new spell_hun_glaive_toss_missile();
+    new spell_hun_powershot();
 
     new spell_hun_improved_serpent_sting();
     new spell_hun_last_stand_pet();
