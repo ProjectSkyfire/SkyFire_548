@@ -148,6 +148,16 @@ class instance_stratholme : public InstanceMapScript
 
             void OnUnitDeath(Unit* unit) OVERRIDE
             {
+                // Ramstein waits behind the fourth ziggurat door until every abomination in the slaughterhouse is dead
+                if (unit->GetTypeId() == TypeID::TYPEID_UNIT &&
+                    (unit->GetEntry() == NPC_ABOM_BILE || unit->GetEntry() == NPC_ABOM_VENOM))
+                {
+                    abomnationGUID.erase(unit->GetGUID());
+                    if (abomnationGUID.empty())
+                        HandleGameObject(ziggurat4GUID, true);
+                    return;
+                }
+
                 if (unit->GetTypeId() != TypeID::TYPEID_UNIT || unit->GetEntry() != NPC_BALNAZZAR)
                     return;
 
