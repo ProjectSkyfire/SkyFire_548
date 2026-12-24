@@ -16,6 +16,7 @@ set(scripts_STAT_SRCS
   EasternKingdoms/BaradinHold/instance_baradin_hold.cpp
   EasternKingdoms/BlackrockMountain/BlackrockCaverns/blackrock_caverns.h
   EasternKingdoms/BlackrockMountain/BlackrockCaverns/instance_blackrock_caverns.cpp
+  EasternKingdoms/BlackrockMountain/BlackrockCaverns/boss_romogg_bonecrusher.cpp
   EasternKingdoms/BlackrockMountain/BlackrockDepths/boss_high_interrogator_gerstahn.cpp
   EasternKingdoms/BlackrockMountain/BlackrockDepths/boss_gorosh_the_dervish.cpp
   EasternKingdoms/BlackrockMountain/BlackrockDepths/blackrock_depths.cpp

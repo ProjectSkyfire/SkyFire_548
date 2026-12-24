@@ -121,6 +121,7 @@ void AddSC_boss_urok_doomhowl();
 void AddSC_boss_lord_valthalak();
 void AddSC_instance_blackrock_spire();
 void AddSC_instance_blackrock_caverns();
+void AddSC_boss_romogg_bonecrusher();
 void AddSC_boss_razorgore();                 //Blackwing lair
 void AddSC_boss_vaelastrasz();
 void AddSC_boss_broodlord();
@@ -822,6 +823,7 @@ void AddEasternKingdomsScripts()
     AddSC_boss_lord_valthalak();
     AddSC_instance_blackrock_spire();
     AddSC_instance_blackrock_caverns();
+    AddSC_boss_romogg_bonecrusher();
     AddSC_boss_razorgore();                 //Blackwing lair
     AddSC_boss_vaelastrasz();
     AddSC_boss_broodlord();
