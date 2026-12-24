@@ -948,6 +948,20 @@ public:
             return true;
         }
 
+        // The spell data gives a health cost of 4%, which the core does not read
+        SpellCastResult CheckHealth()
+        {
+            if (GetCaster()->GetHealth() <= GetCaster()->CountPctFromMaxHealth(4))
+                return SpellCastResult::SPELL_FAILED_CASTER_AURASTATE;
+
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+
+        void HandleCast()
+        {
+            GetCaster()->ModifyHealth(-int32(GetCaster()->CountPctFromMaxHealth(4)));
+        }
+
         void HandleDummy(SpellEffIndex /*effIndex*/)
         {
             Unit* caster = GetCaster();
@@ -958,6 +972,8 @@ public:
 
         void Register() OVERRIDE
         {
+            OnCheckCast += SpellCheckCastFn(spell_warl_soulshatter_SpellScript::CheckHealth);
+            OnCast += SpellCastFn(spell_warl_soulshatter_SpellScript::HandleCast);
             OnEffectHitTarget += SpellEffectFn(spell_warl_soulshatter_SpellScript::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
         }
     };
