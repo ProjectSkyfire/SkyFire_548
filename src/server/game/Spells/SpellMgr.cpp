@@ -3605,6 +3605,10 @@ void SpellMgr::LoadSpellInfoCorrections()
             case 45182:
                 spellInfo->Effects[EFFECT_0].ApplyAuraName = SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN;
                 break;
+            // Relentless Strikes: the class mask misses Envenom
+            case 58423:
+                spellInfo->Effects[EFFECT_0].SpellClassMask[1] |= 0x8;
+                break;
             // Sanguinary Vein: EFFECT_1 is a broken PROC_TRIGGER_SPELL; bleed scripts apply 124271.
             case 79147:
                 spellInfo->Effects[EFFECT_1].Effect = 0;
