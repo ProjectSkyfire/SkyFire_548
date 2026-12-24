@@ -1,0 +1,11 @@
+-- Grim Batol: four Twilight Thundercallers (40270) stand stacked on the entrance floor at (-532.8, -702.1, 236.9), within 0.7 yards of each other, on the
+-- same point as the casters removed with them in the earlier update. The 4.3.4 data has four spawns of the entry in the instance, all on the platforms at
+-- z 268 to 269, and the database has those four (221838, 221947 and, from the earlier update, 9302001 and 9302004), so the entry keeps the reference's count.
+-- None of the four is in a pool or an event, has an addon, formation, path, SmartAI, condition or linked respawn, and the entry is not summoned (no SmartAI
+-- summon action, no summon group, no script with it). The rows have no sniffed build in the 4.3.4 data, so the evidence is weaker; no copy is kept on this point.
+-- The two Twilight Firecatchers 221718 and 222191 at (-533.1, -357.4) are kept: they stand 1.16 yards apart, further than the 1 yard of the rule for creatures.
+-- 221977 Twilight Thundercaller (40270) at (-532.836, -702.246, 236.902) o 4.67479: 3 other copies within 1 yd, nearest 0.05 yd, spawn mask 6, phase 0, none kept; the 4.3.4 data has none here
+-- 222121 Twilight Thundercaller (40270) at (-532.838, -702.291, 236.9) o 4.67479: 3 other copies within 1 yd, nearest 0.05 yd, spawn mask 6, phase 0, none kept; the 4.3.4 data has none here
+-- 222153 Twilight Thundercaller (40270) at (-532.82, -701.837, 236.922) o 4.67479: 3 other copies within 1 yd, nearest 0.41 yd, spawn mask 6, phase 0, none kept; the 4.3.4 data has none here
+-- 222173 Twilight Thundercaller (40270) at (-532.844, -702.471, 236.891) o 4.67479: 3 other copies within 1 yd, nearest 0.18 yd, spawn mask 6, phase 0, none kept; the 4.3.4 data has none here
+DELETE FROM `creature` WHERE `guid` IN (221977, 222121, 222153, 222173) AND `map` = 670;
