@@ -442,6 +442,7 @@ public:
     Creature* GetCreature(uint64 guid);
     GameObject* GetGameObject(uint64 guid);
     Transport* GetTransport(uint64 guid);
+    std::set<Transport*> const& GetTransports() const { return _transports; }
     DynamicObject* GetDynamicObject(uint64 guid);
 
     MapInstanced* ToMapInstanced() { if (Instanceable())  return reinterpret_cast<MapInstanced*>(this); else return NULL; }
