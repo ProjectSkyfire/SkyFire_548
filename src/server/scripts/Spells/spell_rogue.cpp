@@ -3489,10 +3489,10 @@ public:
             int32 costReduction;
             switch (rogue->GetTalentSpecialization(rogue->GetActiveSpec()))
             {
-                case TALENT_TREE_ROGUE_SUBTLETY:
+                case SPEC_ROGUE_SUBTLETY:
                     costReduction = -2;
                     break;
-                case TALENT_TREE_ROGUE_ASSASSINATION:
+                case SPEC_ROGUE_ASSASSINATION:
                     costReduction = -6;
                     break;
                 default:
@@ -3584,11 +3584,11 @@ public:
             Player* rogue = GetUnitOwner()->ToPlayer();
             switch (rogue->GetTalentSpecialization(rogue->GetActiveSpec()))
             {
-                case TALENT_TREE_ROGUE_ASSASSINATION:
+                case SPEC_ROGUE_ASSASSINATION:
                     if (target->HasAura(SPELL_ROGUE_VENDETTA, rogue->GetGUID()))
                         rogue->CastSpell(rogue, SPELL_ROGUE_TOXICOLOGIST, true);
                     break;
-                case TALENT_TREE_ROGUE_SUBTLETY:
+                case SPEC_ROGUE_SUBTLETY:
                     if (spellInfo->Id == SPELL_ROGUE_BACKSTAB && roll_chance_i(GetSpellInfo()->Effects[EFFECT_2].BasePoints))
                         rogue->CastSpell(rogue, SPELL_ROGUE_SLEIGHT_OF_HAND, true);
                     break;
