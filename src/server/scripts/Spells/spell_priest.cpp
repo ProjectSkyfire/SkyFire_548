@@ -2350,7 +2350,7 @@ public:
             if (eventInfo.GetSpellInfo()->Id == SPELL_PRIEST_SMITE && eventInfo.GetActionTarget())
                 if (AuraEffect const* glyph = priest->GetAuraEffect(SPELL_PRIEST_GLYPH_OF_SMITE, EFFECT_0))
                     if (eventInfo.GetActionTarget()->GetAuraEffect(SPELL_AURA_PERIODIC_DAMAGE, SPELLFAMILY_PRIEST, 0x100000, 0, 0, priest->GetGUID()))
-                        ApplyPct(heal, 100 - glyph->GetAmount());
+                        heal = heal * 100 / (100 + glyph->GetAmount());
 
             // Spells triggered from a proc cannot proc themselves, so the heal is cast on the next update.
             priest->m_Events.Schedule(1, [priest, spellId, heal]()
