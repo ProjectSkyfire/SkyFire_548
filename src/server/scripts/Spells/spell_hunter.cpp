@@ -102,6 +102,7 @@ enum HunterSpells
     SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT          = 123632,
     SPELL_HUNTER_GLYPH_OF_ENDLESS_WRATH             = 119410,
     SPELL_HUNTER_GLYPH_OF_EXPLOSIVE_TRAP            = 119403,
+    SPELL_HUNTER_GLYPH_OF_LIBERATION                = 132106,
     SPELL_HUNTER_GLYPH_OF_MEND_PET                  = 19573,
     SPELL_HUNTER_GLYPH_OF_MEND_PET_DISPEL           = 24406,
     SPELL_HUNTER_GLYPH_OF_MISDIRECTION              = 56829,
@@ -109,6 +110,7 @@ enum HunterSpells
     SPELL_HUNTER_KILL_COMMAND_CHARGE                = 118171,
     SPELL_HUNTER_KILL_COMMAND_DAMAGE                = 83381,
     SPELL_HUNTER_LESSER_PROPORTION                  = 57894,
+    SPELL_HUNTER_LIBERATION                         = 115927,
     SPELL_HUNTER_LYNX_RUSH                          = 120697,
     SPELL_HUNTER_LYNX_RUSH_DOT                      = 120699,
     SPELL_HUNTER_MISDIRECTION_SYMBIOSIS             = 110588,
@@ -2833,6 +2835,9 @@ public:
 
             if (caster->HasAura(SPELL_HUNTER_NARROW_ESCAPE))
                 caster->CastSpell(caster, SPELL_HUNTER_NARROW_ESCAPE_SELECTOR, true);
+
+            if (caster->HasAura(SPELL_HUNTER_GLYPH_OF_LIBERATION))
+                caster->CastSpell(caster, SPELL_HUNTER_LIBERATION, true);
         }
 
         void Register() OVERRIDE
