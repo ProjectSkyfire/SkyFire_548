@@ -74,6 +74,7 @@ enum DeathKnightSpells
     SPELL_DK_GLYPH_OF_HORN_OF_WINTER_EFFECT = 121920,
     SPELL_DK_GLYPH_OF_ICEBOUND_FORTITUDE = 58625,
     SPELL_DK_GLYPH_OF_PILLAR_OF_FROST = 58635,
+    SPELL_DK_GLYPH_OF_REGENERATIVE_MAGIC = 146648,
     SPELL_DK_GLYPH_OF_SHIFTING_PRESENCES = 58647,
     SPELL_DK_GLYPH_OF_STRANGULATE = 58618,
     SPELL_DK_GLYPH_OF_SWIFT_DEATH = 146645,
@@ -436,6 +437,27 @@ public:
             absorbAmount = std::min(CalculatePct(dmgInfo.GetDamage(), absorbPct), GetTarget()->CountPctFromMaxHealth(hpPct));
         }
 
+        void HandleApply(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
+        {
+            maxAbsorb = aurEff->GetAmount();
+        }
+
+        void HandleRemove(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
+        {
+            if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_EXPIRE || maxAbsorb <= 0)
+                return;
+
+            Player* player = GetTarget()->ToPlayer();
+            AuraEffect const* glyph = GetTarget()->GetAuraEffect(SPELL_DK_GLYPH_OF_REGENERATIVE_MAGIC, EFFECT_0);
+            if (!player || !glyph)
+                return;
+
+            // The unused share of the shell shortens what is left of the cooldown
+            float const reductionPct = float(aurEff->GetAmount()) / maxAbsorb * glyph->GetAmount();
+            int32 const reduction = int32(CalculatePct(player->GetSpellCooldownDelay(GetId()), reductionPct));
+            player->ModifySpellCooldown(GetId(), -reduction * IN_MILLISECONDS);
+        }
+
         void Trigger(AuraEffect* aurEff, DamageInfo& /*dmgInfo*/, uint32& absorbAmount)
         {
             Unit* target = GetTarget();
@@ -449,12 +471,15 @@ public:
         {
             DoEffectCalcAmount += AuraEffectCalcAmountFn(spell_dk_anti_magic_shell_self_AuraScript::CalculateAmount, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB);
             OnEffectAbsorb += AuraEffectAbsorbFn(spell_dk_anti_magic_shell_self_AuraScript::Absorb, EFFECT_0);
+            OnEffectApply += AuraEffectApplyFn(spell_dk_anti_magic_shell_self_AuraScript::HandleApply, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB, AURA_EFFECT_HANDLE_REAL);
+            OnEffectRemove += AuraEffectRemoveFn(spell_dk_anti_magic_shell_self_AuraScript::HandleRemove, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB, AURA_EFFECT_HANDLE_REAL);
             if (m_scriptSpellId == 48707)
                 AfterEffectAbsorb += AuraEffectAbsorbFn(spell_dk_anti_magic_shell_self_AuraScript::Trigger, EFFECT_0);
         }
     private:
         uint32 absorbPct = 0;
         uint32 hpPct = 0;
+        int32 maxAbsorb = 0;
     };
 
     AuraScript* GetAuraScript() const OVERRIDE
