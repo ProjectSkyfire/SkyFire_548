@@ -104,6 +104,8 @@ class boss_houndmaster_braun : public CreatureScript
             {
                 _EnterCombat();
                 Talk(TALK_INTO);
+                // Only hounds killed during the fight count against Humane Society
+                me->GetMap()->SetWorldState(WORLDSTATE_HUMANE_SOCIETY, 1);
                 if (instance)
                     instance->SendEncounterUnit(ENCOUNTER_FRAME_ENGAGE, me);
                 events.ScheduleEvent(EVENT_PIERCING_THROW, 7000);

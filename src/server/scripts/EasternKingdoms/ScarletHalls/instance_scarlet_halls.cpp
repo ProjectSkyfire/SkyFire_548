@@ -119,6 +119,15 @@ class instance_scarlet_halls : public InstanceMapScript
                 return 0;
             }
 
+            bool CheckAchievementCriteriaMeet(uint32 criteriaId, Player const* /*source*/, Unit const* /*target*/, uint32 /*miscvalue1*/) OVERRIDE
+            {
+                // Humane Society: no hound killed since Braun was pulled
+                if (criteriaId == CRITERIA_HUMANE_SOCIETY)
+                    return instance->GetWorldState(WORLDSTATE_HUMANE_SOCIETY) == 1;
+
+                return false;
+            }
+
             std::string GetSaveData() OVERRIDE
             {
                 OUT_SAVE_INST_DATA;
