@@ -524,7 +524,9 @@ enum SMART_ACTION
 
     SMART_ACTION_SET_COUNTER = 116,    // id, value, reset (0/1)
 
-    SMART_ACTION_END = 117
+    SMART_ACTION_DISABLE_EVADE = 117,    // 0/1 (1 = disabled, 0 = enabled)
+
+    SMART_ACTION_END = 118
 };
 
 struct SmartAction
@@ -963,6 +965,11 @@ struct SmartAction
         {
             uint32 root;
         } setRoot;
+
+        struct
+        {
+            uint32 disable;
+        } disableEvade;
 
         struct
         {
