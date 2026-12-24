@@ -13,16 +13,21 @@ EndScriptData */
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "Player.h"
+#include "SpellScript.h"
 
 enum Spells
 {
     SPELL_INHIBITMAGIC          = 32264,
     SPELL_ATTRACTMAGIC          = 32265,
     SPELL_CARNIVOROUSBITE       = 36383,
+    SPELL_CARNIVOROUSBITE_H     = 39382,
 
     SPELL_FIERY_BLAST           = 32302,
 
-    SPELL_FOCUS_FIRE_VISUAL     = 42075 //need to find better visual
+    SPELL_FOCUS_FIRE_VISUAL     = 32286,
+    SPELL_FOCUS_CAST            = 32300,
+    SPELL_POSSESS_INSTANT       = 32830,
+    SPELL_POSSESS_CHANNELED     = 33401
 };
 
 enum Say
@@ -56,7 +61,9 @@ public:
         uint32 Carnivorousbite_Timer;
         uint32 FocusFire_Timer;
 
-        uint64 FocusedTargetGUID;
+        uint64 FocusFireGUID;
+        uint32 FocusCastTimer;
+        uint8 FocusCasts;
 
         void Reset() OVERRIDE
         {
@@ -64,7 +71,9 @@ public:
             Attractmagic_Timer = 28000;
             Carnivorousbite_Timer = 10000;
             FocusFire_Timer = 17000;
-            FocusedTargetGUID = 0;
+            FocusFireGUID = 0;
+            FocusCastTimer = 0;
+            FocusCasts = 0;
         }
 
         void EnterCombat(Unit* /*who*/) OVERRIDE
@@ -74,18 +83,36 @@ public:
         {
             if (summoned && summoned->GetEntry() == NPC_FOCUS_FIRE)
             {
-                summoned->CastSpell(summoned, SPELL_FOCUS_FIRE_VISUAL, false);
+                summoned->CastSpell(summoned, SPELL_FOCUS_FIRE_VISUAL, true);
+                FocusFireGUID = summoned->GetGUID();
                 summoned->setFaction(me->getFaction());
                 summoned->SetLevel(me->getLevel());
                 summoned->AddUnitState(UNIT_STATE_ROOT);
 
-                if (Unit* pFocusedTarget = Unit::GetUnit(*me, FocusedTargetGUID))
-                    summoned->AI()->AttackStart(pFocusedTarget);
             }
+        }
+
+        void SpellHitTarget(Unit* target, SpellInfo const* spell) OVERRIDE
+        {
+            if (spell->Id == SPELL_FOCUS_CAST)
+                target->CastSpell(target, SPELL_FIERY_BLAST, false);
         }
 
         void UpdateAI(uint32 diff) OVERRIDE
         {
+            if (FocusCasts)
+            {
+                if (FocusCastTimer <= diff)
+                {
+                    if (Unit* focus = Unit::GetUnit(*me, FocusFireGUID))
+                        me->CastSpell(focus, SPELL_FOCUS_CAST, true);
+                    --FocusCasts;
+                    FocusCastTimer = 500;
+                }
+                else
+                    FocusCastTimer -= diff;
+            }
+
             //Inhibitmagic_Timer
             if (Inhibitmagic_Timer <= diff)
             {
@@ -123,7 +150,7 @@ public:
             //Carnivorousbite_Timer
             if (Carnivorousbite_Timer <= diff)
             {
-                DoCast(me, SPELL_CARNIVOROUSBITE);
+                DoCast(me, DUNGEON_MODE(SPELL_CARNIVOROUSBITE, SPELL_CARNIVOROUSBITE_H));
                 Carnivorousbite_Timer = 10000;
             } else Carnivorousbite_Timer -= diff;
 
@@ -134,8 +161,9 @@ public:
                 Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1);
                 if (target && target->GetTypeId() == TypeID::TYPEID_PLAYER && target->IsAlive())
                 {
-                    FocusedTargetGUID = target->GetGUID();
-                    me->SummonCreature(NPC_FOCUS_FIRE, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0, TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 5500);
+                    me->SummonCreature(NPC_FOCUS_FIRE, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0, TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 7000);
+                    FocusCastTimer = 3000;
+                    FocusCasts = 3;
                     Talk(EMOTE_FOCUSED, target);
                 }
                 FocusFire_Timer = 15000+(rand()%5000);
@@ -194,8 +222,46 @@ public:
     };
 };
 
+class spell_auchenai_possess : public AuraScript
+{
+    PrepareAuraScript(spell_auchenai_possess);
+
+    void OnRemove(AuraEffect const* /*effect*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTargetApplication()->GetRemoveMode() == AURA_REMOVE_BY_EXPIRE)
+            if (Unit* caster = GetCaster())
+                if (Unit* target = GetTarget())
+                    caster->CastSpell(target, SPELL_POSSESS_INSTANT, true);
+    }
+
+    void CalcPeriodic(AuraEffect const* /*effect*/, bool& periodic, int32& amplitude)
+    {
+        periodic = true;
+        amplitude = 2000;
+    }
+
+    void Update(AuraEffect* /*effect*/)
+    {
+        if (Unit* owner = GetUnitOwner())
+            if (owner->GetHealthPct() <= 50.0f)
+                SetDuration(0);
+    }
+
+    void Register() OVERRIDE
+    {
+        if (m_scriptSpellId == SPELL_POSSESS_CHANNELED)
+            OnEffectRemove += AuraEffectRemoveFn(spell_auchenai_possess::OnRemove, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL, AURA_EFFECT_HANDLE_REAL);
+        else
+        {
+            DoEffectCalcPeriodic += AuraEffectCalcPeriodicFn(spell_auchenai_possess::CalcPeriodic, EFFECT_0, SPELL_AURA_MOD_CHARM);
+            OnEffectUpdatePeriodic += AuraEffectUpdatePeriodicFn(spell_auchenai_possess::Update, EFFECT_0, SPELL_AURA_MOD_CHARM);
+        }
+    }
+};
+
 void AddSC_boss_shirrak_the_dead_watcher()
 {
     new boss_shirrak_the_dead_watcher();
     new npc_focus_fire();
+    RegisterAuraScript(spell_auchenai_possess);
 }
