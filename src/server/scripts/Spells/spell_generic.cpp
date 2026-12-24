@@ -26,6 +26,7 @@
 #include "SkillDiscovery.h"
 #include "SpellScript.h"
 #include "SpellAuraEffects.h"
+#include "TemporarySummon.h"
 
 // 77314 - Burn Constriction Totem
 class spell_gen_burn_constriction_totem : public SpellScriptLoader
@@ -171,8 +172,9 @@ public:
         return new spell_gen_rock_jump_a_SpellScript();
     }
 };
-// 106299 - Summon Living Air
-const Position elementalPos = { 1224.9202f, 3727.2014f, 92.447205f, 0.0f };
+// 106299 - Summon Living Air (Fanning the Flames)
+// Build 18019: item cast 73802, creature creation 73825, combat 73884 onward.
+const Position elementalPos = { 1240.3195f, 3727.1831f, 94.25874f, 0.0f };
 class spell_gen_summon_living_air : public SpellScriptLoader
 {
 public:
@@ -182,14 +184,54 @@ public:
     {
         PrepareSpellScript(spell_gen_summon_living_air_SpellScript)
 
-        void HandleDummy(SpellEffIndex /*effIndex*/ )
+        Creature* ShrineTrigger()
         {
-            if (Creature* chickenTrigger = GetCaster()->FindNearestCreature(41200, 15.0f, true))
-                chickenTrigger->SummonCreature(54631, elementalPos, TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 30000);
+            if (GetCaster()->GetMapId() != 860)
+                return nullptr;
+            if (GameObject* shrine = GetCaster()->FindNearestGameObject(210122, 30.0f))
+                return shrine->FindNearestCreature(41200, 10.0f, true);
+            return nullptr;
+        }
+
+        bool HasLivingAir(Player const* player)
+        {
+            for (TempSummon* summon : player->GetSummons())
+                if (summon && summon->IsInWorld() && summon->IsAlive() && summon->GetEntry() == 54631)
+                    return true;
+            return false;
+        }
+
+        SpellCastResult CheckCast()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            if (!player || player->GetQuestStatus(29523) != QUEST_STATUS_INCOMPLETE ||
+                player->HasItemCount(72112, 1) || HasLivingAir(player))
+                return SpellCastResult::SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
+            return ShrineTrigger() ? SpellCastResult::SPELL_CAST_OK : SpellCastResult::SPELL_FAILED_REQUIRES_AREA;
+        }
+
+        void SelectShrine(WorldObject*& target)
+        {
+            target = ShrineTrigger();
+        }
+
+        void HandleDummy(SpellEffIndex /*effIndex*/)
+        {
+            Player* player = GetCaster()->ToPlayer();
+            Creature* trigger = GetHitCreature();
+            if (!player || !trigger || trigger->GetEntry() != 41200 || HasLivingAir(player))
+                return;
+            // A normal hostile summon keeps tagging and quest loot. Give the
+            // player time to fight and loot; never expire midway at 30 seconds.
+            if (TempSummon* air = player->SummonCreature(54631, elementalPos,
+                TempSummonType::TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 180000))
+                air->SetUInt32Value(UNIT_FIELD_CREATED_BY_SPELL, 102207);
         }
 
         void Register() OVERRIDE
         {
+            OnCheckCast += SpellCheckCastFn(spell_gen_summon_living_air_SpellScript::CheckCast);
+            OnObjectTargetSelect += SpellObjectTargetSelectFn(spell_gen_summon_living_air_SpellScript::SelectShrine, EFFECT_0, TARGET_UNIT_NEARBY_ENTRY);
             OnEffectHitTarget += SpellEffectFn(spell_gen_summon_living_air_SpellScript::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
         }
     };
