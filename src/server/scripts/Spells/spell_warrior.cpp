@@ -49,6 +49,8 @@ enum WarriorSpells
     SPELL_WARRIOR_SWEEPING_STRIKES_EXTRA_ATTACK     = 26654,
     SPELL_WARRIOR_SLAM                              = 1464,
     SPELL_WARRIOR_SLAM_CLEAVE                       = 146361, // SS: 35% Slam damage to enemies within 2yd
+    SPELL_WARRIOR_GLYPH_OF_SWEEPING_STRIKES         = 58384,
+    SPELL_WARRIOR_GLYPH_OF_SWEEPING_STRIKES_ENERGIZE = 124333,
 
     SPELL_WARRIOR_WARBRINGER                        = 103828,
     SPELL_WARRIOR_WARBRINGER_ROOT                   = 105771,
@@ -86,6 +88,8 @@ enum WarriorSpells
     SPELL_WARRIOR_IMPENDING_VICTORY_HEAL            = 118340,
     SPELL_WARRIOR_GLYPH_OF_VICTORY_RUSH             = 58382,
     SPELL_WARRIOR_GLYPH_OF_HINDERING_STRIKES        = 58366,
+    SPELL_WARRIOR_GLYPH_OF_GAG_ORDER                = 58357,
+    SPELL_WARRIOR_GAG_ORDER_SILENCE                 = 18498,
     SPELL_WARRIOR_SLUGGISH                          = 129923,
     SPELL_WARRIOR_SHIELD_BLOCK_TRIGGERED            = 132404,
     SPELL_WARRIOR_STORM_BOLT_STUN                   = 132169,
@@ -101,7 +105,11 @@ enum WarriorSpells
     SPELL_WARRIOR_EXECUTE                           = 5308,
     SPELL_WARRIOR_SUDDEN_DEATH                      = 52437,
     SPELL_WARRIOR_SUDDEN_EXECUTE                    = 139958,
+    SPELL_WARRIOR_GLYPH_OF_THE_EXECUTOR             = 146971,
+    SPELL_WARRIOR_EXECUTOR_ENERGIZE                 = 147352,
     SPELL_WARRIOR_MEAT_CLEAVER                      = 85739,
+    SPELL_WARRIOR_GLYPH_OF_THE_RAGING_WHIRLWIND     = 146968,
+    SPELL_WARRIOR_RAGING_WHIRLWIND                  = 147297,
     SPELL_WARRIOR_RAGING_BLOW_ENABLER               = 131116,
     SPELL_WARRIOR_GLYPH_OF_COLOSSUS_SMASH           = 89003,
     SPELL_WARRIOR_PHYSICAL_VULNERABILITY            = 81326,
@@ -379,9 +387,18 @@ public:
             }
         }
 
+        void HandleAfterHit()
+        {
+            Unit* caster = GetCaster();
+            Unit* target = GetHitUnit();
+            if (target && !target->IsAlive() && caster->HasAura(SPELL_WARRIOR_GLYPH_OF_THE_EXECUTOR))
+                caster->CastSpell(caster, SPELL_WARRIOR_EXECUTOR_ENERGIZE, true);
+        }
+
         void Register() OVERRIDE
         {
             OnEffectHitTarget += SpellEffectFn(spell_warr_execute_SpellScript::HandleEffect, EFFECT_0, SPELL_EFFECT_SCHOOL_DAMAGE);
+            AfterHit += SpellHitFn(spell_warr_execute_SpellScript::HandleAfterHit);
         }
     };
 
@@ -984,6 +1001,9 @@ public:
 
             int32 damage = CalculatePct(damageInfo->GetDamage(), aurEff->GetAmount());
             caster->CastCustomSpell(SPELL_WARRIOR_SWEEPING_STRIKES_EXTRA_ATTACK, SPELLVALUE_BASE_POINT0, damage, _procTarget, true, NULL, aurEff);
+
+            if (caster->HasAura(SPELL_WARRIOR_GLYPH_OF_SWEEPING_STRIKES))
+                caster->CastSpell(caster, SPELL_WARRIOR_GLYPH_OF_SWEEPING_STRIKES_ENERGIZE, true);
         }
 
         void Register() OVERRIDE
@@ -2103,6 +2123,40 @@ public:
     }
 };
 
+// 1680 - Whirlwind
+class spell_warr_glyph_of_the_raging_whirlwind : public SpellScriptLoader
+{
+public:
+    spell_warr_glyph_of_the_raging_whirlwind() : SpellScriptLoader("spell_warr_glyph_of_the_raging_whirlwind") { }
+
+    class spell_warr_glyph_of_the_raging_whirlwind_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_warr_glyph_of_the_raging_whirlwind_SpellScript);
+
+        bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+        {
+            return sSpellMgr->GetSpellInfo(SPELL_WARRIOR_RAGING_WHIRLWIND) != NULL;
+        }
+
+        void HandleCast()
+        {
+            Unit* caster = GetCaster();
+            if (caster->HasAura(SPELL_WARRIOR_GLYPH_OF_THE_RAGING_WHIRLWIND))
+                caster->CastSpell(caster, SPELL_WARRIOR_RAGING_WHIRLWIND, true);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnCast += SpellCastFn(spell_warr_glyph_of_the_raging_whirlwind_SpellScript::HandleCast);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_warr_glyph_of_the_raging_whirlwind_SpellScript();
+    }
+};
+
 // 76838 - Mastery: Strikes of Opportunity
 class spell_warr_strikes_of_opportunity : public SpellScriptLoader
 {
@@ -2502,6 +2556,33 @@ public:
     }
 };
 
+// 114029 - Safeguard
+class spell_warr_safeguard : public SpellScriptLoader
+{
+public:
+    spell_warr_safeguard() : SpellScriptLoader("spell_warr_safeguard") { }
+
+    class spell_warr_safeguard_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_warr_safeguard_SpellScript);
+
+        void HandleCast()
+        {
+            GetCaster()->RemoveMovementImpairingAuras();
+        }
+
+        void Register() OVERRIDE
+        {
+            OnCast += SpellCastFn(spell_warr_safeguard_SpellScript::HandleCast);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_warr_safeguard_SpellScript();
+    }
+};
+
 // 118000 - Dragon Roar (damage reduced per additional target)
 class spell_warr_dragon_roar : public SpellScriptLoader
 {
@@ -2846,6 +2927,45 @@ public:
     }
 };
 
+// 6552 - Pummel
+// 57755 - Heroic Throw
+class spell_warr_glyph_of_gag_order : public SpellScriptLoader
+{
+public:
+    spell_warr_glyph_of_gag_order() : SpellScriptLoader("spell_warr_glyph_of_gag_order") { }
+
+    class spell_warr_glyph_of_gag_order_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_warr_glyph_of_gag_order_SpellScript);
+
+        bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+        {
+            return sSpellMgr->GetSpellInfo(SPELL_WARRIOR_GAG_ORDER_SILENCE) != NULL;
+        }
+
+        void HandleOnHit()
+        {
+            Unit* caster = GetCaster();
+            Unit* target = GetHitUnit();
+            if (!target || target->GetTypeId() == TypeID::TYPEID_PLAYER)
+                return;
+
+            if (caster->HasAura(SPELL_WARRIOR_GLYPH_OF_GAG_ORDER))
+                caster->CastSpell(target, SPELL_WARRIOR_GAG_ORDER_SILENCE, true);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnHit += SpellHitFn(spell_warr_glyph_of_gag_order_SpellScript::HandleOnHit);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_warr_glyph_of_gag_order_SpellScript();
+    }
+};
+
 // 144500 - Reckless Defense (1 rage per 1% of maximum health taken as damage)
 class spell_warr_reckless_defence : public SpellScriptLoader
 {
@@ -3161,6 +3281,7 @@ void AddSC_warrior_spell_scripts()
     new spell_warr_glyph_of_burning_anger();
     new spell_warr_raging_blow();
     new spell_warr_meat_cleaver();
+    new spell_warr_glyph_of_the_raging_whirlwind();
     new spell_warr_strikes_of_opportunity();
     new spell_warr_sudden_death_proc();
     new spell_warr_colossus_smash();
@@ -3170,6 +3291,7 @@ void AddSC_warrior_spell_scripts()
     new spell_warr_victory_rush_heal();
     new spell_warr_impending_victory();
     new spell_warr_intervene();
+    new spell_warr_safeguard();
     new spell_warr_dragon_roar();
     new spell_warr_heroic_leap_damage();
     new spell_warr_demoralizing_shout();
@@ -3178,6 +3300,7 @@ void AddSC_warrior_spell_scripts()
     new spell_warr_t16_protection_4p_bonus();
     new spell_warr_t16_protection_2p_bonus();
     new spell_warr_glyph_of_rude_interruption();
+    new spell_warr_glyph_of_gag_order();
     new spell_warr_reckless_defence();
     new spell_warr_mortal_strike();
     new spell_warr_glyph_of_hamstring();

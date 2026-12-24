@@ -6395,7 +6395,8 @@ SpellCastResult Spell::CheckCast(bool strict)
             }
             case SPELL_EFFECT_CHARGE:
             {
-                if (m_caster->HasUnitState(UNIT_STATE_ROOT))
+                // Safeguard (114029) removes roots from the warrior when cast, before the charge starts
+                if (m_caster->HasUnitState(UNIT_STATE_ROOT) && m_spellInfo->Id != 114029)
                     return SpellCastResult::SPELL_FAILED_ROOTED;
 
                 if (GetSpellInfo()->NeedsExplicitUnitTarget())
