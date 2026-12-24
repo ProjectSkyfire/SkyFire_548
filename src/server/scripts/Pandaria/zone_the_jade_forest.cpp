@@ -3298,25 +3298,29 @@ class npc_wounded_pilot : public CreatureScript
                 {
                     case NPC_WOUNDED_PILOT:
                         me->CastSpell(me, SPELL_WOUNDED);
-                        me->SetHealth(me->CountPctFromMaxHealth(me->GetAura(SPELL_WOUNDED)->GetSpellInfo()->Effects[EFFECT_0].BasePoints));
+                        if (SpellInfo const* wounded = sSpellMgr->GetSpellInfo(SPELL_WOUNDED))
+                            me->SetHealth(me->CountPctFromMaxHealth(wounded->Effects[EFFECT_0].BasePoints));
                         for (uint8 i = 0; i < 3; i++)
                             me->m_Events.Schedule(delay += 20000, [this, i]() { me->DealDamage(me, me->CountPctFromMaxHealth(i == 2 ? 26 : 25)); });
                         break;
                     case NPC_TERRIBLY_WOUNDED_PILOT:
                         me->CastSpell(me, SPELL_TERRIBLY_WOUNDED);
-                        me->SetHealth(me->CountPctFromMaxHealth(me->GetAura(SPELL_TERRIBLY_WOUNDED)->GetSpellInfo()->Effects[EFFECT_0].BasePoints));
+                        if (SpellInfo const* wounded = sSpellMgr->GetSpellInfo(SPELL_TERRIBLY_WOUNDED))
+                            me->SetHealth(me->CountPctFromMaxHealth(wounded->Effects[EFFECT_0].BasePoints));
                         for (uint8 i = 0; i < 5; i++)
                             me->m_Events.Schedule(delay += 12000, [this, i]() { me->DealDamage(me, me->CountPctFromMaxHealth(i == 4 ? 11 : 10)); });
                         break;
                     case NPC_CRITICALLY_WOUNDED_PILOT:
                         me->CastSpell(me, SPELL_CRITICALLY_WOUNDED);
-                        me->SetHealth(me->CountPctFromMaxHealth(me->GetAura(SPELL_CRITICALLY_WOUNDED)->GetSpellInfo()->Effects[EFFECT_0].BasePoints));
+                        if (SpellInfo const* wounded = sSpellMgr->GetSpellInfo(SPELL_CRITICALLY_WOUNDED))
+                            me->SetHealth(me->CountPctFromMaxHealth(wounded->Effects[EFFECT_0].BasePoints));
                         for (uint8 i = 0; i < 5; i++)
                             me->m_Events.Schedule(delay += 12000, [this, i]() { me->DealDamage(me, me->CountPctFromMaxHealth(i == 4 ? 6 : 5)); });
                         break;
                     case NPC_MORTALLY_WOUNDED_PILOT:
                         me->CastSpell(me, SPELL_MORTALLY_WOUNDED);
-                        me->SetHealth(me->CountPctFromMaxHealth(me->GetAura(SPELL_MORTALLY_WOUNDED)->GetSpellInfo()->Effects[EFFECT_0].BasePoints));
+                        if (SpellInfo const* wounded = sSpellMgr->GetSpellInfo(SPELL_MORTALLY_WOUNDED))
+                            me->SetHealth(me->CountPctFromMaxHealth(wounded->Effects[EFFECT_0].BasePoints));
                         me->m_Events.Schedule(delay += 20000, [this]() { me->DealDamage(me, me->CountPctFromMaxHealth(1)); });
                         break;
                 }
