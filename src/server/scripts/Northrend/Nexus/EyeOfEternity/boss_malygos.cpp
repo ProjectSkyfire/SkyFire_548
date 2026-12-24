@@ -1671,7 +1671,7 @@ class spell_malygos_portal_beam : public SpellScriptLoader
 
             bool Load() OVERRIDE
             {
-                return GetCaster()->GetTypeId() == TypeID::TYPEID_UNIT;
+                return GetCaster() && GetCaster()->GetTypeId() == TypeID::TYPEID_UNIT;
             }
 
             bool Validate(SpellInfo const* /*spell*/) OVERRIDE
@@ -1871,7 +1871,7 @@ class spell_malygos_vortex_visual : public SpellScriptLoader
 
             bool Load() OVERRIDE
             {
-                return GetCaster()->GetTypeId() == TypeID::TYPEID_UNIT;
+                return GetCaster() && GetCaster()->GetTypeId() == TypeID::TYPEID_UNIT;
             }
 
             bool Validate(SpellInfo const* /*spell*/) OVERRIDE
@@ -1884,6 +1884,9 @@ class spell_malygos_vortex_visual : public SpellScriptLoader
 
             void OnRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
             {
+                if (!GetCaster())
+                    return;
+
                 if (Creature* caster = GetCaster()->ToCreature())
                 {
                     ThreatContainer::StorageType const& m_threatlist = caster->getThreatManager().getThreatList();
@@ -2118,7 +2121,7 @@ class spell_malygos_destroy_platform_channel : public SpellScriptLoader
 
             bool Load() OVERRIDE
             {
-                return GetCaster()->GetTypeId() == TypeID::TYPEID_UNIT;
+                return GetCaster() && GetCaster()->GetTypeId() == TypeID::TYPEID_UNIT;
             }
 
             bool Validate(SpellInfo const* /*spell*/) OVERRIDE
@@ -2425,7 +2428,7 @@ class spell_alexstrasza_gift_beam : public SpellScriptLoader
 
             bool Load() OVERRIDE
             {
-                return GetCaster()->GetTypeId() == TypeID::TYPEID_UNIT;
+                return GetCaster() && GetCaster()->GetTypeId() == TypeID::TYPEID_UNIT;
             }
 
             bool Validate(SpellInfo const* /*spell*/) OVERRIDE
@@ -2472,7 +2475,7 @@ class spell_alexstrasza_gift_beam_visual : public SpellScriptLoader
 
             bool Load() OVERRIDE
             {
-                return GetCaster()->GetTypeId() == TypeID::TYPEID_UNIT;
+                return GetCaster() && GetCaster()->GetTypeId() == TypeID::TYPEID_UNIT;
             }
 
             void OnApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
@@ -2488,6 +2491,9 @@ class spell_alexstrasza_gift_beam_visual : public SpellScriptLoader
 
             void OnRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
             {
+                if (!GetCaster())
+                    return;
+
                 if (Creature* target = GetTarget()->ToCreature())
                     if (InstanceScript* instance = GetCaster()->GetInstanceScript())
                     {
