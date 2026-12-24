@@ -2522,7 +2522,7 @@ class npc_jaomin_ro : public CreatureScript
         }
 };
 
-// Retail keeps the indoor turn-in actor hidden until the sixth sparring credit.
+// Retail introduces each turn-in actor only after its lesson is complete.
 // Other copies of entry 53566 serve earlier and later lessons at different sites.
 class npc_master_shang_xi_training : public CreatureScript
 {
@@ -2531,23 +2531,28 @@ public:
 
     struct AI : SmartAI
     {
-        explicit AI(Creature* creature) : SmartAI(creature),
-            indoor(creature->GetMapId() == 860 &&
-                creature->GetHomePosition().GetExactDist(1445.49f, 3385.15f, 173.886f) < 3.0f) { }
+        explicit AI(Creature* creature) : SmartAI(creature)
+        {
+            if (creature->GetMapId() != 860) return;
+            if (creature->GetHomePosition().GetExactDist(1445.49f, 3385.15f, 173.886f) < 3.0f)
+                visibilityQuest = 29524; // Indoor Stifled Pride turn-in.
+            else if (creature->GetHomePosition().GetExactDist(1379.64f, 3217.03f, 141.721f) < 3.0f)
+                visibilityQuest = 29409; // Bridge Disciple's Challenge turn-in.
+        }
 
-        bool indoor;
+        uint32 visibilityQuest = 0;
         uint32 visibilityTimer = 500;
 
         bool CanBeSeenBy(Player const* player) const OVERRIDE
         {
-            return !indoor || player->GetQuestStatus(29524) == QUEST_STATUS_COMPLETE ||
-                player->GetQuestRewardStatus(29524);
+            return !visibilityQuest || player->GetQuestStatus(visibilityQuest) == QUEST_STATUS_COMPLETE ||
+                player->GetQuestRewardStatus(visibilityQuest);
         }
 
         void UpdateAI(uint32 diff) OVERRIDE
         {
             SmartAI::UpdateAI(diff);
-            if (!indoor) return;
+            if (!visibilityQuest) return;
             // Completion and abandonment can change visibility while both players
             // stand still. Re-evaluate each viewer without despawning a shared NPC.
             if (visibilityTimer > diff) { visibilityTimer -= diff; return; }
