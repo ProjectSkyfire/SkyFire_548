@@ -11,6 +11,7 @@ set(scripts_STAT_SRCS
   Maelstrom/TheStonecore/instance_the_stonecore.cpp
   Maelstrom/TheStonecore/the_stonecore.cpp
   Maelstrom/TheStonecore/boss_corborus.cpp
+  Maelstrom/TheStonecore/boss_slabhide.cpp
 )
 
 message("  -> Prepared: The Maelstrom")
