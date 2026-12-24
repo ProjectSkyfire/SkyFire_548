@@ -376,6 +376,14 @@ void Unit::CastSpell(Unit* victim, uint32 spellId, TriggerCastFlags triggerFlags
     CastSpell(victim, spellInfo, triggerFlags, castItem, triggeredByAura, originalCaster);
 }
 
+void Unit::CastSpell(Unit* victim, uint32 spellId, CastSpellExtraArgs const& args)
+{
+    if (args.SpellValueOverrides.begin() == args.SpellValueOverrides.end())
+        CastSpell(victim, spellId, args.TriggerFlags, args.CastItem, args.TriggeringAura, args.OriginalCaster);
+    else
+        CastCustomSpell(spellId, args.SpellValueOverrides, victim, args.TriggerFlags, args.CastItem, args.TriggeringAura, args.OriginalCaster);
+}
+
 void Unit::CastSpell(Unit* victim, SpellInfo const* spellInfo, bool triggered, Item* castItem/*= NULL*/, AuraEffect const* triggeredByAura /*= NULL*/, uint64 originalCaster /*= 0*/)
 {
     CastSpell(victim, spellInfo, triggered ? TRIGGERED_FULL_MASK : TRIGGERED_NONE, castItem, triggeredByAura, originalCaster);
