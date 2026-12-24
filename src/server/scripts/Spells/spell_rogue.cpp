@@ -43,9 +43,11 @@ enum RogueSpells
     SPELL_ROGUE_CRIMSON_TEMPEST                     = 121411,
     SPELL_ROGUE_CRIMSON_TEMPEST_DOT                 = 122233,
     SPELL_ROGUE_CRIPPLING_POISON                    = 3409,
+    SPELL_ROGUE_DEADLY_THROW                        = 26679,
     SPELL_ROGUE_ENVENOM                             = 32645,
     SPELL_ROGUE_FAN_OF_KNIVES                       = 51723,
     SPELL_ROGUE_GARROTE                             = 703,
+    SPELL_ROGUE_GLYPH_OF_SHARPENED_KNIVES           = 146628,
     SPELL_ROGUE_GLYPH_OF_HEMORRHAGE                 = 56807,
     SPELL_ROGUE_GLYPH_OF_HEMORRHAGING_VEINS         = 146631,
     SPELL_ROGUE_GLYPH_OF_KILLING_SPREE              = 63252,
@@ -150,10 +152,12 @@ enum RogueSpells
     SPELL_ROGUE_COPY_WEAPON                         = 41054,
     SPELL_ROGUE_GLYPH_OF_DISGUISE                   = 63268,
     SPELL_ROGUE_DISGUISE                            = 121308,
+    SPELL_ROGUE_GLYPH_OF_IMPROVED_DISTRACTION       = 146961,
     SPELL_ROGUE_GLYPH_OF_EXPOSE_ARMOR               = 56803,
     SPELL_ROGUE_WEAKENED_ARMOR                      = 113746,
     SPELL_ROGUE_GLYPH_OF_KICK                       = 56805,
     SPELL_ROGUE_GLYPH_OF_RECOVERY                   = 146625,
+    SPELL_ROGUE_GLYPH_OF_RECUPERATE                 = 56806,
     SPELL_ROGUE_ASSASSINS_RESOLVE                   = 84601,
     SPELL_ROGUE_SYMBIOSIS_GROWL_TAUNT               = 113612,
 };
@@ -247,11 +251,6 @@ private:
     uint64 _targetGuid;
 };
 
-enum RogueSpellIcons
-{
-    ICON_ROGUE_IMPROVED_RECUPERATE                  = 4819
-};
-
 // 13877, 33735, (check 51211, 65956) - Blade Flurry
 class spell_rog_blade_flurry : public SpellScriptLoader
 {
@@ -277,6 +276,24 @@ public:
 
         bool CheckProc(ProcEventInfo& eventInfo)
         {
+            if (SpellInfo const* procSpell = eventInfo.GetSpellInfo())
+            {
+                if (procSpell->IsTargetingArea())
+                    return false;
+
+                switch (procSpell->Id)
+                {
+                    case SPELL_ROGUE_THROW:
+                    case SPELL_ROGUE_SHURIKEN_TOSS:
+                    case SPELL_ROGUE_SHURIKEN_TOSS_AUTO_MAIN_HAND:
+                    case SPELL_ROGUE_SHURIKEN_TOSS_AUTO_OFF_HAND:
+                    case SPELL_ROGUE_DEADLY_THROW:
+                        return false;
+                    default:
+                        break;
+                }
+            }
+
             _procTarget = GetTarget()->SelectNearbyTarget(eventInfo.GetProcTarget());
             return _procTarget && eventInfo.GetDamageInfo();
         }
@@ -285,10 +302,11 @@ public:
         {
             PreventDefaultAction();
 
-            SF_LOG_ERROR("misc", "damage: %u procSpell: %u",
-                eventInfo.GetDamageInfo()->GetDamage(), eventInfo.GetDamageInfo()->GetSpellInfo() ? eventInfo.GetDamageInfo()->GetSpellInfo()->Id : 0);
+            int32 damage = CalculatePct(eventInfo.GetDamageInfo()->GetDamage(), GetSpellInfo()->Effects[EFFECT_2].CalcValue());
+            if (damage <= 0)
+                return;
 
-            GetTarget()->CastCustomSpell(SPELL_ROGUE_BLADE_FLURRY_EXTRA_ATTACK, SPELLVALUE_BASE_POINT0, eventInfo.GetDamageInfo()->GetDamage(), _procTarget, true, NULL, aurEff);
+            GetTarget()->CastCustomSpell(SPELL_ROGUE_BLADE_FLURRY_EXTRA_ATTACK, SPELLVALUE_BASE_POINT0, damage, _procTarget, true, NULL, aurEff);
         }
 
         void Register() OVERRIDE
@@ -307,6 +325,44 @@ public:
     AuraScript* GetAuraScript() const OVERRIDE
     {
         return new spell_rog_blade_flurry_AuraScript();
+    }
+};
+
+// 22482 - Blade Flurry (damage)
+class spell_rog_blade_flurry_damage : public SpellScriptLoader
+{
+public:
+    spell_rog_blade_flurry_damage() : SpellScriptLoader("spell_rog_blade_flurry_damage") { }
+
+    class spell_rog_blade_flurry_damage_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_rog_blade_flurry_damage_SpellScript);
+
+        bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+        {
+            return sSpellMgr->GetSpellInfo(SPELL_ROGUE_BLADE_FLURRY);
+        }
+
+        void FilterTargets(std::list<WorldObject*>& targets)
+        {
+            // The main target already took the hit, and the first target is not part of this list
+            if (Unit* victim = GetCaster()->GetVictim())
+                targets.remove(victim);
+
+            uint32 maxTargets = sSpellMgr->GetSpellInfo(SPELL_ROGUE_BLADE_FLURRY)->Effects[EFFECT_3].CalcValue() - 1;
+            if (targets.size() > maxTargets)
+                targets.resize(maxTargets);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_rog_blade_flurry_damage_SpellScript::FilterTargets, EFFECT_0, TARGET_UNIT_TARGET_ENEMY);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_rog_blade_flurry_damage_SpellScript();
     }
 };
 
@@ -472,6 +528,40 @@ public:
     }
 };
 
+// 8676 - Ambush
+class spell_rog_ambush : public SpellScriptLoader
+{
+public:
+    spell_rog_ambush() : SpellScriptLoader("spell_rog_ambush") { }
+
+    class spell_rog_ambush_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_rog_ambush_SpellScript);
+
+        // Equipped dagger: the tooltip gives 44.7 percent more damage
+        void HandleHit()
+        {
+            Player* rogue = GetCaster()->ToPlayer();
+            if (!rogue)
+                return;
+
+            Item* weapon = rogue->GetWeaponForAttack(WeaponAttackType::BASE_ATTACK, true);
+            if (weapon && weapon->GetTemplate()->SubClass == ITEM_SUBCLASS_WEAPON_DAGGER)
+                SetHitDamage(int32(GetHitDamage() * 1.447f));
+        }
+
+        void Register() OVERRIDE
+        {
+            OnHit += SpellHitFn(spell_rog_ambush_SpellScript::HandleHit);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_rog_ambush_SpellScript();
+    }
+};
+
 // 31666 - Master of Subtlety
 class spell_rog_master_of_subtlety : public SpellScriptLoader
 {
@@ -537,8 +627,7 @@ public:
             if (Unit* caster = GetCaster())
             {
                 int32 baseAmount = GetSpellInfo()->Effects[EFFECT_0].CalcValue(caster) * 1000;
-                // Improved Recuperate
-                if (AuraEffect const* auraEffect = caster->GetDummyAuraEffect(SPELLFAMILY_ROGUE, ICON_ROGUE_IMPROVED_RECUPERATE, EFFECT_0))
+                if (AuraEffect const* auraEffect = caster->GetAuraEffect(SPELL_ROGUE_GLYPH_OF_RECUPERATE, EFFECT_0))
                     baseAmount += auraEffect->GetAmount();
 
                 amount = CalculatePct(caster->GetMaxHealth(), float(baseAmount) / 1000.0f);
@@ -591,11 +680,11 @@ public:
                 float const attackpowerPerCombo[6] =
                 {
                     0.0f,
-                    0.015f,         // 1 point:  ${($m1 + $b1*1 + 0.015 * $AP) * 4} damage over 8 secs
-                    0.024f,         // 2 points: ${($m1 + $b1*2 + 0.024 * $AP) * 5} damage over 10 secs
-                    0.03f,          // 3 points: ${($m1 + $b1*3 + 0.03 * $AP) * 6} damage over 12 secs
-                    0.03428571f,    // 4 points: ${($m1 + $b1*4 + 0.03428571 * $AP) * 7} damage over 14 secs
-                    0.0375f         // 5 points: ${($m1 + $b1*5 + 0.0375 * $AP) * 8} damage over 16 secs
+                    0.025f,         // 1 point:  ${($m1 + $b1*1 + 0.025 * $AP) * 4} damage over 8 secs
+                    0.04f,          // 2 points: ${($m1 + $b1*2 + 0.04 * $AP) * 6} damage over 12 secs
+                    0.05f,          // 3 points: ${($m1 + $b1*3 + 0.05 * $AP) * 8} damage over 16 secs
+                    0.056f,         // 4 points: ${($m1 + $b1*4 + 0.056 * $AP) * 10} damage over 20 secs
+                    0.062f          // 5 points: ${($m1 + $b1*5 + 0.062 * $AP) * 12} damage over 24 secs
                 };
 
                 uint8 cp = caster->ToPlayer()->GetComboPoints();
@@ -926,6 +1015,49 @@ public:
     }
 };
 
+// 1725 - Distract
+class spell_rog_distract : public SpellScriptLoader
+{
+public:
+    spell_rog_distract() : SpellScriptLoader("spell_rog_distract") { }
+
+    class spell_rog_distract_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_rog_distract_SpellScript);
+
+        bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+        {
+            return sSpellMgr->GetSpellInfo(SPELL_ROGUE_DECOY);
+        }
+
+        // Glyph of Improved Distraction
+        void HandleCast()
+        {
+            Unit* rogue = GetCaster();
+            WorldLocation const* dest = GetExplTargetDest();
+            if (!dest || !rogue->HasAura(SPELL_ROGUE_GLYPH_OF_IMPROVED_DISTRACTION))
+                return;
+
+            TempSummon* decoy = rogue->SummonCreature(NPC_ROGUE_DECOY, *dest, TempSummonType::TEMPSUMMON_TIMED_DESPAWN, sSpellMgr->GetSpellInfo(SPELL_ROGUE_DECOY)->GetDuration());
+            if (!decoy)
+                return;
+
+            rogue->CastSpell(decoy, SPELL_ROGUE_CLONE_ME, true);
+            rogue->CastSpell(decoy, SPELL_ROGUE_COPY_WEAPON, true);
+        }
+
+        void Register() OVERRIDE
+        {
+            AfterCast += SpellCastFn(spell_rog_distract_SpellScript::HandleCast);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_rog_distract_SpellScript();
+    }
+};
+
 // 121411 - Crimson Tempest
 class spell_rog_crimson_tempest : public SpellScriptLoader
 {
@@ -1011,9 +1143,17 @@ public:
                 targets.push_back(preferred);
         }
 
+        void HandleHit(SpellEffIndex /*effIndex*/)
+        {
+            Unit* rogue = GetCaster();
+            if (rogue->HasAura(SPELL_ROGUE_GLYPH_OF_SHARPENED_KNIVES))
+                rogue->CastSpell(GetHitUnit(), SPELL_ROGUE_WEAKENED_ARMOR, true);
+        }
+
         void Register() OVERRIDE
         {
             OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_rog_fan_of_knives_SpellScript::FilterComboTargets, EFFECT_1, TARGET_UNIT_SRC_AREA_ENEMY);
+            OnEffectHitTarget += SpellEffectFn(spell_rog_fan_of_knives_SpellScript::HandleHit, EFFECT_0, SPELL_EFFECT_SCHOOL_DAMAGE);
         }
     };
 
@@ -3349,10 +3489,10 @@ public:
             int32 costReduction;
             switch (rogue->GetTalentSpecialization(rogue->GetActiveSpec()))
             {
-                case TALENT_TREE_ROGUE_SUBTLETY:
+                case SPEC_ROGUE_SUBTLETY:
                     costReduction = -2;
                     break;
-                case TALENT_TREE_ROGUE_ASSASSINATION:
+                case SPEC_ROGUE_ASSASSINATION:
                     costReduction = -6;
                     break;
                 default:
@@ -3444,11 +3584,11 @@ public:
             Player* rogue = GetUnitOwner()->ToPlayer();
             switch (rogue->GetTalentSpecialization(rogue->GetActiveSpec()))
             {
-                case TALENT_TREE_ROGUE_ASSASSINATION:
+                case SPEC_ROGUE_ASSASSINATION:
                     if (target->HasAura(SPELL_ROGUE_VENDETTA, rogue->GetGUID()))
                         rogue->CastSpell(rogue, SPELL_ROGUE_TOXICOLOGIST, true);
                     break;
-                case TALENT_TREE_ROGUE_SUBTLETY:
+                case SPEC_ROGUE_SUBTLETY:
                     if (spellInfo->Id == SPELL_ROGUE_BACKSTAB && roll_chance_i(GetSpellInfo()->Effects[EFFECT_2].BasePoints))
                         rogue->CastSpell(rogue, SPELL_ROGUE_SLEIGHT_OF_HAND, true);
                     break;
@@ -3610,8 +3750,10 @@ public:
 
 void AddSC_rogue_spell_scripts()
 {
+    new spell_rog_ambush();
     new spell_rog_bandits_guile();
     new spell_rog_blade_flurry();
+    new spell_rog_blade_flurry_damage();
     new spell_rog_blind();
     new spell_rog_cheat_death();
     new spell_rog_cloak_and_dagger();
@@ -3622,6 +3764,7 @@ void AddSC_rogue_spell_scripts()
     new spell_rog_cut_to_the_chase();
     new spell_rog_deadly_poison();
     new spell_rog_dirty_tricks();
+    new spell_rog_distract();
     new spell_rog_fan_of_knives();
     new spell_rog_hemorrhage();
     new spell_rog_honor_among_thieves();
