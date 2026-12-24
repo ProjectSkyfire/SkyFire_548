@@ -746,6 +746,15 @@ uint32 Unit::MeleeDamageBonusTaken(Unit* attacker, uint32 pdamage, WeaponAttackT
     // ..taken
     TakenTotalMod *= GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, attacker->GetMeleeDamageSchoolMask());
 
+    // Vendetta and Sanguinary Vein raise the auto attacks of their caster too
+    if (!spellProto)
+    {
+        AuraEffectList const& mAutoAttackFromCaster = GetAuraEffectsByType(SPELL_AURA_MOD_AUTO_ATTACK_DAMAGE_FROM_CASTER);
+        for (AuraEffectList::const_iterator i = mAutoAttackFromCaster.begin(); i != mAutoAttackFromCaster.end(); ++i)
+            if ((*i)->GetCasterGUID() == attacker->GetGUID())
+                AddPct(TakenTotalMod, (*i)->GetAmount());
+    }
+
     // .. taken pct (special attacks)
     if (spellProto)
     {
