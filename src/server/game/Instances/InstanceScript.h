@@ -10,6 +10,7 @@
 #include "World.h"
 #include "WorldStateBuilder.h"
 #include "ZoneScript.h"
+#include <initializer_list>
 
 #define OUT_SAVE_INST_DATA             SF_LOG_DEBUG("scripts", "Saving Instance Data for Instance %s (Map %d, Instance Id %d)", instance->GetMapName(), instance->GetId(), instance->GetInstanceId())
 #define OUT_SAVE_INST_DATA_COMPLETE    SF_LOG_DEBUG("scripts", "Saving Instance Data for Instance %s (Map %d, Instance Id %d) completed.", instance->GetMapName(), instance->GetId(), instance->GetInstanceId())
@@ -78,6 +79,31 @@ enum BoundaryType
 
 typedef std::map<BoundaryType, float> BossBoundaryMap;
 
+// TrinityCore style area boundaries for the bosses (AreaBoundary), next to the older BossBoundaryMap.
+class AreaBoundary;
+typedef std::vector<AreaBoundary const*> CreatureBoundary;
+
+struct BossBoundaryEntry
+{
+    uint32 BossId;
+    AreaBoundary const* Boundary;
+};
+
+// Owns its boundaries and deletes them; instance scripts keep one as a static table.
+struct BossBoundaryData
+{
+    typedef std::vector<BossBoundaryEntry> StorageType;
+    typedef StorageType::const_iterator const_iterator;
+
+    BossBoundaryData(std::initializer_list<BossBoundaryEntry> data) : _data(data) { }
+    ~BossBoundaryData();
+    const_iterator begin() const { return _data.begin(); }
+    const_iterator end() const { return _data.end(); }
+
+private:
+    StorageType _data;
+};
+
 struct DoorData
 {
     uint32 entry, bossId;
@@ -97,6 +123,7 @@ struct BossInfo
     DoorSet door[MAX_DOOR_TYPES];
     MinionSet minion;
     BossBoundaryMap boundary;
+    CreatureBoundary areaBoundary;
 };
 
 struct DoorInfo
@@ -118,6 +145,16 @@ typedef std::multimap<uint32 /*entry*/, DoorInfo> DoorInfoMap;
 typedef std::pair<DoorInfoMap::const_iterator, DoorInfoMap::const_iterator> DoorInfoMapBounds;
 
 typedef std::map<uint32 /*entry*/, MinionInfo> MinionInfoMap;
+
+// Creature or gameobject entry mapped to a data type, so GetCreature(type) and GetGameObject(type) find the spawn.
+struct ObjectData
+{
+    uint32 entry;
+    uint32 type;
+};
+
+typedef std::map<uint32 /*entry*/, uint32 /*type*/> ObjectInfoMap;
+typedef std::map<uint32 /*type*/, uint64 /*guid*/> ObjectGuidMap;
 
 class InstanceScript : public ZoneScript
 {
@@ -194,6 +231,7 @@ public:
     virtual bool SetBossState(uint32 id, EncounterState state);
     EncounterState GetBossState(uint32 id) const { return id < bosses.size() ? bosses[id].state : TO_BE_DECIDED; }
     BossBoundaryMap const* GetBossBoundary(uint32 id) const { return id < bosses.size() ? &bosses[id].boundary : NULL; }
+    CreatureBoundary const* GetBossAreaBoundary(uint32 id) const { return id < bosses.size() ? &bosses[id].areaBoundary : NULL; }
 
     // Achievement criteria additional requirements check
     // NOTE: not use this if same can be checked existed requirement types from AchievementCriteriaRequirementType
@@ -218,10 +256,23 @@ public:
     // ReCheck PhaseTemplate related conditions
     void UpdatePhasing();
 
+    // Record spawns listed with LoadObjectData and register doors and minions; scripts that override these call them.
+    void OnCreatureCreate(Creature* creature) OVERRIDE;
+    void OnCreatureRemove(Creature* creature) OVERRIDE;
+    void OnGameObjectCreate(GameObject* go) OVERRIDE;
+    void OnGameObjectRemove(GameObject* go) OVERRIDE;
+
+    uint64 GetObjectGuid(uint32 type) const;
+    uint64 GetData64(uint32 type) const OVERRIDE { return GetObjectGuid(type); }
+    Creature* GetCreature(uint32 type);
+    GameObject* GetGameObject(uint32 type);
+
 protected:
     void SetBossNumber(uint32 number) { bosses.resize(number); }
     void LoadDoorData(DoorData const* data);
     void LoadMinionData(MinionData const* data);
+    void LoadObjectData(ObjectData const* creatureData, ObjectData const* gameObjectData);
+    void LoadBossBoundaries(BossBoundaryData const& data);
 
     void AddDoor(GameObject* door, bool add);
     void AddMinion(Creature* minion, bool add);
@@ -232,7 +283,15 @@ protected:
     void LoadBossState(char const* data);
     std::string GetBossSaveData();
 private:
+    void LoadObjectData(ObjectData const* data, ObjectInfoMap& objectInfo);
+    void AddObject(Creature* obj, bool add);
+    void AddObject(GameObject* obj, bool add);
+    void AddObject(WorldObject* obj, uint32 type, bool add);
+
     std::vector<BossInfo> bosses;
+    ObjectInfoMap _creatureInfo;
+    ObjectInfoMap _gameObjectInfo;
+    ObjectGuidMap _objectGuids;
     DoorInfoMap doors;
     MinionInfoMap minions;
     uint32 completedEncounters; // completed encounter mask, bit indexes are DungeonEncounter.dbc boss numbers, used for packets
