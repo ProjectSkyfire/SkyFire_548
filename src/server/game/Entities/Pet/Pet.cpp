@@ -14,6 +14,7 @@
 #include "Pet.h"
 #include "PetTransportController.h"
 #include "PetTransportSupport.h"
+#include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellMgr.h"
@@ -628,6 +629,18 @@ void Pet::setDeathState(DeathState s)                       // overwrite virtual
     {
         //RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_STUNNED);
         CastPetAuras(true);
+    }
+
+    if (s == DeathState::JUST_DIED)
+    {
+        Player* owner = GetOwner();
+        if (owner && owner->HasAura(108559) && !owner->HasAura(89140))      // Demonic Rebirth, Demonic Rebirth: Cooldown
+        {
+            // A demon sacrificed with Grimoire of Sacrifice did not die
+            Spell* spell = owner->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+            if (!spell || spell->GetSpellInfo()->Id != 108503)
+                owner->CastSpell(owner, 88448, true);
+        }
     }
 }
 

@@ -5625,6 +5625,10 @@ void Unit::SetMaxPower(Powers power, int32 val)
 
 uint32 Unit::GetPowerIndex(uint32 powerType) const
 {
+    // Fel Energy (123746) gives warlock demons their energy, which their creature class has no slot for
+    if ((powerType == POWER_ENERGY || powerType == POWER_MANA) && GetTypeId() == TypeID::TYPEID_UNIT && HasAura(123746))
+        return powerType == POWER_ENERGY ? 0 : MAX_POWERS;
+
     /// This is here because hunter pets are of the warrior class.
     /// With the current implementation, the core only gives them
     /// POWER_RAGE, so we enforce the class to hunter so that they
