@@ -213,6 +213,8 @@ enum DruidSpells
     SPELL_DRUID_STAG_FORM                   = 115034,
     SPELL_DRUID_SOUND_EFFECT_STAG_FORM      = 126056,
     SPELL_DRUID_T16_GUARDIAN_2P_BONUS       = 144879,
+    SPELL_DRUID_GLYPH_OF_BARKSKIN           = 63057,
+    SPELL_DRUID_GLYPH_OF_BARKSKIN_CRIT      = 63058,
     SPELL_DRUID_GLYPH_OF_REJUVENATION       = 17076,
     SPELL_DRUID_GLYPH_OF_REJUVENATION_EFFECT= 96206,
     SPELL_DRUID_TRACK_HUMANOIDS             = 5225,
@@ -6734,6 +6736,41 @@ public:
     }
 };
 
+// 22812 - Barkskin
+class spell_dru_glyph_of_barkskin : public SpellScriptLoader
+{
+public:
+    spell_dru_glyph_of_barkskin() : SpellScriptLoader("spell_dru_glyph_of_barkskin") { }
+
+    class spell_dru_glyph_of_barkskin_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_dru_glyph_of_barkskin_AuraScript);
+
+        void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            Unit* druid = GetTarget();
+            if (druid->HasAura(SPELL_DRUID_GLYPH_OF_BARKSKIN))
+                druid->CastSpell(druid, SPELL_DRUID_GLYPH_OF_BARKSKIN_CRIT, true);
+        }
+
+        void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            GetTarget()->RemoveAurasDueToSpell(SPELL_DRUID_GLYPH_OF_BARKSKIN_CRIT);
+        }
+
+        void Register() OVERRIDE
+        {
+            AfterEffectApply += AuraEffectApplyFn(spell_dru_glyph_of_barkskin_AuraScript::HandleApply, EFFECT_1, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, AURA_EFFECT_HANDLE_REAL);
+            AfterEffectRemove += AuraEffectRemoveFn(spell_dru_glyph_of_barkskin_AuraScript::HandleRemove, EFFECT_1, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_dru_glyph_of_barkskin_AuraScript();
+    }
+};
+
 // 774 - Rejuvenation
 class spell_dru_glyph_of_rejuvenation : public SpellScriptLoader
 {
@@ -7039,6 +7076,7 @@ void AddSC_druid_spell_scripts()
     new spell_dru_force_of_nature_rake();
     new spell_dru_travel_form();
     new spell_dru_t16_guardian_2p_bonus();
+    new spell_dru_glyph_of_barkskin();
     new spell_dru_glyph_of_rejuvenation();
     new spell_dru_glyph_of_the_predator();
     new spell_dru_glyph_of_the_chameleon_fix();
