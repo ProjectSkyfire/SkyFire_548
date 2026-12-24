@@ -255,9 +255,13 @@ public:
 
         void HandleEffectPeriodic(AuraEffect const* /*aurEff*/)
         {
+            Unit* caster = GetCaster();
+            if (!caster)
+                return;
+
             if (Unit* target = GetTarget())
             {
-                if (Player* player = GetCaster()->ToPlayer())
+                if (Player* player = caster->ToPlayer())
                 {
                     player->CastSpell(target, SPELL_HUNTER_CROW_TRIGGER, true);
                     player->CastSpell(target, SPELL_HUNTER_CROW_DMG, true);
