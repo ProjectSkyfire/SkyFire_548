@@ -13,6 +13,7 @@ set(scripts_STAT_SRCS
   Maelstrom/TheStonecore/boss_corborus.cpp
   Maelstrom/TheStonecore/boss_slabhide.cpp
   Maelstrom/TheStonecore/boss_ozruk.cpp
+  Maelstrom/TheStonecore/boss_high_priestess_azil.cpp
 )
 
 message("  -> Prepared: The Maelstrom")
