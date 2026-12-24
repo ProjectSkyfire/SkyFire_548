@@ -112,7 +112,7 @@ class boss_nazan : public CreatureScript
                 if (flight) // phase 1 - the flight
                 {
                     Creature* Vazruden = Unit::GetCreature(*me, VazrudenGUID);
-                    if (Fly_Timer < diff || !(Vazruden && Vazruden->IsAlive() && Vazruden->HealthAbovePct(20)))
+                    if (Fly_Timer < diff || !(Vazruden && Vazruden->IsAlive() && Vazruden->HealthAbovePct(40)))
                     {
                         flight = false;
                         BellowingRoar_Timer = 6000;
@@ -344,7 +344,7 @@ class boss_vazruden_the_herald : public CreatureScript
                     summoned->SetDisableGravity(true);
                     summoned->SetSpeed(MOVE_FLIGHT, 2.5f);
                     if (victim)
-                        AttackStartNoMove(victim);
+                        summoned->Attack(victim, true);
                 }
                 else
                     if (victim)
@@ -406,9 +406,8 @@ class boss_vazruden_the_herald : public CreatureScript
                         }
                         else if (!lootSpawned)
                         {
-                            me->SummonGameObject(DUNGEON_MODE(GO_FEL_IRON_CHEST_NORMAL, GO_FEL_IRON_CHECT_HEROIC), VazrudenMiddle[0], VazrudenMiddle[1], VazrudenMiddle[2], 0, 0, 0, 0, 0, 0);
-                            me->SetLootRecipient(NULL); // don't think this is necessary..
-                            //me->Kill(me);
+                            // The instance spawns the chest at its own place once Vazruden and Nazan are done
+                            me->SetLootRecipient(NULL);
                             lootSpawned = true;
                         }
                         check = 2000;
