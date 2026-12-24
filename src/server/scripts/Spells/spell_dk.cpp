@@ -127,6 +127,7 @@ enum DeathKnightSpellValues
 {
     SCENT_OF_BLOOD_DEATH_STRIKE_BONUS_PCT = 20,
     BLOOD_TAP_CHARGE_COST = 5,
+    CONVERSION_RUNIC_POWER_COST = 50, // runic power is stored in tenths
 };
 
 // Client values missing from SpellCustomErrors
@@ -2345,6 +2346,41 @@ public:
     }
 };
 
+// 119975 - Conversion
+class spell_dk_conversion : public SpellScriptLoader
+{
+public:
+    spell_dk_conversion() : SpellScriptLoader("spell_dk_conversion") { }
+
+    class spell_dk_conversion_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_dk_conversion_AuraScript);
+
+        void HandleTick(AuraEffect const* /*aurEff*/)
+        {
+            Unit* target = GetTarget();
+            if (target->GetPower(POWER_RUNIC_POWER) < CONVERSION_RUNIC_POWER_COST)
+            {
+                PreventDefaultAction();
+                Remove();
+                return;
+            }
+
+            target->ModifyPower(POWER_RUNIC_POWER, -CONVERSION_RUNIC_POWER_COST);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectPeriodic += AuraEffectPeriodicFn(spell_dk_conversion_AuraScript::HandleTick, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_dk_conversion_AuraScript();
+    }
+};
+
 // 96268 - Death's Advance
 class spell_dk_deaths_advance : public SpellScriptLoader
 {
@@ -3547,6 +3583,7 @@ void AddSC_deathknight_spell_scripts()
     new spell_dk_plague_leech();
     new spell_dk_purgatory();
     new spell_dk_purgatory_absorb();
+    new spell_dk_conversion();
     new spell_dk_deaths_advance();
     new spell_dk_presence();
     new spell_dk_glyph_of_horn_of_winter();
