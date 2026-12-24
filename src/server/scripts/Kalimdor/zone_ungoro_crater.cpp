@@ -20,6 +20,9 @@
 #include "ScriptedCreature.h"
 #include "ScriptedFollowerAI.h"
 #include "SpellInfo.h"
+#include "SpellScript.h"
+#include "GameObject.h"
+#include "WorldSession.h"
 #include "Player.h"
 
 // Restored from this core's 2012 npc_ringo for the Cataclysm quest ID.
@@ -193,7 +196,60 @@ public:
     };
 };
 
+// The Fossil-Finder 3000 (quest 24708) has only a dummy effect: point the player to the nearest Suspicious Mound of Dirt.
+// The retail wording is not known, so it names the compass direction and the distance.
+enum FossilFinder
+{
+    GO_SUSPICIOUS_MOUND_OF_DIRT = 202165
+};
+
+float const FOSSIL_FINDER_RANGE = 1000.0f;
+
+class spell_fossil_finder_3000 : public SpellScriptLoader
+{
+    public:
+        spell_fossil_finder_3000() : SpellScriptLoader("spell_fossil_finder_3000") { }
+
+        class spell_fossil_finder_3000_SpellScript : public SpellScript
+        {
+            PrepareSpellScript(spell_fossil_finder_3000_SpellScript);
+
+            void HandleDummy(SpellEffIndex /*effIndex*/)
+            {
+                Player* player = GetCaster()->ToPlayer();
+                if (!player)
+                    return;
+
+                GameObject* mound = player->FindNearestGameObject(GO_SUSPICIOUS_MOUND_OF_DIRT, FOSSIL_FINDER_RANGE);
+                if (!mound)
+                {
+                    player->GetSession()->SendNotification("The Fossil-Finder 3000 finds nothing nearby.");
+                    return;
+                }
+
+                // World x points north and y points west; split the bearing into eight compass sectors.
+                static char const* const directions[] = { "north", "northwest", "west", "southwest", "south", "southeast", "east", "northeast" };
+                float const angle = std::atan2(mound->GetPositionY() - player->GetPositionY(), mound->GetPositionX() - player->GetPositionX());
+                int sector = int(std::floor((angle + float(M_PI) / 8.0f) / (float(M_PI) / 4.0f)));
+                sector = ((sector % 8) + 8) % 8;
+                player->GetSession()->SendNotification("The Fossil-Finder 3000 points %s, %u yards.", directions[sector],
+                    uint32(player->GetDistance(mound)));
+            }
+
+            void Register() OVERRIDE
+            {
+                OnEffectHit += SpellEffectFn(spell_fossil_finder_3000_SpellScript::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+            }
+        };
+
+        SpellScript* GetSpellScript() const OVERRIDE
+        {
+            return new spell_fossil_finder_3000_SpellScript();
+        }
+};
+
 void AddSC_ungoro_crater()
 {
     new npc_ringo();
+    new spell_fossil_finder_3000();
 }
