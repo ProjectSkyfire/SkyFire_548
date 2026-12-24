@@ -21,7 +21,7 @@
 #include "SpellMgr.h"
 
 SmartAI::SmartAI(Creature* c) : CreatureAI(c), mWayPoints(NULL), mEscortState(SMART_ESCORT_NONE), mCurrentWPID(0), mWPReached(false), mWPPauseTimer(0),
-mLastWP(NULL), mCanRepeatPath(false), mRun(false), mCanAutoAttack(true), mCanCombatMove(true), mForcedPaused(false), mLastWPIDReached(0),
+mLastWP(NULL), mCanRepeatPath(false), mRun(false), mCanAutoAttack(true), mCanCombatMove(true), mEvadeDisabled(false), mForcedPaused(false), mLastWPIDReached(0),
 mEscortQuestID(0), mDespawnTime(0), mDespawnState(0), mEscortInvokerCheckTimer(1000), mFollowGuid(0), mFollowDist(0), mFollowAngle(0),
 mFollowCredit(0), mFollowArrivedEntry(0), mFollowArrivedTimer(0), mFollowCreditType(0), mInvincibilityHpLevel(0), _gossipReturn(false)
 {
@@ -77,7 +77,8 @@ WayPoint* SmartAI::GetNextWayPoint()
 
 void SmartAI::StartPath(bool run, uint32 path, bool repeat, Unit* /*invoker*/)
 {
-    if (me->IsInCombat())// no wp movement in combat
+    // A creature that keeps out of evade mode may follow its path while it fights, for example a vehicle carrying a player
+    if (me->IsInCombat() && !mEvadeDisabled)// no wp movement in combat
     {
         SF_LOG_ERROR("misc", "SmartAI::StartPath: Creature entry %u wanted to start waypoint movement while in combat, ignoring.", me->GetEntry());
         return;
@@ -171,8 +172,9 @@ void SmartAI::EndPath(bool fail)
     else
         GetScript()->SetPathId(0);
 
-    ObjectList* targets = GetScript()->GetTargetList(SMART_ESCORT_TARGETS);
-    if (targets && mEscortQuestID)
+    ObjectList targetList;
+    ObjectList* targets = &targetList;
+    if (GetScript()->GetTargetList(SMART_ESCORT_TARGETS, me, targetList) && mEscortQuestID)
     {
         if (targets->size() == 1 && GetScript()->IsPlayer((*targets->begin())))
         {
@@ -344,8 +346,9 @@ void SmartAI::UpdateAI(uint32 diff)
 
 bool SmartAI::IsEscortInvokerInRange()
 {
-    ObjectList* targets = GetScript()->GetTargetList(SMART_ESCORT_TARGETS);
-    if (targets)
+    ObjectList targetList;
+    ObjectList* targets = &targetList;
+    if (GetScript()->GetTargetList(SMART_ESCORT_TARGETS, me, targetList))
     {
         if (targets->size() == 1 && GetScript()->IsPlayer((*targets->begin())))
         {
@@ -417,6 +420,12 @@ void SmartAI::EnterEvadeMode()
 {
     if (!me->IsAlive() || me->IsInEvadeMode())
         return;
+
+    if (mEvadeDisabled)
+    {
+        GetScript()->ProcessEventsFor(SMART_EVENT_EVADE);
+        return;
+    }
 
     // A player is driving (a vehicle in its control seat, a mind-controlled creature): end the fight but leave
     // movement to the player. Evading would switch it to walk and send it home under the player.
@@ -536,6 +545,7 @@ bool SmartAI::AssistPlayerInCombat(Unit* who)
 
 void SmartAI::JustRespawned()
 {
+    mEvadeDisabled = false;
     mDespawnTime = 0;
     mDespawnState = 0;
     mEscortState = SMART_ESCORT_NONE;

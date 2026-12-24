@@ -16,6 +16,7 @@
 #include "InstanceScript.h"
 #include "Language.h"
 #include "MoveSplineInit.h"
+#include "ObjectAccessor.h"
 #include "ObjectDefines.h"
 #include "ObjectMgr.h"
 #include "ScriptedCreature.h"
@@ -74,10 +75,25 @@ mTemplate(SMARTAI_TEMPLATE_BASIC), meOrigGUID(0), goOrigGUID(0), mLastInvoker(0)
 
 SmartScript::~SmartScript()
 {
-    for (ObjectListMap::iterator itr = mTargetStorage->begin(); itr != mTargetStorage->end(); ++itr)
-        delete itr->second;
-
     delete mTargetStorage;
+}
+
+void SmartScript::StoreCounter(uint32 id, uint32 value, uint32 reset)
+{
+    if (reset)
+        mCounterList[id] = value;
+    else
+        mCounterList[id] += value;
+
+    ProcessEventsFor(SMART_EVENT_COUNTER_SET, NULL, id);
+}
+
+uint32 SmartScript::GetCounterValue(uint32 id) const
+{
+    UNORDERED_MAP<uint32, uint32>::const_iterator itr = mCounterList.find(id);
+    if (itr != mCounterList.end())
+        return itr->second;
+    return 0;
 }
 
 void SmartScript::OnReset()
@@ -92,6 +108,7 @@ void SmartScript::OnReset()
             (*i).runOnce = false;
         }
     }
+    mCounterList.clear();
     ProcessEventsFor(SMART_EVENT_RESET);
     mLastInvoker = 0;
 }
@@ -1268,6 +1285,34 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
             delete targets;
             break;
         }
+        case SMART_ACTION_SET_COUNTER:
+        {
+            ObjectList* targets = GetTargets(e, unit);
+            if (!targets)
+                StoreCounter(e.action.setCounter.counterId, e.action.setCounter.value, e.action.setCounter.reset);
+            else
+            {
+                for (ObjectList::const_iterator itr = targets->begin(); itr != targets->end(); ++itr)
+                {
+                    if (IsCreature(*itr))
+                    {
+                        if (SmartAI* ai = CAST_AI(SmartAI, (*itr)->ToCreature()->AI()))
+                            ai->GetScript()->StoreCounter(e.action.setCounter.counterId, e.action.setCounter.value, e.action.setCounter.reset);
+                        else
+                            SF_LOG_ERROR("sql.sql", "SmartScript: Action target for SMART_ACTION_SET_COUNTER is not using SmartAI, skipping");
+                    }
+                    else if (IsGameObject(*itr))
+                    {
+                        if (SmartGameObjectAI* ai = CAST_AI(SmartGameObjectAI, (*itr)->ToGameObject()->AI()))
+                            ai->GetScript()->StoreCounter(e.action.setCounter.counterId, e.action.setCounter.value, e.action.setCounter.reset);
+                        else
+                            SF_LOG_ERROR("sql.sql", "SmartScript: Action target for SMART_ACTION_SET_COUNTER is not using SmartGameObjectAI, skipping");
+                    }
+                }
+                delete targets;
+            }
+            break;
+        }
         case SMART_ACTION_STORE_VARIABLE_DECIMAL:
         {
             if (mStoredDecimals.find(e.action.storeVar.id) != mStoredDecimals.end())
@@ -1989,8 +2034,12 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
             if (!targets)
                 break;
 
-            ObjectList* storedTargets = GetTargetList(e.action.sendTargetToTarget.id);
-            if (!storedTargets)
+            WorldObject* ref = GetBaseObject();
+            if (!ref)
+                ref = unit;
+
+            ObjectList storedTargets;
+            if (!GetTargetList(e.action.sendTargetToTarget.id, ref, storedTargets))
             {
                 delete targets;
                 break;
@@ -2001,14 +2050,14 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
                 if (IsCreature(*itr))
                 {
                     if (SmartAI* ai = CAST_AI(SmartAI, (*itr)->ToCreature()->AI()))
-                        ai->GetScript()->StoreTargetList(new ObjectList(*storedTargets), e.action.sendTargetToTarget.id);   // store a copy of target list
+                        ai->GetScript()->StoreTargetList(new ObjectList(storedTargets), e.action.sendTargetToTarget.id);   // store a copy of target list
                     else
                         SF_LOG_ERROR("sql.sql", "SmartScript: Action target for SMART_ACTION_SEND_TARGET_TO_TARGET is not using SmartAI, skipping");
                 }
                 else if (IsGameObject(*itr))
                 {
                     if (SmartGameObjectAI* ai = CAST_AI(SmartGameObjectAI, (*itr)->ToGameObject()->AI()))
-                        ai->GetScript()->StoreTargetList(new ObjectList(*storedTargets), e.action.sendTargetToTarget.id);   // store a copy of target list
+                        ai->GetScript()->StoreTargetList(new ObjectList(storedTargets), e.action.sendTargetToTarget.id);   // store a copy of target list
                     else
                         SF_LOG_ERROR("sql.sql", "SmartScript: Action target for SMART_ACTION_SEND_TARGET_TO_TARGET is not using SmartGameObjectAI, skipping");
                 }
@@ -2117,6 +2166,19 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
             for (ObjectList::const_iterator itr = targets->begin(); itr != targets->end(); ++itr)
                 if (IsCreature(*itr))
                     (*itr)->ToCreature()->SetControlled(e.action.setRoot.root, UNIT_STATE_ROOT);
+
+            delete targets;
+            break;
+        }
+        case SMART_ACTION_DISABLE_EVADE:
+        {
+            ObjectList* targets = GetTargets(e, unit);
+            if (!targets)
+                break;
+
+            for (ObjectList::const_iterator itr = targets->begin(); itr != targets->end(); ++itr)
+                if (IsCreature(*itr) && IsSmart((*itr)->ToCreature()))
+                    CAST_AI(SmartAI, (*itr)->ToCreature()->AI())->SetEvadeDisabled(e.action.disableEvade.disable != 0);
 
             delete targets;
             break;
@@ -2701,9 +2763,7 @@ ObjectList* SmartScript::GetTargets(SmartScriptHolder const& e, Unit* invoker /*
         }
         case SMART_TARGET_STORED:
         {
-            ObjectListMap::iterator itr = mTargetStorage->find(e.target.stored.id);
-            if (itr != mTargetStorage->end())
-                l->assign(itr->second->begin(), itr->second->end());
+            GetTargetList(e.target.stored.id, baseObject ? baseObject : scriptTrigger, *l);
 
             return l;
         }
@@ -2770,6 +2830,15 @@ ObjectList* SmartScript::GetTargets(SmartScriptHolder const& e, Unit* invoker /*
                 if (Unit* target = DoFindClosestFriendlyInRange(e.target.closestFriendly.maxDist, e.target.closestFriendly.playerOnly))
                     l->push_back(target);
 
+            break;
+        }
+        case SMART_TARGET_VEHICLE_PASSENGER:
+        {
+            if (me && me->IsVehicle())
+                for (SeatMap::iterator itr = me->GetVehicleKit()->Seats.begin(); itr != me->GetVehicleKit()->Seats.end(); ++itr)
+                    if (!e.target.vehicle.seatMask || (itr->first >= 0 && itr->first < 32 && (e.target.vehicle.seatMask & (uint32(1) << itr->first))))
+                        if (Unit* passenger = ObjectAccessor::GetUnit(*me, itr->second.Passenger.Guid))
+                            l->push_back(passenger);
             break;
         }
         case SMART_TARGET_POSITION:
@@ -3152,6 +3221,13 @@ void SmartScript::ProcessEvent(SmartScriptHolder& e, Unit* unit, uint32 var0, ui
             if (var0 != e.event.textOver.textGroupID || (e.event.textOver.creatureEntry && e.event.textOver.creatureEntry != var1))
                 return;
             ProcessAction(e, unit, var0);
+            break;
+        }
+        case SMART_EVENT_COUNTER_SET:
+        {
+            if (e.event.counter.id != var0 || GetCounterValue(e.event.counter.id) != e.event.counter.value)
+                return;
+            ProcessTimedAction(e, e.event.counter.cooldownMin, e.event.counter.cooldownMax);
             break;
         }
         case SMART_EVENT_DATA_SET:
@@ -3719,16 +3795,26 @@ void SmartScript::StoreTargetList(ObjectList* targets, uint32 id)
     if (!targets)
         return;
 
-    if (mTargetStorage->find(id) != mTargetStorage->end())
-    {
-        // check if already stored
-        if ((*mTargetStorage)[id] == targets)
-            return;
+    StoredTargetGuids& guids = (*mTargetStorage)[id];
+    guids.clear();
+    for (ObjectList::const_iterator itr = targets->begin(); itr != targets->end(); ++itr)
+        guids.push_back((*itr)->GetGUID());
 
-        delete (*mTargetStorage)[id];
-    }
+    delete targets;
+}
 
-    (*mTargetStorage)[id] = targets;
+bool SmartScript::GetTargetList(uint32 id, WorldObject const* ref, ObjectList& targets) const
+{
+    ObjectListMap::const_iterator itr = mTargetStorage->find(id);
+    if (itr == mTargetStorage->end() || !ref || !ref->IsInWorld())
+        return false;
+
+    for (StoredTargetGuids::const_iterator guid = itr->second.begin(); guid != itr->second.end(); ++guid)
+        if (WorldObject* target = ObjectAccessor::GetWorldObject(*ref, *guid))
+            if (target->IsInWorld() && target->GetMap() == ref->GetMap())
+                targets.push_back(target);
+
+    return true;
 }
 
 void SmartScript::SetScript9(SmartScriptHolder& e, uint32 entry)
