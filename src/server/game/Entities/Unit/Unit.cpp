@@ -3352,7 +3352,7 @@ int32 Unit::SpellBaseDamageBonusTaken(SpellSchoolMask schoolMask) const
     return TakenAdvertisedBenefit;
 }
 
-bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMask schoolMask, WeaponAttackType attackType) const
+bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMask schoolMask, WeaponAttackType attackType, bool periodic) const
 {
     //! Mobs can't crit with spells. Player Totems can
     //! Fire Elemental (from totem) can too - but this part is a hack and needs more research
@@ -3444,6 +3444,14 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                                 crit_chance += aurEff->GetAmount();
 
                         // cumulative effect - don't break
+
+                        // Regrowth: the direct heal has 60 percent more chance to crit, always with Glyph of Regrowth
+                        if (spellProto->Id == 8936 && !periodic)
+                        {
+                            crit_chance += 60.0f;
+                            if (HasAura(116218))
+                                return true;
+                        }
 
                         // Starfire
                         if (spellProto->SpellFamilyFlags[0] & 0x4 && spellProto->SpellIconID == 1485)
