@@ -6796,10 +6796,10 @@ void Unit::Kill(Unit* victim, bool durabilityLoss)
     bool spiritOfRedemption = false;
     if (victim->GetTypeId() == TypeID::TYPEID_PLAYER && victim->getClass() == CLASS_PRIEST)
     {
-        AuraEffectList const& dummyAuras = victim->GetAuraEffectsByType(SPELL_AURA_DUMMY);
-        for (AuraEffectList::const_iterator itr = dummyAuras.begin(); itr != dummyAuras.end(); ++itr)
+        AuraEffectList const& absorbAuras = victim->GetAuraEffectsByType(SPELL_AURA_SCHOOL_ABSORB);
+        for (AuraEffectList::const_iterator itr = absorbAuras.begin(); itr != absorbAuras.end(); ++itr)
         {
-            if ((*itr)->GetSpellInfo()->SpellIconID == 1654)
+            if ((*itr)->GetId() == 20711)
             {
                 AuraEffect const* aurEff = *itr;
                 // save value before aura remove

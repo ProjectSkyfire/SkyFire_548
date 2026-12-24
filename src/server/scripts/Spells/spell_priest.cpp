@@ -2695,6 +2695,34 @@ public:
     }
 };
 
+// 20711 - Spirit of Redemption
+class spell_pri_spirit_of_redemption : public SpellScriptLoader
+{
+public:
+    spell_pri_spirit_of_redemption() : SpellScriptLoader("spell_pri_spirit_of_redemption") { }
+
+    class spell_pri_spirit_of_redemption_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_pri_spirit_of_redemption_AuraScript);
+
+        void CalculateAmount(AuraEffect const* /*aurEff*/, int32& amount, bool& /*canBeRecalculated*/)
+        {
+            // The data gives the passive a 10 million absorb, it only marks the talent: absorb nothing
+            amount = -1;
+        }
+
+        void Register() OVERRIDE
+        {
+            DoEffectCalcAmount += AuraEffectCalcAmountFn(spell_pri_spirit_of_redemption_AuraScript::CalculateAmount, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_pri_spirit_of_redemption_AuraScript();
+    }
+};
+
 // 108945 - Angelic Bulwark
 class spell_pri_angelic_bulwark : public SpellScriptLoader
 {
@@ -4612,6 +4640,7 @@ void AddSC_priest_spell_scripts()
     new spell_pri_solace_and_insanity();
     new spell_pri_train_of_thought();
     new spell_pri_guardian_spirit();
+    new spell_pri_spirit_of_redemption();
     new spell_pri_angelic_bulwark();
     new spell_pri_focused_will();
     new spell_pri_phantasm_proc();
