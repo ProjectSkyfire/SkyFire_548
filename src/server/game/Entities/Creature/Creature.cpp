@@ -613,6 +613,18 @@ void Creature::Update(uint32 diff)
                 m_AI_locked = false;
             }
 
+            // periodic check to see if the creature has left its area boundary
+            if (IsAIEnabled && !IsInEvadeMode() && IsInCombat())
+            {
+                if (diff >= m_areaBoundaryCheckTime)
+                {
+                    AI()->CheckAreaBoundary();
+                    m_areaBoundaryCheckTime = 2500;
+                }
+                else
+                    m_areaBoundaryCheckTime -= diff;
+            }
+
             // creature can be dead after UpdateAI call
             // CORPSE/DEAD state will processed at next tick (in other case death timer will be updated unexpectedly)
             if (!IsAlive())
