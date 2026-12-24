@@ -43,6 +43,7 @@ enum DeathKnightSpells
     SPELL_DK_DANCING_RUNE_WEAPON_VISUAL = 53160,
     SPELL_DK_DARK_SIMULACRUM_OVERRIDE = 77616,
     SPELL_DK_DARK_SIMULACRUM_SPELL_POWER = 94984,
+    SPELL_DK_DARK_SUCCOR = 101568,
     SPELL_DK_DARK_TRANSFORMATION = 63560,
     SPELL_DK_DARK_TRANSFORMATION_ENABLER = 93426,
     SPELL_DK_DEATH_AND_DECAY_SLOW = 143375,
@@ -818,7 +819,13 @@ public:
                 if (AuraEffect const* aurEff = GetCaster()->GetAuraEffectOfRankedSpell(SPELL_DK_IMPROVED_DEATH_STRIKE, EFFECT_2))
                     heal = AddPct(heal, aurEff->GetAmount());
 
-                int32 minimumHeal = int32(GetCaster()->CountPctFromMaxHealth(GetEffectValue()));
+                int32 minimumHealPct = GetEffectValue();
+                // Glyph of Dark Succor
+                if (AuraEffect const* darkSuccor = GetCaster()->GetAuraEffect(SPELL_DK_DARK_SUCCOR, EFFECT_0))
+                    if (GetCaster()->HasAura(SPELL_DK_FROST_PRESENCE) || GetCaster()->HasAura(SPELL_DK_UNHOLY_PRESENCE))
+                        minimumHealPct = darkSuccor->GetAmount();
+
+                int32 minimumHeal = int32(GetCaster()->CountPctFromMaxHealth(minimumHealPct));
 
                 if (Aura* scentOfBlood = GetCaster()->GetAura(SPELL_DK_SCENT_OF_BLOOD))
                 {
