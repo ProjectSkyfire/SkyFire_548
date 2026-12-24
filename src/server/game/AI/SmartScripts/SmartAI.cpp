@@ -171,8 +171,9 @@ void SmartAI::EndPath(bool fail)
     else
         GetScript()->SetPathId(0);
 
-    ObjectList* targets = GetScript()->GetTargetList(SMART_ESCORT_TARGETS);
-    if (targets && mEscortQuestID)
+    ObjectList targetList;
+    ObjectList* targets = &targetList;
+    if (GetScript()->GetTargetList(SMART_ESCORT_TARGETS, me, targetList) && mEscortQuestID)
     {
         if (targets->size() == 1 && GetScript()->IsPlayer((*targets->begin())))
         {
@@ -344,8 +345,9 @@ void SmartAI::UpdateAI(uint32 diff)
 
 bool SmartAI::IsEscortInvokerInRange()
 {
-    ObjectList* targets = GetScript()->GetTargetList(SMART_ESCORT_TARGETS);
-    if (targets)
+    ObjectList targetList;
+    ObjectList* targets = &targetList;
+    if (GetScript()->GetTargetList(SMART_ESCORT_TARGETS, me, targetList))
     {
         if (targets->size() == 1 && GetScript()->IsPlayer((*targets->begin())))
         {

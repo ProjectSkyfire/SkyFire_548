@@ -16,6 +16,7 @@
 #include "InstanceScript.h"
 #include "Language.h"
 #include "MoveSplineInit.h"
+#include "ObjectAccessor.h"
 #include "ObjectDefines.h"
 #include "ObjectMgr.h"
 #include "ScriptedCreature.h"
@@ -74,9 +75,6 @@ mTemplate(SMARTAI_TEMPLATE_BASIC), meOrigGUID(0), goOrigGUID(0), mLastInvoker(0)
 
 SmartScript::~SmartScript()
 {
-    for (ObjectListMap::iterator itr = mTargetStorage->begin(); itr != mTargetStorage->end(); ++itr)
-        delete itr->second;
-
     delete mTargetStorage;
 }
 
@@ -1989,8 +1987,12 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
             if (!targets)
                 break;
 
-            ObjectList* storedTargets = GetTargetList(e.action.sendTargetToTarget.id);
-            if (!storedTargets)
+            WorldObject* ref = GetBaseObject();
+            if (!ref)
+                ref = unit;
+
+            ObjectList storedTargets;
+            if (!GetTargetList(e.action.sendTargetToTarget.id, ref, storedTargets))
             {
                 delete targets;
                 break;
@@ -2001,14 +2003,14 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
                 if (IsCreature(*itr))
                 {
                     if (SmartAI* ai = CAST_AI(SmartAI, (*itr)->ToCreature()->AI()))
-                        ai->GetScript()->StoreTargetList(new ObjectList(*storedTargets), e.action.sendTargetToTarget.id);   // store a copy of target list
+                        ai->GetScript()->StoreTargetList(new ObjectList(storedTargets), e.action.sendTargetToTarget.id);   // store a copy of target list
                     else
                         SF_LOG_ERROR("sql.sql", "SmartScript: Action target for SMART_ACTION_SEND_TARGET_TO_TARGET is not using SmartAI, skipping");
                 }
                 else if (IsGameObject(*itr))
                 {
                     if (SmartGameObjectAI* ai = CAST_AI(SmartGameObjectAI, (*itr)->ToGameObject()->AI()))
-                        ai->GetScript()->StoreTargetList(new ObjectList(*storedTargets), e.action.sendTargetToTarget.id);   // store a copy of target list
+                        ai->GetScript()->StoreTargetList(new ObjectList(storedTargets), e.action.sendTargetToTarget.id);   // store a copy of target list
                     else
                         SF_LOG_ERROR("sql.sql", "SmartScript: Action target for SMART_ACTION_SEND_TARGET_TO_TARGET is not using SmartGameObjectAI, skipping");
                 }
@@ -2701,9 +2703,7 @@ ObjectList* SmartScript::GetTargets(SmartScriptHolder const& e, Unit* invoker /*
         }
         case SMART_TARGET_STORED:
         {
-            ObjectListMap::iterator itr = mTargetStorage->find(e.target.stored.id);
-            if (itr != mTargetStorage->end())
-                l->assign(itr->second->begin(), itr->second->end());
+            GetTargetList(e.target.stored.id, baseObject ? baseObject : scriptTrigger, *l);
 
             return l;
         }
@@ -3719,16 +3719,26 @@ void SmartScript::StoreTargetList(ObjectList* targets, uint32 id)
     if (!targets)
         return;
 
-    if (mTargetStorage->find(id) != mTargetStorage->end())
-    {
-        // check if already stored
-        if ((*mTargetStorage)[id] == targets)
-            return;
+    StoredTargetGuids& guids = (*mTargetStorage)[id];
+    guids.clear();
+    for (ObjectList::const_iterator itr = targets->begin(); itr != targets->end(); ++itr)
+        guids.push_back((*itr)->GetGUID());
 
-        delete (*mTargetStorage)[id];
-    }
+    delete targets;
+}
 
-    (*mTargetStorage)[id] = targets;
+bool SmartScript::GetTargetList(uint32 id, WorldObject const* ref, ObjectList& targets) const
+{
+    ObjectListMap::const_iterator itr = mTargetStorage->find(id);
+    if (itr == mTargetStorage->end() || !ref || !ref->IsInWorld())
+        return false;
+
+    for (StoredTargetGuids::const_iterator guid = itr->second.begin(); guid != itr->second.end(); ++guid)
+        if (WorldObject* target = ObjectAccessor::GetWorldObject(*ref, *guid))
+            if (target->IsInWorld() && target->GetMap() == ref->GetMap())
+                targets.push_back(target);
+
+    return true;
 }
 
 void SmartScript::SetScript9(SmartScriptHolder& e, uint32 entry)

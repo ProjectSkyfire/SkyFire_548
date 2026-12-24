@@ -1347,7 +1347,8 @@ public:
 typedef UNORDERED_MAP<uint32, WayPoint*> WPPath;
 
 typedef std::list<WorldObject*> ObjectList;
-typedef UNORDERED_MAP<uint32, ObjectList*> ObjectListMap;
+typedef std::list<uint64> StoredTargetGuids;
+typedef UNORDERED_MAP<uint32, StoredTargetGuids> ObjectListMap;
 
 class SmartWaypointMgr
 {

@@ -109,13 +109,7 @@ public:
         return smart;
     }
 
-    ObjectList* GetTargetList(uint32 id)
-    {
-        ObjectListMap::iterator itr = mTargetStorage->find(id);
-        if (itr != mTargetStorage->end())
-            return (*itr).second;
-        return NULL;
-    }
+    bool GetTargetList(uint32 id, WorldObject const* ref, ObjectList& targets) const;
 
     GameObject* FindGameObjectNear(WorldObject* searchObject, uint32 guid) const
     {
