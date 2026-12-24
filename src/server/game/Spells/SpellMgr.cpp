@@ -3587,6 +3587,14 @@ void SpellMgr::LoadSpellInfoCorrections()
                 break;
                 // ENDOF ISLE OF CONQUEST SPELLS
                 //
+                // LOST CITY OF THE TOL'VIR SPELLS
+                //
+            case 84589: // Deflecting Winds
+                // Effect 0 pacifies and silences Siamat himself, so he stops casting in phase 1
+                spellInfo->Effects[EFFECT_0].Effect = 0;
+                break;
+                // ENDOF LOST CITY OF THE TOL'VIR SPELLS
+                //
             case 108055: // Remove Weapon
                 spellInfo->Effects[EFFECT_1].TargetA = SpellImplicitTargetInfo(TARGET_UNIT_CASTER);
                 break;
