@@ -1,508 +1,426 @@
 /*
-* This file is part of Project SkyFire https://www.projectskyfire.org. 
-* See LICENSE.md file for Copyright information
-*/
-
-/* ScriptData
-SDName: Boss_Teron_Gorefiend
-SD%Complete: 60
-SDComment: Requires Mind Control support for Ghosts.
-SDCategory: Black Temple
-EndScriptData */
+ * This file is part of the TrinityCore Project. See AUTHORS file for Copyright information
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
 
 #include "ScriptMgr.h"
-#include "ScriptedCreature.h"
 #include "black_temple.h"
+#include "InstanceScript.h"
+#include "MotionMaster.h"
+#include "ObjectAccessor.h"
+#include "PassiveAI.h"
+#include "Player.h"
+#include "ScriptedCreature.h"
+#include "SpellAuraEffects.h"
+#include "SpellMgr.h"
+#include "SpellScript.h"
+#include "TaskScheduler.h"
 
-enum DoomBlossom
+enum TeronTexts
 {
-    //Speech'n'sound
-    SAY_INTRO                       = 0,
-    SAY_AGGRO                       = 1,
-    SAY_SLAY                        = 2,
-    SAY_SPELL                       = 3,
-    SAY_SPECIAL                     = 4,
-    SAY_ENRAGE                      = 5,
-    SAY_DEATH                       = 6,
-
-    //Spells
-    SPELL_INCINERATE                = 40239,
-    SPELL_CRUSHING_SHADOWS          = 40243,
-    SPELL_SHADOWBOLT                = 40185,
-    SPELL_PASSIVE_SHADOWFORM        = 40326,
-    SPELL_SHADOW_OF_DEATH           = 40251,
-    SPELL_BERSERK                   = 45078,
-    SPELL_ATROPHY                   = 40327,               // Shadowy Constructs use this when they get within melee range of a player
-
-    CREATURE_DOOM_BLOSSOM           = 23123,
-    CREATURE_SHADOWY_CONSTRUCT      = 23111
+    SAY_INTRO      = 0,
+    SAY_AGGRO      = 1,
+    SAY_SLAY       = 2,
+    SAY_INCINERATE = 3,
+    SAY_BLOSSOM    = 4,
+    SAY_CRUSHING   = 5,
+    SAY_DEATH      = 6
 };
 
-class npc_doom_blossom : public CreatureScript
+enum TeronSpells
 {
-public:
-    npc_doom_blossom() : CreatureScript("npc_doom_blossom") { }
+    //Teron
+    SPELL_INCINERATE                 = 40239,
+    SPELL_CRUSHING_SHADOWS           = 40243,
+    SPELL_SHADOW_OF_DEATH            = 40251,
+    SPELL_SHADOW_OF_DEATH_REMOVE     = 41999,
+    SPELL_BERSERK                    = 45078,
+    SPELL_SUMMON_DOOM_BLOSSOM        = 40188,
 
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
+    //Doom Blossom
+    SPELL_SUMMON_BLOSSOM_MOVE_TARGET = 40186,
+    SPELL_SHADOWBOLT                 = 40185,
+
+    //Shadow Construct
+    SPELL_ATROPHY                    = 40327,
+
+    //Player
+    SPELL_SUMMON_SPIRIT              = 40266,
+    SPELL_SPIRITUAL_VENGEANCE        = 40268,
+    SPELL_POSSESS_SPIRIT_IMMUNE      = 40282,
+    SPELL_SUMMON_SKELETRON_1         = 40270,
+    SPELL_SUMMON_SKELETRON_2         = 41948,
+    SPELL_SUMMON_SKELETRON_3         = 41949,
+    SPELL_SUMMON_SKELETRON_4         = 41950,
+
+    //Vengeful Spirit
+    SPELL_SPIRIT_STRIKE              = 40325,
+    SPELL_SPIRIT_CHAINS              = 40175,
+    SPELL_SPIRIT_VOLLEY              = 40314,
+    SPELL_SPIRIT_SHIELD              = 40322,
+    SPELL_SPIRIT_LANCE               = 40157
+};
+
+enum TeronCreatures
+{
+    NPC_DOOM_BLOSSOM      = 23123,
+    NPC_SHADOWY_CONSTRUCT = 23111,
+    NPC_VENGEFUL_SPIRIT   = 23109 //Npc controlled by player
+};
+
+enum TeronEvents
+{
+    EVENT_ENRAGE = 1,
+    EVENT_INCINERATE,
+    EVENT_SUMMON_DOOM_BLOSSOM,
+    EVENT_SHADOW_DEATH,
+    EVENT_CRUSHING_SHADOWS
+};
+
+enum TeronActions
+{
+    ACTION_START_INTRO = 1
+};
+
+uint32 const SkeletronSpells[4] =
+{
+    SPELL_SUMMON_SKELETRON_1,
+    SPELL_SUMMON_SKELETRON_2,
+    SPELL_SUMMON_SKELETRON_3,
+    SPELL_SUMMON_SKELETRON_4
+};
+
+// 22871 - Teron Gorefiend
+struct boss_teron_gorefiend : public BossAI
+{
+    boss_teron_gorefiend(Creature* creature) : BossAI(creature, DATA_TERON_GOREFIEND), _introDone(false) { }
+
+    void EnterCombat(Unit* /*who*/) OVERRIDE
     {
-        return new npc_doom_blossomAI(creature);
+        _EnterCombat();
+        Talk(SAY_AGGRO);
+        events.ScheduleEvent(EVENT_ENRAGE, 10min);
+        events.ScheduleEvent(EVENT_INCINERATE, 12s);
+        events.ScheduleEvent(EVENT_SUMMON_DOOM_BLOSSOM, 8s);
+        events.ScheduleEvent(EVENT_SHADOW_DEATH, 8s);
+        events.ScheduleEvent(EVENT_CRUSHING_SHADOWS, 18s);
     }
 
-    struct npc_doom_blossomAI : public ScriptedAI
+    void EnterEvadeMode() OVERRIDE
     {
-        npc_doom_blossomAI(Creature* creature) : ScriptedAI(creature) { }
+        DoCast(SPELL_SHADOW_OF_DEATH_REMOVE);
+        summons.DespawnAll();
+        _DespawnAtEvade();
+    }
 
-        uint32 CheckTeronTimer;
-        uint32 ShadowBoltTimer;
-        uint64 TeronGUID;
-
-        void Reset() OVERRIDE
+    void DoAction(int32 action) OVERRIDE
+    {
+        if (action == ACTION_START_INTRO && me->IsAlive() && !_introDone)
         {
-            CheckTeronTimer = 5000;
-            ShadowBoltTimer = 12000;
-            TeronGUID = 0;
+            _introDone = true;
+            Talk(SAY_INTRO);
+        }
+    }
+
+    void KilledUnit(Unit* victim) OVERRIDE
+    {
+        if (victim->GetTypeId() == TypeID::TYPEID_PLAYER)
+            Talk(SAY_SLAY);
+    }
+
+    void JustDied(Unit* /*killer*/) OVERRIDE
+    {
+        Talk(SAY_DEATH);
+        DoCast(SPELL_SHADOW_OF_DEATH_REMOVE);
+        _JustDied();
+    }
+
+    void UpdateAI(uint32 diff) OVERRIDE
+    {
+        if (!UpdateVictim())
+            return;
+
+        events.Update(diff);
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        while (uint32 eventId = events.ExecuteEvent())
+        {
+            switch (eventId)
+            {
+                case EVENT_ENRAGE:
+                    DoCast(SPELL_BERSERK);
+                    break;
+                case EVENT_INCINERATE:
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
+                        DoCast(target, SPELL_INCINERATE);
+                    Talk(SAY_INCINERATE);
+                    events.Repeat(12s, 20s);
+                    break;
+                case EVENT_SUMMON_DOOM_BLOSSOM:
+                    DoCastSelf(SPELL_SUMMON_DOOM_BLOSSOM, true);
+                    Talk(SAY_BLOSSOM);
+                    events.Repeat(30s, 40s);
+                    break;
+                case EVENT_SHADOW_DEATH:
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 100.0f, true, -SPELL_SPIRITUAL_VENGEANCE))
+                        DoCast(target, SPELL_SHADOW_OF_DEATH);
+                    events.Repeat(30s, 35s);
+                    break;
+                case EVENT_CRUSHING_SHADOWS:
+                    DoCastSelf(SPELL_CRUSHING_SHADOWS, { SPELLVALUE_MAX_TARGETS, 5 });
+                    Talk(SAY_CRUSHING);
+                    events.Repeat(18s, 30s);
+                    break;
+                default:
+                    break;
+            }
+
+            if (me->HasUnitState(UNIT_STATE_CASTING))
+                return;
         }
 
-        void EnterCombat(Unit* /*who*/) OVERRIDE { }
-        void AttackStart(Unit* /*who*/) OVERRIDE { }
-        void MoveInLineOfSight(Unit* /*who*/) OVERRIDE { }
+        DoMeleeAttackIfReady();
+    }
 
+private:
+    bool _introDone;
+};
 
-        void Despawn()
+// 23123 - Doom Blossom
+struct npc_doom_blossom : public NullCreatureAI
+{
+    npc_doom_blossom(Creature* creature) : NullCreatureAI(creature), _instance(me->GetInstanceScript()) { }
+
+    void Reset() OVERRIDE
+    {
+        /* Workaround - Until SMSG_SET_PLAY_HOVER_ANIM be implemented */
+        Position pos;
+        pos.Relocate(me);
+        pos.m_positionZ += 8.0f;
+        me->GetMotionMaster()->MoveTakeoff(0, pos);
+
+        DoCast(SPELL_SUMMON_BLOSSOM_MOVE_TARGET);
+        _scheduler.CancelAll();
+        DoZoneInCombat();
+        _scheduler.Schedule(12s, [this](TaskContext shadowBolt)
         {
-            me->DealDamage(me, me->GetHealth(), NULL, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, NULL, false);
-            me->RemoveCorpse();
-        }
+            if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
+                DoCast(target, SPELL_SHADOWBOLT);
 
-        void UpdateAI(uint32 diff) OVERRIDE
+            shadowBolt.Repeat(2s);
+        });
+    }
+
+    void UpdateAI(uint32 diff) OVERRIDE
+    {
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        _scheduler.Update(diff);
+    }
+
+private:
+    TaskScheduler _scheduler;
+    InstanceScript* _instance;
+};
+
+// 23111 - Shadowy Construct
+struct npc_shadowy_construct : public ScriptedAI
+{
+    npc_shadowy_construct(Creature* creature) : ScriptedAI(creature), _instance(creature->GetInstanceScript()), targetGUID(0) { }
+
+    void Reset() OVERRIDE
+    {
+        if (_instance->GetBossState(DATA_TERON_GOREFIEND) != IN_PROGRESS)
         {
-            if (CheckTeronTimer <= diff)
-            {
-                if (TeronGUID)
-                {
-                    DoZoneInCombat();
-
-                    Creature* Teron = (Unit::GetCreature((*me), TeronGUID));
-                    if ((Teron) && (!Teron->IsAlive() || Teron->IsInEvadeMode()))
-                        Despawn();
-                }
-                else
-                    Despawn();
-
-                CheckTeronTimer = 5000;
-            } else CheckTeronTimer -= diff;
-
-            if (ShadowBoltTimer < diff && me->IsInCombat())
-            {
-                DoCast(SelectTarget(SELECT_TARGET_RANDOM, 0), SPELL_SHADOWBOLT);
-                ShadowBoltTimer = 10000;
-            } else ShadowBoltTimer -= diff;
+            me->DespawnOrUnsummon();
             return;
         }
 
-        void SetTeronGUID(uint64 guid)
+        targetGUID = 0;
+        _scheduler.CancelAll();
+        _scheduler.Schedule(12s, [this](TaskContext atrophy)
         {
-            TeronGUID = guid;
-        }
-    };
-};
+            DoCastVictim(SPELL_ATROPHY);
+            atrophy.Repeat(10s, 12s);
+        });
+        _scheduler.Schedule(200ms, [this](TaskContext checkPlayer)
+        {
+            if (Unit* target = ObjectAccessor::GetUnit(*me, targetGUID))
+            {
+                if (!target->IsAlive() || !me->CanCreatureAttack(target))
+                    SelectNewTarget();
+            }
+            else
+                SelectNewTarget();
 
-class npc_shadowy_construct : public CreatureScript
-{
-public:
-    npc_shadowy_construct() : CreatureScript("npc_shadowy_construct") { }
+            checkPlayer.Repeat(1s);
+        });
 
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
-    {
-        return new npc_shadowy_constructAI(creature);
+        if (Creature* teron = _instance->GetCreature(DATA_TERON_GOREFIEND))
+            teron->AI()->JustSummoned(me);
+
+        SelectNewTarget();
     }
 
-    struct npc_shadowy_constructAI : public ScriptedAI
+    void UpdateAI(uint32 diff) OVERRIDE
     {
-        npc_shadowy_constructAI(Creature* creature) : ScriptedAI(creature) { }
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
 
-        uint64 GhostGUID;
-        uint64 TeronGUID;
-
-        uint32 CheckPlayerTimer;
-        uint32 CheckTeronTimer;
-
-        void Reset() OVERRIDE
+        _scheduler.Update(diff, [this]
         {
-            GhostGUID = 0;
-            TeronGUID = 0;
-
-            CheckPlayerTimer = 2000;
-            CheckTeronTimer = 5000;
-        }
-
-        void EnterCombat(Unit* /*who*/) OVERRIDE { }
-
-        void MoveInLineOfSight(Unit* who) OVERRIDE
-
-        {
-            if (!who || (!who->IsAlive()) || (who->GetGUID() == GhostGUID))
-                return;
-
-            ScriptedAI::MoveInLineOfSight(who);
-        }
-
-    /* Comment it out for now. NOTE TO FUTURE DEV: UNCOMMENT THIS OUT ONLY AFTER MIND CONTROL IS IMPLEMENTED
-        void DamageTaken(Unit* done_by, uint32 &damage) OVERRIDE
-        {
-            if (done_by->GetGUID() != GhostGUID)
-            damage = 0;                                         // Only the ghost can deal damage.
-        }
-     */
-
-        void CheckPlayers()
-        {
-            ThreatContainer::StorageType const &threatlist = me->getThreatManager().getThreatList();
-            if (threatlist.empty())
-                return;                                         // No threat list. Don't continue.
-            ThreatContainer::StorageType::const_iterator itr = threatlist.begin();
-            std::list<Unit*> targets;
-            for (; itr != threatlist.end(); ++itr)
-            {
-                Unit* unit = Unit::GetUnit(*me, (*itr)->getUnitGuid());
-                if (unit && unit->IsAlive())
-                    targets.push_back(unit);
-            }
-            targets.sort(Skyfire::ObjectDistanceOrderPred(me));
-            Unit* target = targets.front();
-            if (target && me->IsWithinDistInMap(target, me->GetAttackDistance(target)))
-            {
-                DoCast(target, SPELL_ATROPHY);
-                me->AI()->AttackStart(target);
-            }
-        }
-
-        void UpdateAI(uint32 diff) OVERRIDE
-        {
-            if (CheckPlayerTimer <= diff)
-            {
-                CheckPlayers();
-                CheckPlayerTimer = 3000;
-            } else CheckPlayerTimer -= diff;
-
-            if (CheckTeronTimer <= diff)
-            {
-                Creature* Teron = (Unit::GetCreature((*me), TeronGUID));
-                if (!Teron || !Teron->IsAlive() || Teron->IsInEvadeMode())
-                    me->DealDamage(me, me->GetHealth(), NULL, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, NULL, false);
-
-                CheckTeronTimer = 5000;
-            } else CheckTeronTimer -= diff;
-        }
-    };
-};
-
-class boss_teron_gorefiend : public CreatureScript
-{
-public:
-    boss_teron_gorefiend() : CreatureScript("boss_teron_gorefiend") { }
-
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
-    {
-        return new boss_teron_gorefiendAI(creature);
-    }
-
-    struct boss_teron_gorefiendAI : public ScriptedAI
-    {
-        boss_teron_gorefiendAI(Creature* creature) : ScriptedAI(creature)
-        {
-            instance = creature->GetInstanceScript();
-        }
-
-        InstanceScript* instance;
-
-        uint32 IncinerateTimer;
-        uint32 SummonDoomBlossomTimer;
-        uint32 EnrageTimer;
-        uint32 CrushingShadowsTimer;
-        uint32 ShadowOfDeathTimer;
-        uint32 SummonShadowsTimer;
-        uint32 RandomYellTimer;
-        uint32 AggroTimer;
-
-        uint64 AggroTargetGUID;
-        uint64 GhostGUID;                                       // Player that gets killed by Shadow of Death and gets turned into a ghost
-
-        bool Intro;
-        bool Done;
-
-        void Reset() OVERRIDE
-        {
-            if (instance)
-                instance->SetBossState(DATA_TERON_GOREFIEND, NOT_STARTED);
-
-            IncinerateTimer = urand(20000, 31000);
-            SummonDoomBlossomTimer = 12000;
-            EnrageTimer = 600000;
-            CrushingShadowsTimer = 22000;
-            SummonShadowsTimer = 60000;
-            RandomYellTimer = 50000;
-
-            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-            // Start off unattackable so that the intro is done properly
-            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
-
-            AggroTimer = 20000;
-            AggroTargetGUID = 0;
-            Intro = false;
-            Done = false;
-        }
-
-        void EnterCombat(Unit* /*who*/) OVERRIDE { }
-
-        void MoveInLineOfSight(Unit* who) OVERRIDE
-
-        {
-            if (!Intro && who->GetTypeId() == TypeID::TYPEID_PLAYER && me->CanCreatureAttack(who))
-            {
-                if (me->IsWithinDistInMap(who, VISIBLE_RANGE) && me->IsWithinLOSInMap(who))
-                {
-                    if (instance)
-                        instance->SetBossState(DATA_TERON_GOREFIEND, IN_PROGRESS);
-
-                    me->GetMotionMaster()->Clear(false);
-                    me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-                    Talk(SAY_INTRO);
-                    me->SetUInt32Value(UNIT_FIELD_NPC_EMOTESTATE, EMOTE_STATE_TALK);
-                    AggroTargetGUID = who->GetGUID();
-                    Intro = true;
-                }
-            }
-            if (Done)
-                ScriptedAI::MoveInLineOfSight(who);
-        }
-
-        void KilledUnit(Unit* /*victim*/) OVERRIDE
-        {
-            Talk(SAY_SLAY);
-        }
-
-        void JustDied(Unit* /*killer*/) OVERRIDE
-        {
-            if (instance)
-                instance->SetBossState(DATA_TERON_GOREFIEND, DONE);
-
-            Talk(SAY_DEATH);
-        }
-
-        float CalculateRandomLocation(float Loc, uint32 radius)
-        {
-            float coord = Loc;
-            switch (urand(0, 1))
-            {
-                case 0:
-                    coord += rand()%radius;
-                    break;
-                case 1:
-                    coord -= rand()%radius;
-                    break;
-            }
-            return coord;
-        }
-
-        void SetThreatList(Creature* blossom)
-        {
-            if (!blossom)
-                return;
-
-            ThreatContainer::StorageType const &threatlist = me->getThreatManager().getThreatList();
-            ThreatContainer::StorageType::const_iterator i = threatlist.begin();
-            for (i = threatlist.begin(); i != threatlist.end(); ++i)
-            {
-                Unit* unit = Unit::GetUnit(*me, (*i)->getUnitGuid());
-                if (unit && unit->IsAlive())
-                {
-                    float threat = DoGetThreat(unit);
-                    blossom->AddThreat(unit, threat);
-                }
-            }
-        }
-
-        void MindControlGhost()
-        {
-            /************************************************************************/
-            /** NOTE FOR FUTURE DEVELOPER: PROPERLY IMPLEMENT THE GHOST PORTION *****/
-            /**  ONLY AFTER SkyFire FULLY IMPLEMENTS MIND CONTROL ABILITIES      *****/
-            /**   THE CURRENT CODE IN THIS FUNCTION IS ONLY THE BEGINNING OF    *****/
-            /**    WHAT IS FULLY NECESSARY FOR GOREFIEND TO BE 100% COMPLETE    *****/
-            /************************************************************************/
-
-            Unit* ghost = NULL;
-            if (GhostGUID)
-                ghost = Unit::GetUnit(*me, GhostGUID);
-            if (ghost && ghost->IsAlive() && ghost->HasAura(SPELL_SHADOW_OF_DEATH))
-            {
-                /*float x, y, z;
-                ghost->GetPosition(x, y, z);
-                if (Creature* control = me->SummonCreature(CREATURE_GHOST, x, y, z, 0, TEMPSUMMON_TIMED_DESAWN, 30000))
-                {
-                    if (Player* player = ghost->ToPlayer())
-                        player->Possess(control);
-                    ghost->DealDamage(ghost, ghost->GetHealth(), NULL, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, NULL,
-                false);
-                }*/
-                for (uint8 i = 0; i < 4; ++i)
-                {
-                    Creature* Construct = NULL;
-                    float X = CalculateRandomLocation(ghost->GetPositionX(), 10);
-                    float Y = CalculateRandomLocation(ghost->GetPositionY(), 10);
-                    Construct = me->SummonCreature(CREATURE_SHADOWY_CONSTRUCT, X, Y, ghost->GetPositionZ(), 0, TempSummonType::TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 45000);
-                    if (Construct)
-                    {
-                        Construct->CastSpell(Construct, SPELL_PASSIVE_SHADOWFORM, true);
-                        SetThreatList(Construct);               // Use same function as Doom Blossom to set Threat List.
-                        CAST_AI(npc_shadowy_construct::npc_shadowy_constructAI, Construct->AI())->GhostGUID = GhostGUID;
-                        Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1);
-                        if (!target)                             // someone's trying to solo.
-                            target = me->GetVictim();
-
-                        if (target)
-                            Construct->GetMotionMaster()->MoveChase(target);
-                    }
-                }
-            }
-        }
-
-        void UpdateAI(uint32 diff) OVERRIDE
-        {
-            if (Intro && !Done)
-            {
-                if (AggroTimer <= diff)
-                {
-                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
-                    Talk(SAY_AGGRO);
-                    me->SetUInt32Value(UNIT_FIELD_NPC_EMOTESTATE, EMOTE_STATE_NONE);
-                    Done = true;
-                    if (AggroTargetGUID)
-                    {
-                        Unit* unit = Unit::GetUnit(*me, AggroTargetGUID);
-                        if (unit)
-                            AttackStart(unit);
-
-                        DoZoneInCombat();
-                    }
-                    else
-                    {
-                        EnterEvadeMode();
-                        return;
-                    }
-                } else AggroTimer -= diff;
-            }
-
-            if (!UpdateVictim() || !Done)
-                return;
-
-            if (SummonShadowsTimer <= diff)
-            {
-                //MindControlGhost();
-
-                for (uint8 i = 0; i < 2; ++i)
-                {
-                    Creature* Shadow = NULL;
-                    float X = CalculateRandomLocation(me->GetPositionX(), 10);
-                    Shadow = me->SummonCreature(CREATURE_SHADOWY_CONSTRUCT, X, me->GetPositionY(), me->GetPositionZ(), 0, TempSummonType::TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 0);
-                    if (Shadow)
-                    {
-                        Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1);
-                        if (!target)
-                            target = me->GetVictim();
-
-                        if (target)
-                            Shadow->AI()->AttackStart(target);
-                    }
-                }
-                SummonShadowsTimer = 60000;
-            } else SummonShadowsTimer -= diff;
-
-            if (SummonDoomBlossomTimer <= diff)
-            {
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                {
-                    float X = CalculateRandomLocation(target->GetPositionX(), 20);
-                    float Y = CalculateRandomLocation(target->GetPositionY(), 20);
-                    float Z = target->GetPositionZ();
-                    Z = me->GetMap()->GetHeight(me->GetPhaseMask(), X, Y, Z);
-                    Creature* DoomBlossom = me->SummonCreature(CREATURE_DOOM_BLOSSOM, X, Y, Z, 0, TempSummonType::TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 20000);
-                    if (DoomBlossom)
-                    {
-                        DoomBlossom->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-                        DoomBlossom->setFaction(me->getFaction());
-                        DoomBlossom->AddThreat(target, 1.0f);
-                        CAST_AI(npc_doom_blossom::npc_doom_blossomAI, DoomBlossom->AI())->SetTeronGUID(me->GetGUID());
-                        target->CombatStart(DoomBlossom);
-                        SetThreatList(DoomBlossom);
-                        SummonDoomBlossomTimer = 35000;
-                    }
-                }
-            } else SummonDoomBlossomTimer -= diff;
-
-            if (IncinerateTimer <= diff)
-            {
-                Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1);
-                if (!target)
-                    target = me->GetVictim();
-
-                if (target)
-                {
-                    Talk(SAY_SPECIAL);
-                    DoCast(target, SPELL_INCINERATE);
-                    IncinerateTimer = urand(20, 51) * 1000;
-                }
-            } else IncinerateTimer -= diff;
-
-            if (CrushingShadowsTimer <= diff)
-            {
-                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                    DoCast(target, SPELL_CRUSHING_SHADOWS);
-                CrushingShadowsTimer = urand(10, 26) * 1000;
-            } else CrushingShadowsTimer -= diff;
-
-            /*** NOTE FOR FUTURE DEV: UNCOMMENT BELOW ONLY IF MIND CONTROL IS FULLY IMPLEMENTED **/
-            /*if (ShadowOfDeathTimer <= diff)
-            {
-                Unit* target = SelectUnit(SELECT_TARGET_RANDOM, 1);
-
-                if (!target)
-                   target = me->GetVictim();
-
-                if (target && target->IsAlive() && target->GetTypeId() == TYPEID_PLAYER)
-                {
-                    DoCast(target, SPELL_SHADOW_OF_DEATH);
-                    GhostGUID = target->GetGUID();
-                    ShadowOfDeathTimer = 30000;
-                    SummonShadowsTimer = 53000; // Make it VERY close but slightly less so that we can check if the aura is still on the player
-                }
-            } else ShadowOfDeathTimer -= diff;*/
-
-            if (RandomYellTimer <= diff)
-            {
-                Talk(SAY_SPELL);
-                RandomYellTimer = urand(50, 101) * 1000;
-            } else RandomYellTimer -= diff;
-
-            if (!me->HasAura(SPELL_BERSERK))
-            {
-                if (EnrageTimer <= diff)
-            {
-                DoCast(me, SPELL_BERSERK);
-                Talk(SAY_ENRAGE);
-            } else EnrageTimer -= diff;
-            }
-
             DoMeleeAttackIfReady();
+        });
+    }
+
+    void SelectNewTarget()
+    {
+        if (Creature* teron = _instance->GetCreature(DATA_TERON_GOREFIEND))
+        {
+            Unit* target = teron->AI()->SelectTarget(SELECT_TARGET_RANDOM, 0, 100.0f, true, -SPELL_SPIRITUAL_VENGEANCE);
+            // He should target Vengeful Spirits only if has no other player available
+            if (!target)
+                target = teron->AI()->SelectTarget(SELECT_TARGET_RANDOM, 0);
+
+            if (target)
+            {
+                DoResetThreat();
+                AttackStart(target);
+                me->AddThreat(target, 1000000.0f);
+                targetGUID = target->GetGUID();
+            }
         }
-    };
+    }
+
+private:
+    TaskScheduler _scheduler;
+    InstanceScript* _instance;
+    uint64 targetGUID;
+};
+
+// 40251 - Shadow of Death
+class spell_teron_gorefiend_shadow_of_death : public AuraScript
+{
+    PrepareAuraScript(spell_teron_gorefiend_shadow_of_death);
+
+    bool Validate(SpellInfo const* /*spell*/) OVERRIDE
+    {
+        return sSpellMgr->GetSpellInfo(SPELL_SUMMON_SPIRIT)
+            && sSpellMgr->GetSpellInfo(SPELL_POSSESS_SPIRIT_IMMUNE)
+            && sSpellMgr->GetSpellInfo(SPELL_SPIRITUAL_VENGEANCE)
+            && sSpellMgr->GetSpellInfo(SPELL_SUMMON_SKELETRON_1)
+            && sSpellMgr->GetSpellInfo(SPELL_SUMMON_SKELETRON_2)
+            && sSpellMgr->GetSpellInfo(SPELL_SUMMON_SKELETRON_3)
+            && sSpellMgr->GetSpellInfo(SPELL_SUMMON_SKELETRON_4);
+    }
+
+    void Absorb(AuraEffect* /*aurEff*/, DamageInfo& /*dmgInfo*/, uint32& /*absorbAmount*/)
+    {
+        PreventDefaultAction();
+    }
+
+    void OnRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        if (GetTargetApplication()->GetRemoveMode() == AURA_REMOVE_BY_EXPIRE)
+        {
+            Unit* target = GetTarget();
+            target->CastSpell(target, SPELL_SUMMON_SPIRIT, true);
+
+            for (uint8 i = 0; i < 4; ++i)
+                target->CastSpell(target, SkeletronSpells[i], true);
+
+            target->CastSpell(target, SPELL_POSSESS_SPIRIT_IMMUNE, true);
+            target->CastSpell(target, SPELL_SPIRITUAL_VENGEANCE, true);
+        }
+    }
+
+    void Register() OVERRIDE
+    {
+        OnEffectAbsorb += AuraEffectAbsorbFn(spell_teron_gorefiend_shadow_of_death::Absorb, EFFECT_0);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_teron_gorefiend_shadow_of_death::OnRemove, EFFECT_1, SPELL_AURA_OVERRIDE_CLASS_SCRIPTS, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 40268 - Spiritual Vengeance
+class spell_teron_gorefiend_spiritual_vengeance : public AuraScript
+{
+    PrepareAuraScript(spell_teron_gorefiend_spiritual_vengeance);
+
+    void OnRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+    {
+        GetTarget()->Kill(GetTarget());
+    }
+
+    void Register() OVERRIDE
+    {
+        AfterEffectRemove += AuraEffectRemoveFn(spell_teron_gorefiend_spiritual_vengeance::OnRemove, EFFECT_0, SPELL_AURA_MOD_POSSESS, AURA_EFFECT_HANDLE_REAL);
+    }
+};
+
+// 41999 - Shadow of Death Remove
+class spell_teron_gorefiend_shadow_of_death_remove : public SpellScript
+{
+    PrepareSpellScript(spell_teron_gorefiend_shadow_of_death_remove);
+
+    bool Validate(SpellInfo const* /*spell*/) OVERRIDE
+    {
+        return sSpellMgr->GetSpellInfo(SPELL_SHADOW_OF_DEATH)
+            && sSpellMgr->GetSpellInfo(SPELL_POSSESS_SPIRIT_IMMUNE)
+            && sSpellMgr->GetSpellInfo(SPELL_SPIRITUAL_VENGEANCE);
+    }
+
+    void RemoveAuras()
+    {
+        Unit* target = GetHitUnit();
+
+        target->RemoveAurasDueToSpell(SPELL_POSSESS_SPIRIT_IMMUNE);
+        target->RemoveAurasDueToSpell(SPELL_SPIRITUAL_VENGEANCE);
+        target->RemoveAurasDueToSpell(SPELL_SHADOW_OF_DEATH);
+    }
+
+    void Register() OVERRIDE
+    {
+        OnHit += SpellHitFn(spell_teron_gorefiend_shadow_of_death_remove::RemoveAuras);
+    }
+};
+
+class at_teron_gorefiend_entrance : public AreaTriggerScript
+{
+public:
+    at_teron_gorefiend_entrance() : AreaTriggerScript("at_teron_gorefiend_entrance") { }
+
+    bool OnTrigger(Player* player, AreaTriggerEntry const* /*areaTrigger*/) OVERRIDE
+    {
+        if (InstanceScript* instance = player->GetInstanceScript())
+            if (Creature* teron = instance->GetCreature(DATA_TERON_GOREFIEND))
+                teron->AI()->DoAction(ACTION_START_INTRO);
+
+        return true;
+    }
 };
 
 void AddSC_boss_teron_gorefiend()
 {
-    new npc_doom_blossom();
-    new npc_shadowy_construct();
-    new boss_teron_gorefiend();
+    RegisterBlackTempleCreatureAI(boss_teron_gorefiend);
+    RegisterBlackTempleCreatureAI(npc_doom_blossom);
+    RegisterBlackTempleCreatureAI(npc_shadowy_construct);
+    RegisterAuraScript(spell_teron_gorefiend_shadow_of_death);
+    RegisterAuraScript(spell_teron_gorefiend_spiritual_vengeance);
+    RegisterSpellScript(spell_teron_gorefiend_shadow_of_death_remove);
+    new at_teron_gorefiend_entrance();
 }

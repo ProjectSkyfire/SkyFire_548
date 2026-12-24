@@ -437,6 +437,25 @@ enum TriggerCastFlags
     TRIGGERED_FULL_MASK = 0xFFFFFFFF
 };
 
+// Extra arguments of a spell cast, in the form TrinityCore's encounter scripts pass them.
+struct CastSpellExtraArgs
+{
+    CastSpellExtraArgs() { }
+    CastSpellExtraArgs(bool triggered) : TriggerFlags(triggered ? TRIGGERED_FULL_MASK : TRIGGERED_NONE) { }
+    CastSpellExtraArgs(TriggerCastFlags trigger) : TriggerFlags(trigger) { }
+    CastSpellExtraArgs(AuraEffect const* eff) : TriggerFlags(TRIGGERED_FULL_MASK), TriggeringAura(eff) { }
+    CastSpellExtraArgs(SpellValueMod mod, int32 val) { SpellValueOverrides.AddSpellMod(mod, val); }
+
+    CastSpellExtraArgs& AddSpellMod(SpellValueMod mod, int32 val) { SpellValueOverrides.AddSpellMod(mod, val); return *this; }
+    CastSpellExtraArgs& AddSpellBP0(int32 val) { return AddSpellMod(SPELLVALUE_BASE_POINT0, val); }
+
+    TriggerCastFlags TriggerFlags = TRIGGERED_NONE;
+    Item* CastItem = NULL;
+    AuraEffect const* TriggeringAura = NULL;
+    uint64 OriginalCaster = 0;
+    CustomSpellValues SpellValueOverrides;
+};
+
 enum UnitMods
 {
     UNIT_MOD_STAT_STRENGTH,                                 // UNIT_MOD_STAT_STRENGTH..UNIT_MOD_STAT_SPIRIT must be in existed order, it's accessed by index values of Stats enum.
@@ -1970,6 +1989,7 @@ public:
     void CastSpell(SpellCastTargets const& targets, SpellInfo const* spellInfo, CustomSpellValues const* value, TriggerCastFlags triggerFlags = TRIGGERED_NONE, Item* castItem = NULL, AuraEffect const* triggeredByAura = NULL, uint64 originalCaster = 0);
     void CastSpell(Unit* victim, uint32 spellId, bool triggered, Item* castItem = NULL, AuraEffect const* triggeredByAura = NULL, uint64 originalCaster = 0);
     void CastSpell(Unit* victim, uint32 spellId, TriggerCastFlags triggerFlags = TRIGGERED_NONE, Item* castItem = NULL, AuraEffect const* triggeredByAura = NULL, uint64 originalCaster = 0);
+    void CastSpell(Unit* victim, uint32 spellId, CastSpellExtraArgs const& args);
     void CastSpell(Unit* victim, SpellInfo const* spellInfo, bool triggered, Item* castItem = NULL, AuraEffect const* triggeredByAura = NULL, uint64 originalCaster = 0);
     void CastSpell(Unit* victim, SpellInfo const* spellInfo, TriggerCastFlags triggerFlags = TRIGGERED_NONE, Item* castItem = NULL, AuraEffect const* triggeredByAura = NULL, uint64 originalCaster = 0);
     void CastSpell(float x, float y, float z, uint32 spellId, bool triggered, Item* castItem = NULL, AuraEffect const* triggeredByAura = NULL, uint64 originalCaster = 0);
