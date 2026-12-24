@@ -71,6 +71,7 @@ enum ShamanSpells
     SPELL_SHAMAN_GLYPH_OF_LIGHTNING_SHIELD_MOD  = 142912,
     SPELL_SHAMAN_GLYPH_OF_PURGING               = 147762,
     SPELL_SHAMAN_GLYPH_OF_SHAMANISTIC_RAGE      = 63280,
+    SPELL_SHAMAN_GLYPH_OF_SPIRIT_WOLF           = 147770,
 
     SPELL_SHAMAN_GLYPH_OF_THUNDERSTORM          = 62132,
     SPELL_SHAMAN_GROUNDING_TOTEM_EFFECT         = 8178,
@@ -1110,6 +1111,37 @@ public:
     SpellScript* GetSpellScript() const OVERRIDE
     {
         return new spell_sha_glyph_of_lakestrider_SpellScript();
+    }
+};
+
+// 2645 - Ghost Wolf
+class spell_sha_glyph_of_spirit_wolf : public SpellScriptLoader
+{
+public:
+    spell_sha_glyph_of_spirit_wolf() : SpellScriptLoader("spell_sha_glyph_of_spirit_wolf") { }
+
+    class spell_sha_glyph_of_spirit_wolf_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_sha_glyph_of_spirit_wolf_SpellScript);
+
+        SpellCastResult CheckCast()
+        {
+            // Ghost Wolf is flagged as castable while dead in the spell data, only the glyph allows it
+            if (!GetCaster()->IsAlive() && !GetCaster()->HasAura(SPELL_SHAMAN_GLYPH_OF_SPIRIT_WOLF))
+                return SpellCastResult::SPELL_FAILED_CASTER_DEAD;
+
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+
+        void Register() OVERRIDE
+        {
+            OnCheckCast += SpellCheckCastFn(spell_sha_glyph_of_spirit_wolf_SpellScript::CheckCast);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_sha_glyph_of_spirit_wolf_SpellScript();
     }
 };
 
@@ -3935,6 +3967,7 @@ void AddSC_shaman_spell_scripts()
     new spell_sha_glyph_of_lakestrider();
     new spell_sha_glyph_of_purging();
     new spell_sha_glyph_of_shamanistic_rage();
+    new spell_sha_glyph_of_spirit_wolf();
     new spell_sha_healing_rain();
     new spell_sha_healing_stream();
     new spell_sha_heroism();
