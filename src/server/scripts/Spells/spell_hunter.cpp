@@ -3877,11 +3877,52 @@ class sat_hun_flare : public IAreaTriggerAura
     }
 };
 
+// 120361 - Barrage damage
+class spell_hun_barrage : public SpellScriptLoader
+{
+public:
+    spell_hun_barrage() : SpellScriptLoader("spell_hun_barrage") { }
+
+    class spell_hun_barrage_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_hun_barrage_SpellScript);
+
+        void GetMainTarget(SpellEffIndex /*effIndex*/)
+        {
+            if (Unit* target = GetHitUnit())
+                _mainTarget = target->GetGUID();
+        }
+
+        // Targets other than the one the effect aims at take half the damage
+        void HandleHit()
+        {
+            if (Unit* target = GetHitUnit())
+                if (target->GetGUID() != _mainTarget)
+                    SetHitDamage(GetHitDamage() / 2);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectLaunchTarget += SpellEffectFn(spell_hun_barrage_SpellScript::GetMainTarget, EFFECT_0, SPELL_EFFECT_DUMMY);
+            OnHit += SpellHitFn(spell_hun_barrage_SpellScript::HandleHit);
+        }
+
+    private:
+        uint64 _mainTarget = 0;
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_hun_barrage_SpellScript();
+    }
+};
+
 void AddSC_hunter_spell_scripts()
 {
     new spell_hun_a_murder_of_crows();
     new spell_hun_chimera_shot();
     new spell_hun_cobra_shot();
+    new spell_hun_barrage();
     new spell_hun_dire_beast();
     new spell_hun_fire();
 
