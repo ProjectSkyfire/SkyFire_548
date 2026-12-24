@@ -9,6 +9,8 @@
 #include "Player.h"
 #include "TemporarySummon.h"
 #include "CombatAI.h"
+#include "Map.h"
+#include "Transport.h"
 
 /*######
 ## npc_arete
@@ -1128,6 +1130,77 @@ class npc_morbidus : public CreatureScript
         }
 };
 
+/*######
+## npc_icecrown_gunship_ferry
+######*/
+
+enum GunshipFerry
+{
+    NPC_OFFICER_VAN_ROSSEM  = 31081,
+    NPC_SKY_REAVER_KLUM     = 31085,
+
+    GO_THE_SKYBREAKER       = 192242,
+    GO_ORGRIMS_HAMMER       = 192241,
+
+    MENU_VAN_ROSSEM         = 10025,
+    MENU_SKY_REAVER_KLUM    = 10026
+};
+
+// Deck offsets where the crew of each ship stands, a little above the planks
+Position const SkybreakerDeck = { 6.2f, 0.0f, 20.9f, 0.0f };
+Position const OrgrimsHammerDeck = { 7.5f, -0.2f, 34.7f, 0.0f };
+
+class npc_icecrown_gunship_ferry : public CreatureScript
+{
+    public:
+        npc_icecrown_gunship_ferry() : CreatureScript("npc_icecrown_gunship_ferry") { }
+
+        struct npc_icecrown_gunship_ferryAI : public ScriptedAI
+        {
+            npc_icecrown_gunship_ferryAI(Creature* creature) : ScriptedAI(creature) { }
+
+            void sGossipSelect(Player* player, uint32 menuId, uint32 /*gossipListId*/) OVERRIDE
+            {
+                if (menuId != MENU_VAN_ROSSEM && menuId != MENU_SKY_REAVER_KLUM)
+                    return;
+
+                if (menuId != player->PlayerTalkClass->GetGossipMenu().GetMenuId())
+                    return;
+
+                player->CLOSE_GOSSIP_MENU();
+
+                bool alliance = me->GetEntry() == NPC_OFFICER_VAN_ROSSEM;
+                uint32 shipEntry = alliance ? GO_THE_SKYBREAKER : GO_ORGRIMS_HAMMER;
+                Position const& deck = alliance ? SkybreakerDeck : OrgrimsHammerDeck;
+
+                for (Transport* ship : player->GetMap()->GetTransports())
+                {
+                    if (ship->GetEntry() != shipEntry)
+                        continue;
+
+                    // Join the ship first so the teleport keeps the player on it and lands on the moving deck
+                    float x = deck.GetPositionX();
+                    float y = deck.GetPositionY();
+                    float z = deck.GetPositionZ();
+                    float o = deck.GetOrientation();
+                    if (Transport* oldShip = player->GetTransport())
+                        oldShip->RemovePassenger(player);
+
+                    player->m_movementInfo.transport.pos.Relocate(x, y, z, o);
+                    ship->AddPassenger(player);
+                    ship->CalculatePassengerPosition(x, y, z, &o);
+                    player->TeleportTo(player->GetMapId(), x, y, z, o, TELE_TO_NOT_LEAVE_TRANSPORT);
+                    break;
+                }
+            }
+        };
+
+        CreatureAI* GetAI(Creature* creature) const OVERRIDE
+        {
+            return new npc_icecrown_gunship_ferryAI(creature);
+        }
+};
+
 void AddSC_icecrown()
 {
     new npc_arete;
@@ -1140,4 +1213,5 @@ void AddSC_icecrown()
     new npc_frostbrood_skytalon();
     new npc_margrave_dhakar();
     new npc_morbidus();
+    new npc_icecrown_gunship_ferry();
 }
