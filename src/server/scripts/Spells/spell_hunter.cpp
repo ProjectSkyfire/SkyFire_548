@@ -99,8 +99,10 @@ enum HunterSpells
     SPELL_HUNTER_GLYPH_OF_CAMOUFLAGE                = 119449,
     SPELL_HUNTER_GLYPH_OF_CHIMERA_SHOT              = 119447,
     SPELL_HUNTER_GLYPH_OF_DETERRENCE                = 56850,
+    SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT          = 123632,
     SPELL_HUNTER_GLYPH_OF_ENDLESS_WRATH             = 119410,
     SPELL_HUNTER_GLYPH_OF_EXPLOSIVE_TRAP            = 119403,
+    SPELL_HUNTER_GLYPH_OF_LIBERATION                = 132106,
     SPELL_HUNTER_GLYPH_OF_MEND_PET                  = 19573,
     SPELL_HUNTER_GLYPH_OF_MEND_PET_DISPEL           = 24406,
     SPELL_HUNTER_GLYPH_OF_MISDIRECTION              = 56829,
@@ -108,6 +110,7 @@ enum HunterSpells
     SPELL_HUNTER_KILL_COMMAND_CHARGE                = 118171,
     SPELL_HUNTER_KILL_COMMAND_DAMAGE                = 83381,
     SPELL_HUNTER_LESSER_PROPORTION                  = 57894,
+    SPELL_HUNTER_LIBERATION                         = 115927,
     SPELL_HUNTER_LYNX_RUSH                          = 120697,
     SPELL_HUNTER_LYNX_RUSH_DOT                      = 120699,
     SPELL_HUNTER_MISDIRECTION_SYMBIOSIS             = 110588,
@@ -252,9 +255,13 @@ public:
 
         void HandleEffectPeriodic(AuraEffect const* /*aurEff*/)
         {
+            Unit* caster = GetCaster();
+            if (!caster)
+                return;
+
             if (Unit* target = GetTarget())
             {
-                if (Player* player = GetCaster()->ToPlayer())
+                if (Player* player = caster->ToPlayer())
                 {
                     player->CastSpell(target, SPELL_HUNTER_CROW_TRIGGER, true);
                     player->CastSpell(target, SPELL_HUNTER_CROW_DMG, true);
@@ -1438,6 +1445,63 @@ public:
     }
 };
 
+// 109259 - Powershot
+class spell_hun_powershot : public SpellScriptLoader
+{
+public:
+    spell_hun_powershot() : SpellScriptLoader("spell_hun_powershot") { }
+
+    class spell_hun_powershot_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_hun_powershot_SpellScript);
+
+        // The effects for the line between the hunter and the target use a target type that is not implemented
+        void SelectTargets(std::list<WorldObject*>& targets)
+        {
+            Unit* caster = GetCaster();
+            Unit* mainTarget = GetExplTargetUnit();
+            if (!mainTarget)
+                return;
+
+            std::list<Unit*> targetList;
+            float const radius = caster->GetDistance(mainTarget);
+            Skyfire::AnyUnfriendlyAttackableVisibleUnitInObjectRangeCheck u_check(caster, radius);
+            Skyfire::UnitListSearcher<Skyfire::AnyUnfriendlyAttackableVisibleUnitInObjectRangeCheck> searcher(caster, targetList, u_check);
+            caster->VisitNearbyObject(radius, searcher);
+
+            for (Unit* unit : targetList)
+                if (unit->IsInBetween(caster, mainTarget, 2.5f))
+                {
+                    targets.remove(unit);
+                    targets.push_back(unit);
+                }
+        }
+
+        // Spell::EffectWeaponDmg multiplies both 300% weapon damage effects for every target (900%). The main target
+        // takes 600% and the other targets 300%.
+        void HandleHit()
+        {
+            if (GetHitUnit() == GetExplTargetUnit())
+                SetHitDamage(GetHitDamage() * 2 / 3);
+            else
+                SetHitDamage(GetHitDamage() / 3);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_hun_powershot_SpellScript::SelectTargets, EFFECT_4, TARGET_UNIT_DEST_AREA_ENEMY);
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_hun_powershot_SpellScript::SelectTargets, EFFECT_5, TARGET_UNIT_DEST_AREA_ENEMY);
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_hun_powershot_SpellScript::SelectTargets, EFFECT_6, TARGET_UNIT_DEST_AREA_ENEMY);
+            OnHit += SpellHitFn(spell_hun_powershot_SpellScript::HandleHit);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_hun_powershot_SpellScript();
+    }
+};
+
 // 34026 - Kill Command
 class spell_hun_kill_command : public SpellScriptLoader
 {
@@ -2578,6 +2642,34 @@ public:
     }
 };
 
+// 58604 - Lava Breath, 90315 - Tailspin, 126406 - Trample
+class spell_hun_pet_cast_slow : public SpellScriptLoader
+{
+public:
+    spell_hun_pet_cast_slow() : SpellScriptLoader("spell_hun_pet_cast_slow") { }
+
+    class spell_hun_pet_cast_slow_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_hun_pet_cast_slow_AuraScript);
+
+        void CalculateAmount(AuraEffect const* /*aurEff*/, int32& amount, bool& /*canBeRecalculated*/)
+        {
+            if (GetUnitOwner()->GetTypeId() == TypeID::TYPEID_PLAYER)
+                amount = GetId() == 58604 ? -25 : -10;
+        }
+
+        void Register() OVERRIDE
+        {
+            DoEffectCalcAmount += AuraEffectCalcAmountFn(spell_hun_pet_cast_slow_AuraScript::CalculateAmount, EFFECT_0, SPELL_AURA_HASTE_SPELLS);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_hun_pet_cast_slow_AuraScript();
+    }
+};
+
 // 90361 - Spirit Mend
 class spell_hun_spirit_mend : public SpellScriptLoader
 {
@@ -2832,6 +2924,9 @@ public:
 
             if (caster->HasAura(SPELL_HUNTER_NARROW_ESCAPE))
                 caster->CastSpell(caster, SPELL_HUNTER_NARROW_ESCAPE_SELECTOR, true);
+
+            if (caster->HasAura(SPELL_HUNTER_GLYPH_OF_LIBERATION))
+                caster->CastSpell(caster, SPELL_HUNTER_LIBERATION, true);
         }
 
         void Register() OVERRIDE
@@ -3077,6 +3172,89 @@ public:
     AuraScript* GetAuraScript() const OVERRIDE
     {
         return new spell_hun_glyph_of_aspect_of_the_beast_AuraScript();
+    }
+};
+
+// 20736 - Distracting Shot
+class spell_hun_distracting_shot : public SpellScriptLoader
+{
+public:
+    spell_hun_distracting_shot() : SpellScriptLoader("spell_hun_distracting_shot") { }
+
+    class spell_hun_distracting_shot_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_hun_distracting_shot_SpellScript);
+
+        void HandleThreat(SpellEffIndex effIndex)
+        {
+            Unit* caster = GetCaster();
+            Guardian* pet = caster->GetGuardianPet();
+            if (!pet || !pet->IsAlive() || !caster->HasAura(SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT))
+                return;
+
+            PreventHitDefaultEffect(effIndex);
+            GetHitUnit()->AddThreat(pet, float(GetEffectValue()));
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectHitTarget += SpellEffectFn(spell_hun_distracting_shot_SpellScript::HandleThreat, EFFECT_0, SPELL_EFFECT_THREAT);
+        }
+    };
+
+    class spell_hun_distracting_shot_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_hun_distracting_shot_AuraScript);
+
+        bool _glyphed = false;
+
+        void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            Unit* hunter = GetCaster();
+            Creature* target = GetTarget()->ToCreature();
+            if (!hunter || !target || !hunter->HasAura(SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT))
+                return;
+
+            Guardian* pet = hunter->GetGuardianPet();
+            if (!pet || !pet->IsAlive())
+                return;
+
+            PreventDefaultAction();
+            _glyphed = true;
+            target->TauntApply(pet);
+        }
+
+        void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            if (!_glyphed)
+                return;
+
+            PreventDefaultAction();
+
+            Unit* hunter = GetCaster();
+            Creature* target = GetTarget()->ToCreature();
+            if (!hunter || !target)
+                return;
+
+            if (Guardian* pet = hunter->GetGuardianPet())
+                target->TauntFadeOut(pet);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectApply += AuraEffectApplyFn(spell_hun_distracting_shot_AuraScript::HandleApply, EFFECT_1, SPELL_AURA_MOD_TAUNT, AURA_EFFECT_HANDLE_REAL);
+            OnEffectRemove += AuraEffectRemoveFn(spell_hun_distracting_shot_AuraScript::HandleRemove, EFFECT_1, SPELL_AURA_MOD_TAUNT, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_hun_distracting_shot_SpellScript();
+    }
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_hun_distracting_shot_AuraScript();
     }
 };
 
@@ -3877,16 +4055,58 @@ class sat_hun_flare : public IAreaTriggerAura
     }
 };
 
+// 120361 - Barrage damage
+class spell_hun_barrage : public SpellScriptLoader
+{
+public:
+    spell_hun_barrage() : SpellScriptLoader("spell_hun_barrage") { }
+
+    class spell_hun_barrage_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_hun_barrage_SpellScript);
+
+        void GetMainTarget(SpellEffIndex /*effIndex*/)
+        {
+            if (Unit* target = GetHitUnit())
+                _mainTarget = target->GetGUID();
+        }
+
+        // Targets other than the one the effect aims at take half the damage
+        void HandleHit()
+        {
+            if (Unit* target = GetHitUnit())
+                if (target->GetGUID() != _mainTarget)
+                    SetHitDamage(GetHitDamage() / 2);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectLaunchTarget += SpellEffectFn(spell_hun_barrage_SpellScript::GetMainTarget, EFFECT_0, SPELL_EFFECT_DUMMY);
+            OnHit += SpellHitFn(spell_hun_barrage_SpellScript::HandleHit);
+        }
+
+    private:
+        uint64 _mainTarget = 0;
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_hun_barrage_SpellScript();
+    }
+};
+
 void AddSC_hunter_spell_scripts()
 {
     new spell_hun_a_murder_of_crows();
     new spell_hun_chimera_shot();
     new spell_hun_cobra_shot();
+    new spell_hun_barrage();
     new spell_hun_dire_beast();
     new spell_hun_fire();
 
     new spell_hun_glaive_toss_damage();
     new spell_hun_glaive_toss_missile();
+    new spell_hun_powershot();
 
     new spell_hun_improved_serpent_sting();
     new spell_hun_last_stand_pet();
@@ -3931,6 +4151,7 @@ void AddSC_hunter_spell_scripts()
     new spell_hun_blink_strikes();
     new spell_hun_pet_dust_cloud();
     new spell_hun_pet_ap_scaling_damage();
+    new spell_hun_pet_cast_slow();
     new spell_hun_spirit_mend();
     new spell_hun_spirit_beast_blessing();
     new spell_hun_lynx_rush();
@@ -3943,6 +4164,7 @@ void AddSC_hunter_spell_scripts()
     new spell_hun_camouflage();
     new spell_hun_camouflage_invisibility_driver();
     new spell_hun_glyph_of_aspect_of_the_beast();
+    new spell_hun_distracting_shot();
     new spell_hun_tracking();
     new spell_hun_glyph_of_mend_pet();
     new spell_hun_aspect_of_the_cheetah();

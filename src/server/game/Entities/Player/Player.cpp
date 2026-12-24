@@ -2667,7 +2667,7 @@ void Player::Regenerate(Powers power)
         case POWER_FOCUS:
         {
             float flatMod = GetFloatValue(UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER + powerIndex);
-            addvalue += (6.0f + CalculatePct(6.0f, rangedHaste) + flatMod) * sWorld->getRate(Rates::RATE_POWER_FOCUS);
+            addvalue += (6.0f + flatMod) / rangedHaste * sWorld->getRate(Rates::RATE_POWER_FOCUS);
             break;
         }
         case POWER_ENERGY:                                              // Regenerate energy (rogue) & (monk)
