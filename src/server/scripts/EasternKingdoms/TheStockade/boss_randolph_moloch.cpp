@@ -105,7 +105,9 @@ public:
                 {
                 case EVENT_SWEEP:
                 {
-                    if (me->IsInRange(me->GetVictim(), 0.0f, SWEEP_RANGE))
+                    // No victim while vanished
+                    Unit* victim = me->GetVictim();
+                    if (victim && me->IsInRange(victim, 0.0f, SWEEP_RANGE))
                     {
                         DoCastVictim(SPELL_SWEEP);
                         events.ScheduleEvent(EVENT_SWEEP, urand(8000, 9000));
