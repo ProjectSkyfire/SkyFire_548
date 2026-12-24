@@ -15,5 +15,10 @@ enum DataTypes
     DATA_CHANNELER                 = 9
 };
 
+enum MagtheridonActions
+{
+    ACTION_RELEASE_MAGTHERIDON     = 1
+};
+
 #endif
 
