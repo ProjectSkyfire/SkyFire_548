@@ -3352,7 +3352,7 @@ int32 Unit::SpellBaseDamageBonusTaken(SpellSchoolMask schoolMask) const
     return TakenAdvertisedBenefit;
 }
 
-bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMask schoolMask, WeaponAttackType attackType) const
+bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMask schoolMask, WeaponAttackType attackType, bool periodic) const
 {
     //! Mobs can't crit with spells. Player Totems can
     //! Fire Elemental (from totem) can too - but this part is a hack and needs more research
@@ -3445,6 +3445,14 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
 
                         // cumulative effect - don't break
 
+                        // Regrowth: the direct heal has 60 percent more chance to crit, always with Glyph of Regrowth
+                        if (spellProto->Id == 8936 && !periodic)
+                        {
+                            crit_chance += 60.0f;
+                            if (HasAura(116218))
+                                return true;
+                        }
+
                         // Starfire
                         if (spellProto->SpellFamilyFlags[0] & 0x4 && spellProto->SpellIconID == 1485)
                         {
@@ -3532,14 +3540,16 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                     }
                     case SPELLFAMILY_DRUID:
                     {
-                        // Rend and Tear - bonus crit chance for Ferocious Bite on bleeding targets
-                        if (spellProto->SpellFamilyFlags[0] & 0x00800000
-                            && spellProto->SpellIconID == 1680
-                            && victim->HasAuraState(AURA_STATE_BLEEDING))
-                        {
-                            if (AuraEffect const* rendAndTear = GetDummyAuraEffect(SPELLFAMILY_DRUID, 2859, 1))
-                                crit_chance += rendAndTear->GetAmount();
-                        }
+                        if ((spellProto->Id == 6785 || spellProto->Id == 102545) && HasAura(16974)) // Ravage, Ravage!, with Predatory Swiftness
+                            if (SpellInfo const* predatorySwiftness = sSpellMgr->GetSpellInfo(16974))
+                                if (victim->GetHealthPct() > float(predatorySwiftness->Effects[EFFECT_1].BasePoints))
+                                    crit_chance += predatorySwiftness->Effects[EFFECT_0].BasePoints;
+                        if (spellProto->Id == 22568 && victim->HasAuraState(AURA_STATE_BLEEDING)) // Ferocious Bite
+                            crit_chance += spellProto->Effects[EFFECT_1].CalcValue(this);
+                        // Dream of Cenarius (Guardian) raises the critical strike chance of Mangle (Bear)
+                        if (spellProto->Id == 33878 && GetTypeId() == TypeID::TYPEID_PLAYER && ToPlayer()->GetTalentSpecialization(ToPlayer()->GetActiveSpec()) == SPEC_DRUID_GUARDIAN)
+                            if (AuraEffect const* dreamOfCenarius = GetAuraEffect(108373, EFFECT_4))
+                                crit_chance += dreamOfCenarius->GetAmount();
                         break;
                     }
                 }

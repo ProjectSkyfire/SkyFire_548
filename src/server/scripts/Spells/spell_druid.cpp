@@ -213,6 +213,8 @@ enum DruidSpells
     SPELL_DRUID_STAG_FORM                   = 115034,
     SPELL_DRUID_SOUND_EFFECT_STAG_FORM      = 126056,
     SPELL_DRUID_T16_GUARDIAN_2P_BONUS       = 144879,
+    SPELL_DRUID_GLYPH_OF_BARKSKIN           = 63057,
+    SPELL_DRUID_GLYPH_OF_BARKSKIN_CRIT      = 63058,
     SPELL_DRUID_GLYPH_OF_REJUVENATION       = 17076,
     SPELL_DRUID_GLYPH_OF_REJUVENATION_EFFECT= 96206,
     SPELL_DRUID_TRACK_HUMANOIDS             = 5225,
@@ -225,6 +227,8 @@ enum DruidSpells
 enum DruidMisc
 {
     ZONE_MOONGLADE                          = 493,
+    TRANQUILITY_MAX_TARGETS                 = 5,
+    TRANQUILITY_MAX_TARGETS_25_PLAYERS      = 12,
 };
 
 enum DruidCreatureIds
@@ -797,6 +801,10 @@ public:
             {
                 healAmount = caster->SpellHealingBonusDone(GetTarget(), GetSpellInfo(), healAmount, HEAL, stack);
                 healAmount = GetTarget()->SpellHealingBonusTaken(caster, GetSpellInfo(), healAmount, HEAL, stack);
+
+                // Glyph of Blooming
+                if (AuraEffect const* glyph = caster->GetAuraEffect(SPELL_DRUID_GLYPH_OF_BLOOMING, EFFECT_0))
+                    AddPct(healAmount, glyph->GetAmount());
             }
 
             GetTarget()->CastCustomSpell(GetTarget(), SPELL_DRUID_LIFEBLOOM_FINAL_HEAL, &healAmount, NULL, NULL, true, NULL, aurEff, GetCasterGUID());
@@ -814,6 +822,10 @@ public:
                     {
                         healAmount = caster->SpellHealingBonusDone(target, GetSpellInfo(), healAmount, HEAL, dispelInfo->GetRemovedCharges());
                         healAmount = target->SpellHealingBonusTaken(caster, GetSpellInfo(), healAmount, HEAL, dispelInfo->GetRemovedCharges());
+
+                        // Glyph of Blooming
+                        if (AuraEffect const* glyph = caster->GetAuraEffect(SPELL_DRUID_GLYPH_OF_BLOOMING, EFFECT_0))
+                            AddPct(healAmount, glyph->GetAmount());
                     }
 
                     target->CastCustomSpell(target, SPELL_DRUID_LIFEBLOOM_FINAL_HEAL, &healAmount, NULL, NULL, true, NULL, NULL, GetCasterGUID());
@@ -1799,6 +1811,49 @@ public:
     SpellScript* GetSpellScript() const override
     {
         return new spell_dru_efflorescence_heal_SpellScript();
+    }
+};
+
+// 44203 - Tranquility
+class spell_dru_tranquility : public SpellScriptLoader
+{
+public:
+    spell_dru_tranquility() : SpellScriptLoader("spell_dru_tranquility") { }
+
+    class spell_dru_tranquility_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_dru_tranquility_SpellScript);
+
+        std::list<WorldObject*> _targets;
+
+        void SelectTargets(std::list<WorldObject*>& targets)
+        {
+            Unit* caster = GetCaster();
+            targets.remove_if([caster](WorldObject* target)
+            {
+                Unit* unit = target->ToUnit();
+                return !unit || !caster->IsInRaidWith(unit);
+            });
+
+            SelectMostInjuredTargets(targets, caster->GetMap()->Is25ManRaid() ? TRANQUILITY_MAX_TARGETS_25_PLAYERS : TRANQUILITY_MAX_TARGETS);
+            _targets = targets;
+        }
+
+        void CopyTargets(std::list<WorldObject*>& targets)
+        {
+            targets = _targets;
+        }
+
+        void Register() OVERRIDE
+        {
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_dru_tranquility_SpellScript::SelectTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ALLY);
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_dru_tranquility_SpellScript::CopyTargets, EFFECT_1, TARGET_UNIT_SRC_AREA_ALLY);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_dru_tranquility_SpellScript();
     }
 };
 
@@ -4398,11 +4453,9 @@ public:
             return true;
         }
 
-        void AfterApply(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
+        void AfterApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
-            Unit* target = GetTarget();
-            int32 bp0 = target->CountPctFromMaxHealth(aurEff->GetAmount());
-            target->CastCustomSpell(target, SPELL_DRUID_SURVIVAL_INSTINCTS, &bp0, NULL, NULL, true);
+            GetTarget()->CastSpell(GetTarget(), SPELL_DRUID_SURVIVAL_INSTINCTS, true);
         }
 
         void AfterRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
@@ -6734,6 +6787,41 @@ public:
     }
 };
 
+// 22812 - Barkskin
+class spell_dru_glyph_of_barkskin : public SpellScriptLoader
+{
+public:
+    spell_dru_glyph_of_barkskin() : SpellScriptLoader("spell_dru_glyph_of_barkskin") { }
+
+    class spell_dru_glyph_of_barkskin_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_dru_glyph_of_barkskin_AuraScript);
+
+        void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            Unit* druid = GetTarget();
+            if (druid->HasAura(SPELL_DRUID_GLYPH_OF_BARKSKIN))
+                druid->CastSpell(druid, SPELL_DRUID_GLYPH_OF_BARKSKIN_CRIT, true);
+        }
+
+        void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            GetTarget()->RemoveAurasDueToSpell(SPELL_DRUID_GLYPH_OF_BARKSKIN_CRIT);
+        }
+
+        void Register() OVERRIDE
+        {
+            AfterEffectApply += AuraEffectApplyFn(spell_dru_glyph_of_barkskin_AuraScript::HandleApply, EFFECT_1, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, AURA_EFFECT_HANDLE_REAL);
+            AfterEffectRemove += AuraEffectRemoveFn(spell_dru_glyph_of_barkskin_AuraScript::HandleRemove, EFFECT_1, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_dru_glyph_of_barkskin_AuraScript();
+    }
+};
+
 // 774 - Rejuvenation
 class spell_dru_glyph_of_rejuvenation : public SpellScriptLoader
 {
@@ -7005,6 +7093,7 @@ void AddSC_druid_spell_scripts()
     new spell_dru_efflorescence();
     new spell_dru_efflorescence_heal();
     new spell_dru_wild_growth();
+    new spell_dru_tranquility();
     new spell_dru_harmony();
     new spell_dru_glyph_of_regrowth();
     new spell_dru_glyph_of_healing_touch();
@@ -7039,6 +7128,7 @@ void AddSC_druid_spell_scripts()
     new spell_dru_force_of_nature_rake();
     new spell_dru_travel_form();
     new spell_dru_t16_guardian_2p_bonus();
+    new spell_dru_glyph_of_barkskin();
     new spell_dru_glyph_of_rejuvenation();
     new spell_dru_glyph_of_the_predator();
     new spell_dru_glyph_of_the_chameleon_fix();
