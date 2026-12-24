@@ -3335,7 +3335,8 @@ public:
 
             int32 heal = target->CountPctFromMaxHealth(5);
             // Limited by the priest's health so it can't heal bosses for huge amounts.
-            heal = std::min<int32>(heal, GetCaster()->CountPctFromCurHealth(10));
+            if (!target->IsControlledByPlayer())
+                heal = std::min<int32>(heal, GetCaster()->CountPctFromCurHealth(10));
 
             GetCaster()->CastCustomSpell(SPELL_PRIEST_GLYPH_OF_PURIFY_HEAL, SPELLVALUE_BASE_POINT0, heal, target, true);
         }
