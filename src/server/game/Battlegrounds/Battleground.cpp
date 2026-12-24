@@ -763,6 +763,20 @@ void Battleground::UpdateWorldStateForPlayer(uint32 field, uint32 value, Player*
     player->SendDirectMessage(&data);
 }
 
+// A draw takes the same points from every member of both teams as it takes from the teams
+static void ArenaMemberDrew(ArenaTeam* arenaTeam, uint64 guid, Player* player)
+{
+    if (!arenaTeam)
+        return;
+
+    if (ArenaTeamMember* member = arenaTeam->GetMember(guid))
+    {
+        member->ModifyPersonalRating(player, ARENA_TIMELIMIT_POINTS_LOSS, arenaTeam->GetType());
+        ++member->WeekGames;
+        ++member->SeasonGames;
+    }
+}
+
 void Battleground::EndBattleground(uint32 winner)
 {
     RemoveFromBGFreeSlotQueue();
@@ -870,7 +884,9 @@ void Battleground::EndBattleground(uint32 winner)
             //if rated arena match - make member lost!
             if (isArena() && isRated() && winnerArenaTeam && loserArenaTeam && winnerArenaTeam != loserArenaTeam)
             {
-                if (team == winner)
+                if (winner == WINNER_NONE)
+                    ArenaMemberDrew(sArenaTeamMgr->GetArenaTeamById(GetArenaTeamIdForTeam(team)), itr->first, NULL);
+                else if (team == winner)
                     winnerArenaTeam->OfflineMemberLost(itr->first, loserMatchmakerRating, winnerMatchmakerChange);
                 else
                     loserArenaTeam->OfflineMemberLost(itr->first, winnerMatchmakerRating, loserMatchmakerChange);
@@ -905,7 +921,9 @@ void Battleground::EndBattleground(uint32 winner)
         // per player calculation
         if (isArena() && isRated() && winnerArenaTeam && loserArenaTeam && winnerArenaTeam != loserArenaTeam)
         {
-            if (team == winner)
+            if (winner == WINNER_NONE)
+                ArenaMemberDrew(sArenaTeamMgr->GetArenaTeamById(GetArenaTeamIdForTeam(team)), player->GetGUID(), player);
+            else if (team == winner)
             {
                 // update achievement BEFORE personal rating update
                 uint32 rating = player->GetArenaPersonalRating(winnerArenaTeam->GetSlot());
