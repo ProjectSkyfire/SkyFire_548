@@ -88,6 +88,8 @@ enum WarriorSpells
     SPELL_WARRIOR_IMPENDING_VICTORY_HEAL            = 118340,
     SPELL_WARRIOR_GLYPH_OF_VICTORY_RUSH             = 58382,
     SPELL_WARRIOR_GLYPH_OF_HINDERING_STRIKES        = 58366,
+    SPELL_WARRIOR_GLYPH_OF_GAG_ORDER                = 58357,
+    SPELL_WARRIOR_GAG_ORDER_SILENCE                 = 18498,
     SPELL_WARRIOR_SLUGGISH                          = 129923,
     SPELL_WARRIOR_SHIELD_BLOCK_TRIGGERED            = 132404,
     SPELL_WARRIOR_STORM_BOLT_STUN                   = 132169,
@@ -2878,6 +2880,45 @@ public:
     }
 };
 
+// 6552 - Pummel
+// 57755 - Heroic Throw
+class spell_warr_glyph_of_gag_order : public SpellScriptLoader
+{
+public:
+    spell_warr_glyph_of_gag_order() : SpellScriptLoader("spell_warr_glyph_of_gag_order") { }
+
+    class spell_warr_glyph_of_gag_order_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_warr_glyph_of_gag_order_SpellScript);
+
+        bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+        {
+            return sSpellMgr->GetSpellInfo(SPELL_WARRIOR_GAG_ORDER_SILENCE) != NULL;
+        }
+
+        void HandleOnHit()
+        {
+            Unit* caster = GetCaster();
+            Unit* target = GetHitUnit();
+            if (!target || target->GetTypeId() == TypeID::TYPEID_PLAYER)
+                return;
+
+            if (caster->HasAura(SPELL_WARRIOR_GLYPH_OF_GAG_ORDER))
+                caster->CastSpell(target, SPELL_WARRIOR_GAG_ORDER_SILENCE, true);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnHit += SpellHitFn(spell_warr_glyph_of_gag_order_SpellScript::HandleOnHit);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_warr_glyph_of_gag_order_SpellScript();
+    }
+};
+
 // 144500 - Reckless Defense (1 rage per 1% of maximum health taken as damage)
 class spell_warr_reckless_defence : public SpellScriptLoader
 {
@@ -3211,6 +3252,7 @@ void AddSC_warrior_spell_scripts()
     new spell_warr_t16_protection_4p_bonus();
     new spell_warr_t16_protection_2p_bonus();
     new spell_warr_glyph_of_rude_interruption();
+    new spell_warr_glyph_of_gag_order();
     new spell_warr_reckless_defence();
     new spell_warr_mortal_strike();
     new spell_warr_glyph_of_hamstring();
