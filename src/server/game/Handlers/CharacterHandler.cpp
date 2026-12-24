@@ -2646,6 +2646,56 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
     std::string knownTitlesStr = fields[1].GetString();
     uint32 used_loginFlag = isFactionChange ? AT_LOGIN_CHANGE_FACTION : AT_LOGIN_CHANGE_RACE;
 
+    TeamId oldTeam = TEAM_ALLIANCE;
+    switch (oldRace)
+    {
+        case RACE_ORC:
+        case RACE_TAUREN:
+        case RACE_UNDEAD_PLAYER:
+        case RACE_TROLL:
+        case RACE_BLOODELF:
+        case RACE_GOBLIN:
+        case RACE_PANDAREN_HORDE:
+            oldTeam = TEAM_HORDE;
+            break;
+        default:
+            break;
+    }
+
+    TeamId team = TEAM_ALLIANCE;
+
+    // Search each faction is targeted
+    switch (race)
+    {
+        case RACE_ORC:
+        case RACE_TAUREN:
+        case RACE_UNDEAD_PLAYER:
+        case RACE_TROLL:
+        case RACE_BLOODELF:
+        case RACE_GOBLIN:
+        case RACE_PANDAREN_HORDE:
+            team = TEAM_HORDE;
+            break;
+        default:
+            break;
+    }
+
+    // A neutral Pandaren has not chosen a faction yet, so there is no side to change from
+    if (oldRace == RACE_PANDAREN_NEUTRAL)
+    {
+        WorldPacket data(SMSG_CHAR_FACTION_CHANGE, 1);
+        data << uint8(ResponseCodes::CHAR_CREATE_ERROR);
+        SendPacket(&data);
+        return;
+    }
+
+    // The client always sends the neutral race for any Pandaren, so the faction decides which one is meant
+    if (race == RACE_PANDAREN_NEUTRAL)
+    {
+        team = isFactionChange ? (oldTeam == TEAM_ALLIANCE ? TEAM_HORDE : TEAM_ALLIANCE) : oldTeam;
+        race = team == TEAM_HORDE ? RACE_PANDAREN_HORDE : RACE_PANDAREN_ALLIANCE;
+    }
+
     if (!sObjectMgr->GetPlayerInfo(race, playerClass))
     {
         WorldPacket data(SMSG_CHAR_FACTION_CHANGE, 1);
@@ -2732,23 +2782,6 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
 
     if (oldRace != race)
     {
-        TeamId team = TEAM_ALLIANCE;
-
-        // Search each faction is targeted
-        switch (race)
-        {
-            case RACE_ORC:
-            case RACE_TAUREN:
-            case RACE_UNDEAD_PLAYER:
-            case RACE_TROLL:
-            case RACE_BLOODELF:
-            case RACE_GOBLIN:
-                team = TEAM_HORDE;
-                break;
-            default:
-                break;
-        }
-
         // Switch Languages
         // delete all languages first
         stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHAR_SKILL_LANGUAGES);
@@ -2807,6 +2840,12 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
                     break;
                 case RACE_PANDAREN_NEUTRAL:
                     stmt->setUInt16(1, 905);
+                    break;
+                case RACE_PANDAREN_ALLIANCE:
+                    stmt->setUInt16(1, 906);
+                    break;
+                case RACE_PANDAREN_HORDE:
+                    stmt->setUInt16(1, 907);
                     break;
             }
 
