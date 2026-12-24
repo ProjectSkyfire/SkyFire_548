@@ -99,6 +99,7 @@ enum HunterSpells
     SPELL_HUNTER_GLYPH_OF_CAMOUFLAGE                = 119449,
     SPELL_HUNTER_GLYPH_OF_CHIMERA_SHOT              = 119447,
     SPELL_HUNTER_GLYPH_OF_DETERRENCE                = 56850,
+    SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT          = 123632,
     SPELL_HUNTER_GLYPH_OF_ENDLESS_WRATH             = 119410,
     SPELL_HUNTER_GLYPH_OF_EXPLOSIVE_TRAP            = 119403,
     SPELL_HUNTER_GLYPH_OF_MEND_PET                  = 19573,
@@ -3080,6 +3081,89 @@ public:
     }
 };
 
+// 20736 - Distracting Shot
+class spell_hun_distracting_shot : public SpellScriptLoader
+{
+public:
+    spell_hun_distracting_shot() : SpellScriptLoader("spell_hun_distracting_shot") { }
+
+    class spell_hun_distracting_shot_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_hun_distracting_shot_SpellScript);
+
+        void HandleThreat(SpellEffIndex effIndex)
+        {
+            Unit* caster = GetCaster();
+            Guardian* pet = caster->GetGuardianPet();
+            if (!pet || !pet->IsAlive() || !caster->HasAura(SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT))
+                return;
+
+            PreventHitDefaultEffect(effIndex);
+            GetHitUnit()->AddThreat(pet, float(GetEffectValue()));
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectHitTarget += SpellEffectFn(spell_hun_distracting_shot_SpellScript::HandleThreat, EFFECT_0, SPELL_EFFECT_THREAT);
+        }
+    };
+
+    class spell_hun_distracting_shot_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_hun_distracting_shot_AuraScript);
+
+        bool _glyphed = false;
+
+        void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            Unit* hunter = GetCaster();
+            Creature* target = GetTarget()->ToCreature();
+            if (!hunter || !target || !hunter->HasAura(SPELL_HUNTER_GLYPH_OF_DISTRACTING_SHOT))
+                return;
+
+            Guardian* pet = hunter->GetGuardianPet();
+            if (!pet || !pet->IsAlive())
+                return;
+
+            PreventDefaultAction();
+            _glyphed = true;
+            target->TauntApply(pet);
+        }
+
+        void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            if (!_glyphed)
+                return;
+
+            PreventDefaultAction();
+
+            Unit* hunter = GetCaster();
+            Creature* target = GetTarget()->ToCreature();
+            if (!hunter || !target)
+                return;
+
+            if (Guardian* pet = hunter->GetGuardianPet())
+                target->TauntFadeOut(pet);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectApply += AuraEffectApplyFn(spell_hun_distracting_shot_AuraScript::HandleApply, EFFECT_1, SPELL_AURA_MOD_TAUNT, AURA_EFFECT_HANDLE_REAL);
+            OnEffectRemove += AuraEffectRemoveFn(spell_hun_distracting_shot_AuraScript::HandleRemove, EFFECT_1, SPELL_AURA_MOD_TAUNT, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_hun_distracting_shot_SpellScript();
+    }
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_hun_distracting_shot_AuraScript();
+    }
+};
+
 // 118424 - Tracking
 class spell_hun_tracking : public SpellScriptLoader
 {
@@ -3984,6 +4068,7 @@ void AddSC_hunter_spell_scripts()
     new spell_hun_camouflage();
     new spell_hun_camouflage_invisibility_driver();
     new spell_hun_glyph_of_aspect_of_the_beast();
+    new spell_hun_distracting_shot();
     new spell_hun_tracking();
     new spell_hun_glyph_of_mend_pet();
     new spell_hun_aspect_of_the_cheetah();
