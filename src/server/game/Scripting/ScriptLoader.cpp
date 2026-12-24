@@ -194,6 +194,7 @@ void AddSC_the_scarlet_enclave_c5();
 void AddSC_instance_throne_of_the_tides();    //Throne of the Tides
 void AddSC_throne_of_the_tides();
 void AddSC_boss_lady_nazjar();
+void AddSC_boss_commander_ulthok();
 void AddSC_boss_magistrate_barthilas();      //Stratholme
 void AddSC_boss_maleki_the_pallid();
 void AddSC_boss_nerubenkan();
@@ -897,6 +898,7 @@ void AddEasternKingdomsScripts()
     AddSC_instance_throne_of_the_tides();    //Throne of the Tides
     AddSC_throne_of_the_tides();
     AddSC_boss_lady_nazjar();
+    AddSC_boss_commander_ulthok();
     AddSC_boss_magistrate_barthilas();      //Stratholme
     AddSC_boss_maleki_the_pallid();
     AddSC_boss_nerubenkan();
