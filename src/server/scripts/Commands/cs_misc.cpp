@@ -501,7 +501,13 @@ public:
             // before GM
             float x, y, z;
             handler->GetSession()->GetPlayer()->GetClosePoint(x, y, z, target->GetObjectSize());
-            target->TeleportTo(handler->GetSession()->GetPlayer()->GetMapId(), x, y, z, target->GetOrientation());
+            if (!target->TeleportTo(handler->GetSession()->GetPlayer()->GetMapId(), x, y, z, target->GetOrientation()))
+            {
+                // the refusal (instance rules, access requirements) is only sent to the target's own client
+                handler->PSendSysMessage("%s could not enter this map: the teleport was refused.", nameLink.c_str());
+                handler->SetSentErrorMessage(true);
+                return false;
+            }
             target->SetPhaseMask(handler->GetSession()->GetPlayer()->GetPhaseMask(), true);
         }
         else
