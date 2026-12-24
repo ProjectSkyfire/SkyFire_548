@@ -3540,6 +3540,10 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                     }
                     case SPELLFAMILY_DRUID:
                     {
+                        if ((spellProto->Id == 6785 || spellProto->Id == 102545) && HasAura(16974)) // Ravage, Ravage!, with Predatory Swiftness
+                            if (SpellInfo const* predatorySwiftness = sSpellMgr->GetSpellInfo(16974))
+                                if (victim->GetHealthPct() > float(predatorySwiftness->Effects[EFFECT_1].BasePoints))
+                                    crit_chance += predatorySwiftness->Effects[EFFECT_0].BasePoints;
                         if (spellProto->Id == 22568 && victim->HasAuraState(AURA_STATE_BLEEDING)) // Ferocious Bite
                             crit_chance += spellProto->Effects[EFFECT_1].CalcValue(this);
                         break;
