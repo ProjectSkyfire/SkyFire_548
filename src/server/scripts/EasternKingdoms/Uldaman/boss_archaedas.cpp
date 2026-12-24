@@ -92,6 +92,7 @@ public:
                 instance->SetData(DATA_MINIONS, NOT_STARTED);    // respawn any dead minions and reopen the door
             me->setFaction(35);
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
             me->AddAura(SPELL_FREEZE_ANIM, me);
         }
@@ -105,6 +106,7 @@ public:
                 DoCast(minion, SPELL_AWAKEN_VAULT_WALKER, flag);
                 minion->CastSpell(minion, SPELL_ARCHAEDAS_AWAKEN, true);
                 minion->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+                minion->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
                 minion->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
                 minion->RemoveAurasDueToSpell(SPELL_STONED);
                 minion->setFaction(14);
@@ -115,6 +117,7 @@ public:
         {
             me->setFaction(14);
             me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
             me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
         }
 
@@ -151,7 +154,12 @@ public:
                 // Whoever clicked the altar may have died or left in the meantime, then go back to sleep
                 Unit* waker = Unit::GetUnit(*me, instance->GetData64(0));
                 if (waker && waker->IsAlive())
+                {
+                    // Hostile and attackable before the attack: an immune creature cannot start a fight with a player
+                    me->setFaction(14);
+                    me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_DISABLE_MOVE | UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
                     AttackStart(waker);
+                }
                 else
                     EnterEvadeMode();
                 return;     // dont want to continue until we finish the AttackStart method
@@ -257,6 +265,7 @@ public:
 
             me->setFaction(35);
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
             me->RemoveAllAuras();
             me->AddAura(SPELL_STONED, me);
@@ -371,6 +380,7 @@ public:
         {
             me->setFaction(35);
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
             me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
             me->RemoveAllAuras();
             me->AddAura(SPELL_STONED, me);
@@ -380,6 +390,7 @@ public:
         {
             me->setFaction(14);
             me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
             me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
             me->RemoveAurasDueToSpell(SPELL_STONED);
         }

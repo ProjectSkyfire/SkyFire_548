@@ -151,12 +151,16 @@ public:
             }
         }
 
+        // The event creatures' data makes them immune to players and creatures while they are stone (unit_flags 0x300);
+        // every awakening clears that with the not-selectable flag and every freeze sets it again, or a woken keeper,
+        // minion or Archaedas could not be attacked and never fought.
         void SetFrozenState(Creature* creature)
         {
             creature->setFaction(35);
             creature->RemoveAllAuras();
             //creature->RemoveFlag (UNIT_FIELD_FLAGS, UNIT_FLAG_ANIMATION_FROZEN);
             creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
             creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
         }
 
@@ -190,6 +194,7 @@ public:
                     target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
                     target->setFaction(14);
                     target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+                    target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
                     target->RemoveAurasDueToSpell(SPELL_STONED);
                     return;        // only want the first one we find
                 }
@@ -214,6 +219,7 @@ public:
                 target->CastSpell(target, SPELL_ARCHAEDAS_AWAKEN, true);
                 target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
                 target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+                target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
                 target->RemoveAurasDueToSpell(SPELL_STONED);
                 target->setFaction(14);
                 return;        // only want the first one we find
@@ -281,6 +287,7 @@ public:
             ironaya->setFaction(415);
             ironaya->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISABLE_MOVE);
             ironaya->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
+            ironaya->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
         }
 
         void RespawnMinions()
