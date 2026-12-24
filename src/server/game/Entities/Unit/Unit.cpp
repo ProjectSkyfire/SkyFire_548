@@ -3464,19 +3464,16 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                     }
                     case SPELLFAMILY_PALADIN:
                     {
+                        // Holy Shock has an additional 25% chance to be a critical strike
+                        if (spellProto->Id == 25912 || spellProto->Id == 25914)
+                            crit_chance += 25.0f;
+
                         // Flash of light
                         if (spellProto->SpellFamilyFlags[0] & 0x40000000)
                         {
                             // Sacred Shield
                             if (AuraEffect const* aura = victim->GetAuraEffect(58597, 1, GetGUID()))
                                 crit_chance += aura->GetAmount();
-                            break;
-                        }
-                        // Exorcism
-                        else if (spellProto->GetCategory() == 19)
-                        {
-                            if (victim->GetCreatureTypeMask() & CREATURE_TYPEMASK_DEMON_OR_UNDEAD)
-                                return true;
                             break;
                         }
                         break;
@@ -5124,6 +5121,9 @@ void Unit::ModSpellCastTime(SpellInfo const* spellProto, int32& castTime, Spell*
         castTime = int32(float(castTime) * m_modAttackSpeedPct[uint8(WeaponAttackType::RANGED_ATTACK)]);
     else if (spellProto->SpellVisual[0] == 3881 && HasAura(67556)) // cooking with Chef Hat.
         castTime = 500;
+    else if (spellProto->Id == 8690 && HasAura(642)) // Hearthstone during Divine Shield with Glyph of Righteous Retreat
+        if (AuraEffect const* glyph = GetAuraEffect(115933, EFFECT_0))
+            AddPct(castTime, glyph->GetAmount());
 }
 
 DiminishingLevels Unit::GetDiminishing(DiminishingGroup group)
