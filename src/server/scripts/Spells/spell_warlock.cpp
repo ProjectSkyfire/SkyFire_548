@@ -34,6 +34,7 @@ enum WarlockSpells
 
     SPELL_WARLOCK_FEL_SYNERGY_HEAL                  = 54181,
 
+    SPELL_WARLOCK_GLYPH_OF_LIFE_TAP                 = 63320,
     SPELL_WARLOCK_LIFE_TAP_ENERGIZE                 = 31818,
 
     SPELL_WARLOCK_RAIN_OF_FIRE                      = 42223,
@@ -619,10 +620,13 @@ public:
             if (Unit* target = GetHitUnit())
             {
                 int32 damage = caster->CountPctFromMaxHealth(GetSpellInfo()->Effects[EFFECT_2].CalcValue());
-                int32 mana = CalculatePct(damage, GetSpellInfo()->Effects[EFFECT_1].CalcValue());
+                // The tooltip gives the mana as the same share of maximum health the spell costs
+                int32 mana = damage;
 
+                // Glyph of Life Tap: the health is not consumed, the spell absorbs healing instead
                 // Shouldn't Appear in Combat Log
-                target->ModifyHealth(-damage);
+                if (!caster->HasAura(SPELL_WARLOCK_GLYPH_OF_LIFE_TAP))
+                    target->ModifyHealth(-damage);
 
                 // Improved Life Tap mod
                 if (AuraEffect const* aurEff = caster->GetDummyAuraEffect(SPELLFAMILY_WARLOCK, WARLOCK_ICON_ID_IMPROVED_LIFE_TAP, 0))
@@ -634,6 +638,9 @@ public:
 
         SpellCastResult CheckCast()
         {
+            if (GetCaster()->HasAura(SPELL_WARLOCK_GLYPH_OF_LIFE_TAP))
+                return SpellCastResult::SPELL_CAST_OK;
+
             if (int32(GetCaster()->GetHealth()) > int32(GetCaster()->CountPctFromMaxHealth(GetSpellInfo()->Effects[EFFECT_2].CalcValue())))
                 return SpellCastResult::SPELL_CAST_OK;
             return SpellCastResult::SPELL_FAILED_FIZZLE;
