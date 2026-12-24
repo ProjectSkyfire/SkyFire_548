@@ -799,6 +799,10 @@ public:
             {
                 healAmount = caster->SpellHealingBonusDone(GetTarget(), GetSpellInfo(), healAmount, HEAL, stack);
                 healAmount = GetTarget()->SpellHealingBonusTaken(caster, GetSpellInfo(), healAmount, HEAL, stack);
+
+                // Glyph of Blooming
+                if (AuraEffect const* glyph = caster->GetAuraEffect(SPELL_DRUID_GLYPH_OF_BLOOMING, EFFECT_0))
+                    AddPct(healAmount, glyph->GetAmount());
             }
 
             GetTarget()->CastCustomSpell(GetTarget(), SPELL_DRUID_LIFEBLOOM_FINAL_HEAL, &healAmount, NULL, NULL, true, NULL, aurEff, GetCasterGUID());
@@ -816,6 +820,10 @@ public:
                     {
                         healAmount = caster->SpellHealingBonusDone(target, GetSpellInfo(), healAmount, HEAL, dispelInfo->GetRemovedCharges());
                         healAmount = target->SpellHealingBonusTaken(caster, GetSpellInfo(), healAmount, HEAL, dispelInfo->GetRemovedCharges());
+
+                        // Glyph of Blooming
+                        if (AuraEffect const* glyph = caster->GetAuraEffect(SPELL_DRUID_GLYPH_OF_BLOOMING, EFFECT_0))
+                            AddPct(healAmount, glyph->GetAmount());
                     }
 
                     target->CastCustomSpell(target, SPELL_DRUID_LIFEBLOOM_FINAL_HEAL, &healAmount, NULL, NULL, true, NULL, NULL, GetCasterGUID());
