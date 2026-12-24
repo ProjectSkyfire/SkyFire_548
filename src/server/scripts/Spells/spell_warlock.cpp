@@ -1484,7 +1484,7 @@ public:
 
         void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
-            GetAura()->SetStackAmount(GetSpellInfo()->StackAmount);
+            GetAura()->SetStackAmount(GetAura()->CalcMaxStackAmount());
         }
 
         void Register() OVERRIDE

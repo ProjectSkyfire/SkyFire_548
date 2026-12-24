@@ -130,6 +130,7 @@ public:
     bool ModCharges(int32 num, AuraRemoveMode removeMode = AURA_REMOVE_BY_DEFAULT);
     bool DropCharge(AuraRemoveMode removeMode = AURA_REMOVE_BY_DEFAULT) { return ModCharges(-1, removeMode); }
 
+    uint8 CalcMaxStackAmount() const;
     uint8 GetStackAmount() const { return m_stackAmount; }
     void SetStackAmount(uint8 num);
     bool ModStackAmount(int32 num, AuraRemoveMode removeMode = AURA_REMOVE_BY_DEFAULT);
