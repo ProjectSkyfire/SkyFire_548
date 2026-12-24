@@ -3852,7 +3852,7 @@ public:
     }
 };
 
-// 3355 - Freezing Trap, 19503 - Scatter Shot (Glyph of Solace)
+// 3355 - Freezing Trap, 19503 - Scatter Shot (Glyph of Solace), 115078 - Paralysis (Glyph of Paralysis)
 class spell_gen_glyph_remove_periodic_damage : public SpellScriptLoader
 {
 public:
@@ -3901,6 +3901,7 @@ void AddSC_generic_spell_scripts()
     new spell_gen_raden_murderous_strike();
     new spell_gen_chillheart_wrack_soul();
     new spell_gen_glyph_remove_periodic_damage("spell_hun_glyph_of_solace", 119407);
+    new spell_gen_glyph_remove_periodic_damage("spell_monk_glyph_of_paralysis", 125755);
     new spell_gen_burn_constriction_totem();
     new spell_gen_rice_pudding();
     new spell_gen_rock_jump_a();
