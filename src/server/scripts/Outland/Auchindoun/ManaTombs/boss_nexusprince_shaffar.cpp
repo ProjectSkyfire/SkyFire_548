@@ -54,6 +54,9 @@ enum Misc
     NR_INITIAL_BEACONS              = 3
 };
 
+// His three opening Ethereal Beacons stand within a few yards of him (creature 91131 to 91133).
+float const BEACON_RANGE = 30.0f;
+
 class boss_nexusprince_shaffar : public CreatureScript
 {
 public:
@@ -95,13 +98,13 @@ public:
 
             CanBlink = false;
 
-            float dist = 8.0f;
-            float posX, posY, posZ, angle;
-            me->GetHomePosition(posX, posY, posZ, angle);
-
-            me->SummonCreature(NPC_BEACON, posX - dist, posY - dist, posZ, angle, TempSummonType::TEMPSUMMON_CORPSE_TIMED_DESPAWN, 7200000);
-            me->SummonCreature(NPC_BEACON, posX - dist, posY + dist, posZ, angle, TempSummonType::TEMPSUMMON_CORPSE_TIMED_DESPAWN, 7200000);
-            me->SummonCreature(NPC_BEACON, posX + dist, posY, posZ, angle, TempSummonType::TEMPSUMMON_CORPSE_TIMED_DESPAWN, 7200000);
+            // His three opening beacons are spawned in the world database; summoning three more doubled them. Bring
+            // back the ones a wipe killed, so every attempt starts with the same three.
+            std::list<Creature*> beacons;
+            GetCreatureListWithEntryInGrid(beacons, me, NPC_BEACON, BEACON_RANGE);
+            for (std::list<Creature*>::const_iterator itr = beacons.begin(); itr != beacons.end(); ++itr)
+                if (!(*itr)->IsAlive() && !(*itr)->IsSummon())
+                    (*itr)->Respawn(true);
 
             if (instance)
                 instance->SetBossState(DATA_NEXUSPRINCE_SHAFFAR, NOT_STARTED);
@@ -123,7 +126,7 @@ public:
             }
         }
 
-        void EnterCombat(Unit* /*who*/) OVERRIDE
+        void EnterCombat(Unit* who) OVERRIDE
         {
             Talk(SAY_AGGRO);
 
@@ -132,6 +135,12 @@ public:
 
             DoZoneInCombat();
             summons.DoZoneInCombat();
+
+            std::list<Creature*> beacons;
+            GetCreatureListWithEntryInGrid(beacons, me, NPC_BEACON, BEACON_RANGE);
+            for (std::list<Creature*>::const_iterator itr = beacons.begin(); itr != beacons.end(); ++itr)
+                if ((*itr)->IsAlive() && !(*itr)->IsInCombat())
+                    (*itr)->AI()->AttackStart(who);
         }
 
         void JustSummoned(Creature* summoned) OVERRIDE
