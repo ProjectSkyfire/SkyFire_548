@@ -2701,6 +2701,10 @@ public:
         void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
             Unit* pet = GetTarget();
+            // The demon passive can also reach a player who knows a pet skill line; a player keeps the class power.
+            if (pet->GetTypeId() == TypeID::TYPEID_PLAYER)
+                return;
+
             pet->setPowerType(POWER_ENERGY);
             pet->SetPower(POWER_ENERGY, pet->GetCreatePowers(POWER_ENERGY));
         }
