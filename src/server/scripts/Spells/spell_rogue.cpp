@@ -152,6 +152,7 @@ enum RogueSpells
     SPELL_ROGUE_COPY_WEAPON                         = 41054,
     SPELL_ROGUE_GLYPH_OF_DISGUISE                   = 63268,
     SPELL_ROGUE_DISGUISE                            = 121308,
+    SPELL_ROGUE_GLYPH_OF_IMPROVED_DISTRACTION       = 146961,
     SPELL_ROGUE_GLYPH_OF_EXPOSE_ARMOR               = 56803,
     SPELL_ROGUE_WEAKENED_ARMOR                      = 113746,
     SPELL_ROGUE_GLYPH_OF_KICK                       = 56805,
@@ -1011,6 +1012,49 @@ public:
     SpellScript* GetSpellScript() const OVERRIDE
     {
         return new spell_rog_vanish_initial_SpellScript();
+    }
+};
+
+// 1725 - Distract
+class spell_rog_distract : public SpellScriptLoader
+{
+public:
+    spell_rog_distract() : SpellScriptLoader("spell_rog_distract") { }
+
+    class spell_rog_distract_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_rog_distract_SpellScript);
+
+        bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+        {
+            return sSpellMgr->GetSpellInfo(SPELL_ROGUE_DECOY);
+        }
+
+        // Glyph of Improved Distraction
+        void HandleCast()
+        {
+            Unit* rogue = GetCaster();
+            WorldLocation const* dest = GetExplTargetDest();
+            if (!dest || !rogue->HasAura(SPELL_ROGUE_GLYPH_OF_IMPROVED_DISTRACTION))
+                return;
+
+            TempSummon* decoy = rogue->SummonCreature(NPC_ROGUE_DECOY, *dest, TempSummonType::TEMPSUMMON_TIMED_DESPAWN, sSpellMgr->GetSpellInfo(SPELL_ROGUE_DECOY)->GetDuration());
+            if (!decoy)
+                return;
+
+            rogue->CastSpell(decoy, SPELL_ROGUE_CLONE_ME, true);
+            rogue->CastSpell(decoy, SPELL_ROGUE_COPY_WEAPON, true);
+        }
+
+        void Register() OVERRIDE
+        {
+            AfterCast += SpellCastFn(spell_rog_distract_SpellScript::HandleCast);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_rog_distract_SpellScript();
     }
 };
 
@@ -3720,6 +3764,7 @@ void AddSC_rogue_spell_scripts()
     new spell_rog_cut_to_the_chase();
     new spell_rog_deadly_poison();
     new spell_rog_dirty_tricks();
+    new spell_rog_distract();
     new spell_rog_fan_of_knives();
     new spell_rog_hemorrhage();
     new spell_rog_honor_among_thieves();
