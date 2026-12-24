@@ -14,6 +14,8 @@ EndScriptData */
 #include "ScriptedCreature.h"
 #include "SpellScript.h"
 #include "SpellAuraEffects.h"
+#include "MapReference.h"
+#include "Player.h"
 #include "ulduar.h"
 
 enum AssemblySpells
@@ -37,6 +39,8 @@ enum AssemblySpells
     SPELL_RUNE_OF_DEATH                          = 62269,
     SPELL_RUNE_OF_SUMMONING                      = 62273, // This is the spell that summons the rune
     SPELL_RUNE_OF_SUMMONING_SUMMON               = 62020, // Spell that summons
+    SPELL_LIGHTNING_BLAST_10M                    = 62054, // Cast by the Lightning Elementals the rune summons
+    SPELL_LIGHTNING_BLAST_25M                    = 63491,
 
     // Stormcaller Brundir
     SPELL_CHAIN_LIGHTNING                        = 61879,
@@ -711,6 +715,68 @@ class spell_assembly_rune_of_summoning : public SpellScriptLoader
         }
 };
 
+// The rune's elementals chase a random player and explode when they reach him
+class npc_assembly_lightning : public CreatureScript
+{
+    public:
+        npc_assembly_lightning() : CreatureScript("npc_assembly_lightning") { }
+
+        struct npc_assembly_lightningAI : public ScriptedAI
+        {
+            npc_assembly_lightningAI(Creature* creature) : ScriptedAI(creature)
+            {
+                _targetChosen = false;
+                _exploded = false;
+            }
+
+            void MoveInLineOfSight(Unit* /*who*/) OVERRIDE { }
+            void AttackStart(Unit* /*who*/) OVERRIDE { }
+            void EnterEvadeMode() OVERRIDE { }
+
+            void UpdateAI(uint32 /*diff*/) OVERRIDE
+            {
+                if (_targetChosen)
+                    return;
+
+                _targetChosen = true;
+
+                std::vector<Player*> targets;
+                Map::PlayerList const& players = me->GetMap()->GetPlayers();
+                for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
+                    if (Player* player = itr->GetSource())
+                        if (player->IsAlive() && !player->IsGameMaster() && me->IsWithinDistInMap(player, 150.0f))
+                            targets.push_back(player);
+
+                if (targets.empty())
+                {
+                    me->DespawnOrUnsummon();
+                    return;
+                }
+
+                me->GetMotionMaster()->MoveFollow(Skyfire::Containers::SelectRandomContainerElement(targets), 0.0f, 0.0f);
+            }
+
+            void MovementInform(uint32 type, uint32 /*id*/) OVERRIDE
+            {
+                if (type != FOLLOW_MOTION_TYPE || _exploded)
+                    return;
+
+                _exploded = true;
+                DoCast(me, RAID_MODE(SPELL_LIGHTNING_BLAST_10M, SPELL_LIGHTNING_BLAST_25M), true);
+                me->DespawnOrUnsummon(1000);
+            }
+
+        private:
+            bool _targetChosen;
+            bool _exploded;
+        };
+
+        CreatureAI* GetAI(Creature* creature) const OVERRIDE
+        {
+            return GetUlduarAI<npc_assembly_lightningAI>(creature);
+        }
+};
+
 class achievement_assembly_i_choose_you : public AchievementCriteriaScript
 {
     public:
@@ -730,5 +796,6 @@ void AddSC_boss_assembly_of_iron()
     new spell_shield_of_runes();
     new spell_assembly_meltdown();
     new spell_assembly_rune_of_summoning();
+    new npc_assembly_lightning();
     new achievement_assembly_i_choose_you();
 }
