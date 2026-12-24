@@ -256,6 +256,7 @@ void AddSC_isle_of_queldanas();
 void AddSC_silverpine_forest();
 void AddSC_stranglethorn_vale();
 void AddSC_undercity();
+void AddSC_western_plaguelands();
 void AddSC_westfall();
 void AddSC_twilight_highlands();
 
@@ -994,6 +995,7 @@ void AddEasternKingdomsScripts()
     AddSC_silverpine_forest();
     AddSC_stranglethorn_vale();
     AddSC_elwynn_forest();
+    AddSC_western_plaguelands();
     AddSC_westfall();
     AddSC_twilight_highlands();
 #endif
