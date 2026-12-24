@@ -3601,6 +3601,10 @@ void SpellMgr::LoadSpellInfoCorrections()
                 spellInfo->Effects[EFFECT_2].ApplyAuraName = SPELL_AURA_MOD_DAMAGE_FROM_CASTER;
                 spellInfo->Effects[EFFECT_2].SpellClassMask = flag128(0x920000, 0, 0x2000, 0);
                 break;
+            // Cheating Death: the damage reduction is a dummy aura in the client data
+            case 45182:
+                spellInfo->Effects[EFFECT_0].ApplyAuraName = SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN;
+                break;
             // Sanguinary Vein: EFFECT_1 is a broken PROC_TRIGGER_SPELL; bleed scripts apply 124271.
             case 79147:
                 spellInfo->Effects[EFFECT_1].Effect = 0;
