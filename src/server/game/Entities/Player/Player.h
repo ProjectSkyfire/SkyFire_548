@@ -1842,6 +1842,9 @@ public:
     void ReputationChanged(FactionEntry const* factionEntry);
     void ReputationChanged2(FactionEntry const* factionEntry);
     void ReputationChangedQuestCheck(FactionEntry const* factionEntry);
+    void CurrencyChangedQuestCheck(uint32 currencyId);
+    void RecheckQuestObjectivesOnLoad();
+    bool IsQuestStateObjectiveComplete(QuestObjective const& objective) const;
     bool HasQuestForItem(uint32 itemId) const;
     bool HasQuestForGO(int32 goId) const;
     void UpdateForQuestWorldObjects();

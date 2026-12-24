@@ -350,17 +350,12 @@ bool Player::CanCompleteQuest(uint32 questId)
 
                         break;
                     }
+                    case QUEST_OBJECTIVE_TYPE_CURRENCY:
                     case QUEST_OBJECTIVE_TYPE_FACTION_REP:
                     case QUEST_OBJECTIVE_TYPE_FACTION_REP2:
-                    {
-                        if (GetReputationMgr().GetReputation(questObjective->ObjectId) < questObjective->Amount)
-                            return false;
-
-                        break;
-                    }
                     case QUEST_OBJECTIVE_TYPE_MONEY:
                     {
-                        if (!HasEnoughMoney(uint64(questObjective->Amount)))
+                        if (!IsQuestStateObjectiveComplete(*questObjective))
                             return false;
 
                         break;
@@ -377,6 +372,25 @@ bool Player::CanCompleteQuest(uint32 questId)
         }
     }
     return false;
+}
+
+// Objectives that depend on what the player has now and keep no counter of their own
+bool Player::IsQuestStateObjectiveComplete(QuestObjective const& objective) const
+{
+    switch (objective.Type)
+    {
+        case QUEST_OBJECTIVE_TYPE_CURRENCY:
+            return HasCurrency(objective.ObjectId, objective.Amount);
+        case QUEST_OBJECTIVE_TYPE_FACTION_REP:
+            return GetReputationMgr().GetReputation(objective.ObjectId) >= objective.Amount;
+        // The second reputation objective is a maximum standing, as SatisfyQuestReputation treats it
+        case QUEST_OBJECTIVE_TYPE_FACTION_REP2:
+            return GetReputationMgr().GetReputation(objective.ObjectId) < objective.Amount;
+        case QUEST_OBJECTIVE_TYPE_MONEY:
+            return HasEnoughMoney(uint64(objective.Amount));
+        default:
+            return true;
+    }
 }
 
 bool Player::CanCompleteRepeatableQuest(Quest const* quest)
@@ -2061,7 +2075,7 @@ void Player::TalkedToCreature(uint32 entry, uint64 guid)
     }
 }
 
-void Player::MoneyChanged(uint32 count)
+void Player::MoneyChanged(uint32 /*count*/)
 {
     for (uint8 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
     {
@@ -2085,13 +2099,13 @@ void Player::MoneyChanged(uint32 count)
             {
                 if (questStatus.Status == QUEST_STATUS_INCOMPLETE)
                 {
-                    if (count >= uint32(questObjective->Amount))
+                    if (IsQuestStateObjectiveComplete(*questObjective))
                         if (CanCompleteQuest(questId))
                             CompleteQuest(questId);
                 }
                 else if (questStatus.Status == QUEST_STATUS_COMPLETE)
                 {
-                    if (count < uint32(questObjective->Amount))
+                    if (!IsQuestStateObjectiveComplete(*questObjective))
                         IncompleteQuest(questId);
                 }
             }
@@ -2109,41 +2123,88 @@ void Player::ReputationChanged2(FactionEntry const* factionEntry)
     ReputationChangedQuestCheck(factionEntry);
 }
 
-void Player::ReputationChangedQuestCheck(FactionEntry const* factionEntry)
+void Player::CurrencyChangedQuestCheck(uint32 currencyId)
 {
     for (uint8 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
     {
         uint32 questId = GetQuestSlotQuestId(i);
-        if (questId)
+        if (!questId)
             continue;
 
         Quest const* qInfo = sObjectMgr->GetQuestTemplate(questId);
         if (!qInfo)
             continue;
 
-        if (!qInfo->GetQuestObjectiveCountType(QUEST_OBJECTIVE_TYPE_FACTION_REP2))
+        for (QuestObjectiveSet::const_iterator citr = qInfo->m_questObjectives.begin(); citr != qInfo->m_questObjectives.end(); ++citr)
+        {
+            QuestObjective const* objective = *citr;
+            if (objective->Type != QUEST_OBJECTIVE_TYPE_CURRENCY || objective->ObjectId != currencyId)
+                continue;
+
+            if (GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && CanCompleteQuest(questId))
+                CompleteQuest(questId);
+            else if (GetQuestStatus(questId) == QUEST_STATUS_COMPLETE && !IsQuestStateObjectiveComplete(*objective))
+                IncompleteQuest(questId);
+        }
+    }
+}
+
+void Player::ReputationChangedQuestCheck(FactionEntry const* factionEntry)
+{
+    for (uint8 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
+    {
+        uint32 questId = GetQuestSlotQuestId(i);
+        if (!questId)
             continue;
 
-        QuestStatusData& questStatus = m_QuestStatus[questId];
+        Quest const* qInfo = sObjectMgr->GetQuestTemplate(questId);
+        if (!qInfo)
+            continue;
 
         for (QuestObjectiveSet::const_iterator citr = qInfo->m_questObjectives.begin(); citr != qInfo->m_questObjectives.end(); ++citr)
         {
-            QuestObjective const* questObjective = *citr;
-            if (questObjective->Type == QUEST_OBJECTIVE_TYPE_FACTION_REP2)
-            {
-                if (questStatus.Status == QUEST_STATUS_INCOMPLETE)
-                {
-                    if (GetReputationMgr().GetReputation(factionEntry) >= questObjective->Amount)
-                        if (CanCompleteQuest(questId))
-                            CompleteQuest(questId);
-                }
-                else if (questStatus.Status == QUEST_STATUS_COMPLETE)
-                {
-                    if (GetReputationMgr().GetReputation(factionEntry) < questObjective->Amount)
-                        IncompleteQuest(questId);
-                }
-            }
+            QuestObjective const* objective = *citr;
+            if ((objective->Type != QUEST_OBJECTIVE_TYPE_FACTION_REP && objective->Type != QUEST_OBJECTIVE_TYPE_FACTION_REP2) || objective->ObjectId != factionEntry->ID)
+                continue;
+
+            if (GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && CanCompleteQuest(questId))
+                CompleteQuest(questId);
+            else if (GetQuestStatus(questId) == QUEST_STATUS_COMPLETE && !IsQuestStateObjectiveComplete(*objective))
+                IncompleteQuest(questId);
         }
+    }
+}
+
+void Player::RecheckQuestObjectivesOnLoad()
+{
+    for (uint8 i = 0; i < MAX_QUEST_LOG_SIZE; ++i)
+    {
+        uint32 questId = GetQuestSlotQuestId(i);
+        if (!questId)
+            continue;
+
+        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        if (!quest)
+            continue;
+
+        bool hasStateObjective = false;
+        bool stateObjectivesComplete = true;
+        for (QuestObjectiveSet::const_iterator citr = quest->m_questObjectives.begin(); citr != quest->m_questObjectives.end(); ++citr)
+        {
+            QuestObjective const* objective = *citr;
+            if (objective->Type != QUEST_OBJECTIVE_TYPE_CURRENCY && objective->Type != QUEST_OBJECTIVE_TYPE_FACTION_REP &&
+                objective->Type != QUEST_OBJECTIVE_TYPE_FACTION_REP2 && objective->Type != QUEST_OBJECTIVE_TYPE_MONEY)
+                continue;
+
+            hasStateObjective = true;
+            if (!IsQuestStateObjectiveComplete(*objective))
+                stateObjectivesComplete = false;
+        }
+
+        if (hasStateObjective && GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && CanCompleteQuest(questId))
+            CompleteQuest(questId);
+        else if (!stateObjectivesComplete && GetQuestStatus(questId) == QUEST_STATUS_COMPLETE)
+            IncompleteQuest(questId);
     }
 }
 
