@@ -102,6 +102,7 @@ set(scripts_STAT_SRCS
   EasternKingdoms/ThroneOfTheTides/throne_of_the_tides.h
   EasternKingdoms/ThroneOfTheTides/instance_throne_of_the_tides.cpp
   EasternKingdoms/ThroneOfTheTides/throne_of_the_tides.cpp
+  EasternKingdoms/ThroneOfTheTides/boss_lady_nazjar.cpp
 
   EasternKingdoms/Uldaman/boss_ancient_stone_keeper.cpp
   EasternKingdoms/Uldaman/boss_archaedas.cpp
