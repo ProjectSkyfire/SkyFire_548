@@ -43,8 +43,14 @@ enum Spells
     SPELL_KOLOGARN_REDUCE_PARRY         = 64651,
     SPELL_KOLOGARN_PACIFY               = 63726,
     SPELL_KOLOGARN_UNK_0                = 65219, // Not found in DBC
+    SPELL_RUBBLE_AND_ROLL_CREDIT        = 143000, // Not in the 5.4.8 client, only the criteria name it
 
     SPELL_BERSERK                       = 47008  // guess
+};
+
+enum Achievements
+{
+    RUBBLE_AND_ROLL_COUNT               = 25
 };
 
 enum NPCs
@@ -104,6 +110,7 @@ class boss_kologarn : public CreatureScript
             Vehicle* vehicle;
             bool left, right;
             uint64 eyebeamTarget;
+            uint8 rubbleCount;
 
             void EnterCombat(Unit* /*who*/) OVERRIDE
             {
@@ -128,6 +135,7 @@ class boss_kologarn : public CreatureScript
                 _Reset();
                 me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
                 eyebeamTarget = 0;
+                rubbleCount = 0;
             }
 
             void JustDied(Unit* /*killer*/) OVERRIDE
@@ -138,6 +146,9 @@ class boss_kologarn : public CreatureScript
                 me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
                 me->SetCorpseDelay(604800); // Prevent corpse from despawning.
                 _JustDied();
+
+                if (rubbleCount >= RUBBLE_AND_ROLL_COUNT)
+                    instance->DoUpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_BE_SPELL_TARGET, SPELL_RUBBLE_AND_ROLL_CREDIT);
             }
 
             void KilledUnit(Unit* who) OVERRIDE
@@ -208,6 +219,7 @@ class boss_kologarn : public CreatureScript
                         break;
                     case NPC_RUBBLE:
                         summons.Summon(summon);
+                        ++rubbleCount;
                         // absence of break intended
                     default:
                         return;
