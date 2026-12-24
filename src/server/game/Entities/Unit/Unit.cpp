@@ -3470,6 +3470,19 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                             case 6353:   // Soul Fire
                             case 104027: // Soul Fire (Metamorphosis)
                             case 116858: // Chaos Bolt
+                            case 31117:  // Unstable Affliction dispel damage
+                                return true;
+                            default:
+                                break;
+                        }
+                        break;
+                    }
+                    case SPELLFAMILY_PRIEST:
+                    {
+                        switch (spellProto->Id)
+                        {
+                            case 94472:  // Atonement critical heal
+                            case 140816: // Power Word: Solace critical heal
                                 return true;
                             default:
                                 break;
@@ -3503,6 +3516,8 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                 {
                     case SPELLFAMILY_WARRIOR:
                     {
+                        if (spellProto->Id == 118000) // Dragon Roar
+                            return true;
                         // bloodthirst double crit chance
                         if (spellProto->SpellFamilyFlags[1] & 0x00000400
                             && spellProto->SpellIconID == 38)
