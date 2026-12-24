@@ -3609,6 +3609,10 @@ void SpellMgr::LoadSpellInfoCorrections()
             case 79147:
                 spellInfo->Effects[EFFECT_1].Effect = 0;
                 break;
+            // Blade Flurry (damage): the copied hit already carries the damage done bonuses
+            case 22482:
+                spellInfo->AttributesEx3 |= SPELL_ATTR3_NO_DONE_BONUS;
+                break;
             // Burst of Speed: usable in stealth; DBC only has DISPEL_AURAS_ON_IMMUNITY.
             case 108212:
                 spellInfo->AttributesEx |= SPELL_ATTR1_NOT_BREAK_STEALTH;

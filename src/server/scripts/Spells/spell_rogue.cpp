@@ -43,6 +43,7 @@ enum RogueSpells
     SPELL_ROGUE_CRIMSON_TEMPEST                     = 121411,
     SPELL_ROGUE_CRIMSON_TEMPEST_DOT                 = 122233,
     SPELL_ROGUE_CRIPPLING_POISON                    = 3409,
+    SPELL_ROGUE_DEADLY_THROW                        = 26679,
     SPELL_ROGUE_ENVENOM                             = 32645,
     SPELL_ROGUE_FAN_OF_KNIVES                       = 51723,
     SPELL_ROGUE_GARROTE                             = 703,
@@ -277,6 +278,24 @@ public:
 
         bool CheckProc(ProcEventInfo& eventInfo)
         {
+            if (SpellInfo const* procSpell = eventInfo.GetSpellInfo())
+            {
+                if (procSpell->IsTargetingArea())
+                    return false;
+
+                switch (procSpell->Id)
+                {
+                    case SPELL_ROGUE_THROW:
+                    case SPELL_ROGUE_SHURIKEN_TOSS:
+                    case SPELL_ROGUE_SHURIKEN_TOSS_AUTO_MAIN_HAND:
+                    case SPELL_ROGUE_SHURIKEN_TOSS_AUTO_OFF_HAND:
+                    case SPELL_ROGUE_DEADLY_THROW:
+                        return false;
+                    default:
+                        break;
+                }
+            }
+
             _procTarget = GetTarget()->SelectNearbyTarget(eventInfo.GetProcTarget());
             return _procTarget && eventInfo.GetDamageInfo();
         }
@@ -285,10 +304,11 @@ public:
         {
             PreventDefaultAction();
 
-            SF_LOG_ERROR("misc", "damage: %u procSpell: %u",
-                eventInfo.GetDamageInfo()->GetDamage(), eventInfo.GetDamageInfo()->GetSpellInfo() ? eventInfo.GetDamageInfo()->GetSpellInfo()->Id : 0);
+            int32 damage = CalculatePct(eventInfo.GetDamageInfo()->GetDamage(), GetSpellInfo()->Effects[EFFECT_2].CalcValue());
+            if (damage <= 0)
+                return;
 
-            GetTarget()->CastCustomSpell(SPELL_ROGUE_BLADE_FLURRY_EXTRA_ATTACK, SPELLVALUE_BASE_POINT0, eventInfo.GetDamageInfo()->GetDamage(), _procTarget, true, NULL, aurEff);
+            GetTarget()->CastCustomSpell(SPELL_ROGUE_BLADE_FLURRY_EXTRA_ATTACK, SPELLVALUE_BASE_POINT0, damage, _procTarget, true, NULL, aurEff);
         }
 
         void Register() OVERRIDE
@@ -307,6 +327,44 @@ public:
     AuraScript* GetAuraScript() const OVERRIDE
     {
         return new spell_rog_blade_flurry_AuraScript();
+    }
+};
+
+// 22482 - Blade Flurry (damage)
+class spell_rog_blade_flurry_damage : public SpellScriptLoader
+{
+public:
+    spell_rog_blade_flurry_damage() : SpellScriptLoader("spell_rog_blade_flurry_damage") { }
+
+    class spell_rog_blade_flurry_damage_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_rog_blade_flurry_damage_SpellScript);
+
+        bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+        {
+            return sSpellMgr->GetSpellInfo(SPELL_ROGUE_BLADE_FLURRY);
+        }
+
+        void FilterTargets(std::list<WorldObject*>& targets)
+        {
+            // The main target already took the hit, and the first target is not part of this list
+            if (Unit* victim = GetCaster()->GetVictim())
+                targets.remove(victim);
+
+            uint32 maxTargets = sSpellMgr->GetSpellInfo(SPELL_ROGUE_BLADE_FLURRY)->Effects[EFFECT_3].CalcValue() - 1;
+            if (targets.size() > maxTargets)
+                targets.resize(maxTargets);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_rog_blade_flurry_damage_SpellScript::FilterTargets, EFFECT_0, TARGET_UNIT_TARGET_ENEMY);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_rog_blade_flurry_damage_SpellScript();
     }
 };
 
@@ -3612,6 +3670,7 @@ void AddSC_rogue_spell_scripts()
 {
     new spell_rog_bandits_guile();
     new spell_rog_blade_flurry();
+    new spell_rog_blade_flurry_damage();
     new spell_rog_blind();
     new spell_rog_cheat_death();
     new spell_rog_cloak_and_dagger();
