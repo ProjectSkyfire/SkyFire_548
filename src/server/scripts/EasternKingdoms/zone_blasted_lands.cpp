@@ -6,7 +6,7 @@
 /* ScriptData
 SDName: Blasted_Lands
 SD%Complete: 90
-SDComment: Quest support: 3628. Teleporter to Rise of the Defiler missing group support.
+SDComment: Quest support: 3628, 25701, 26171. Teleporter to Rise of the Defiler missing group support.
 SDCategory: Blasted Lands
 EndScriptData */
 
@@ -29,7 +29,11 @@ enum DeathlyUsher
 {
     SPELL_TELEPORT_SINGLE               = 12885,
     SPELL_TELEPORT_SINGLE_IN_GROUP      = 13142,
-    SPELL_TELEPORT_GROUP                = 27686
+    SPELL_TELEPORT_GROUP                = 27686,
+
+    QUEST_YOU_ARE_RAKHLIKH_DEMON        = 3628,
+    QUEST_YOU_ARE_RAKHLIKH_DEMON_HORDE  = 25701,
+    QUEST_YOU_ARE_RAKHLIKH_DEMON_ALLY   = 26171
 };
 
 class npc_deathly_usher : public CreatureScript
@@ -51,7 +55,9 @@ public:
 
     bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
     {
-        if (player->GetQuestStatus(3628) == QUEST_STATUS_INCOMPLETE && player->HasItemCount(10757))
+        if ((player->GetQuestStatus(QUEST_YOU_ARE_RAKHLIKH_DEMON) == QUEST_STATUS_INCOMPLETE && player->HasItemCount(10757))
+            || player->GetQuestStatus(QUEST_YOU_ARE_RAKHLIKH_DEMON_HORDE) == QUEST_STATUS_INCOMPLETE
+            || player->GetQuestStatus(QUEST_YOU_ARE_RAKHLIKH_DEMON_ALLY) == QUEST_STATUS_INCOMPLETE)
             player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, GOSSIP_ITEM_USHER, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
 
         player->SEND_GOSSIP_MENU(player->GetGossipTextId(creature), creature->GetGUID());
