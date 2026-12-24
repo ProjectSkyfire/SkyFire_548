@@ -11,7 +11,18 @@
 #include "MoveSplineInit.h"
 #include "ObjectAccessor.h"
 #include "RandomMovementGenerator.h"
+#include "RandomMovementEligibility.h"
 #include "Util.h"
+
+static_assert(Skyfire::Movement::RandomWanderImmobileFlags == (UNIT_FLAG_STUNNED | UNIT_FLAG_DISABLE_POWERS), "Random wander flag mapping changed");
+static_assert(Skyfire::Movement::RandomWanderFeignDeathFlag2 == UNIT_FLAG2_FEIGN_DEATH, "Feign-death flag mapping changed");
+
+static bool CanCreatureRandomWander(Creature const* creature)
+{
+    return Skyfire::Movement::CanRandomWander(creature->IsAlive(),
+        creature->getStandState() == UNIT_STAND_STATE_DEAD, creature->HasUnitState(UNIT_STATE_DIED),
+        creature->GetUInt32Value(UNIT_FIELD_FLAGS), creature->GetUInt32Value(UNIT_FIELD_FLAGS2));
+}
 
 #define RUNNING_CHANCE_RANDOMMV 20                                  //will be "1 / RUNNING_CHANCE_RANDOMMV"
 
@@ -22,6 +33,8 @@
 template<>
 void RandomMovementGenerator<Creature>::_setRandomLocation(Creature* creature)
 {
+    if (!CanCreatureRandomWander(creature)) return;
+
     float respX, respY, respZ, respO, destX, destY, destZ, travelDistZ;
     creature->GetHomePosition(respX, respY, respZ, respO);
     Map const* map = creature->GetBaseMap();
@@ -114,7 +127,7 @@ void RandomMovementGenerator<Creature>::_setRandomLocation(Creature* creature)
 template<>
 void RandomMovementGenerator<Creature>::DoInitialize(Creature* creature)
 {
-    if (!creature->IsAlive())
+    if (!CanCreatureRandomWander(creature))
         return;
 
     if (!wander_distance)
@@ -140,6 +153,14 @@ void RandomMovementGenerator<Creature>::DoFinalize(Creature* creature)
 template<>
 bool RandomMovementGenerator<Creature>::DoUpdate(Creature* creature, const uint32 diff)
 {
+    if (!CanCreatureRandomWander(creature))
+    {
+        if (!creature->movespline->Finalized()) creature->StopMoving();
+        creature->ClearUnitState(UNIT_STATE_ROAMING_MOVE);
+        i_nextMoveTime.Reset(0);
+        return true;
+    }
+
     if (creature->IsInCombat())
         return true;
 

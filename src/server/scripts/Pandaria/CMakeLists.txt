@@ -15,6 +15,7 @@ set(scripts_STAT_SRCS
   Pandaria/zone_valley_of_the_four_winds.cpp
   Pandaria/zone_wandering_island.cpp
   Pandaria/wandering_isle_fus_pond.cpp
+  Pandaria/wandering_isle_tushui.cpp
 )
 
 message("  -> Prepared: Pandaria")

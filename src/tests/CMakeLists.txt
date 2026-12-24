@@ -1056,3 +1056,11 @@ add_test(NAME kezan_opening_rules_tests COMMAND kezan_opening_rules_tests)
 add_executable(quest_marker_phase_tests QuestMarkerPhaseTests.cpp)
 target_include_directories(quest_marker_phase_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Quests)
 add_test(NAME quest_marker_phase_tests COMMAND quest_marker_phase_tests)
+
+add_executable(tushui_meditation_tests TushuiMeditationTests.cpp)
+target_include_directories(tushui_meditation_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME tushui_meditation_tests COMMAND tushui_meditation_tests)
+
+add_executable(random_movement_eligibility_tests RandomMovementEligibilityTests.cpp)
+target_include_directories(random_movement_eligibility_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Movement/MovementGenerators)
+add_test(NAME random_movement_eligibility_tests COMMAND random_movement_eligibility_tests)
