@@ -3045,6 +3045,12 @@ bool AchievementMgr<T>::AdditionalRequirementsSatisfied(CriteriaEntry const* cri
                 if (!referencePlayer->GetGroup() || !referencePlayer->GetGroup()->IsGuildGroup(referencePlayer->GetGuildId(), referencePlayer))
                     return false;
                 break;
+            case ACHIEVEMENT_CRITERIA_ADDITIONAL_CONDITION_WORLD_STATE_EXPRESSION: // 67
+                // The value names a WorldStateExpression; the boss scripts store their flag under that id. A flag no script
+                // has set never blocks the achievement.
+                if (referencePlayer->GetMap()->HasWorldState(reqValue) && !referencePlayer->GetMap()->GetWorldState(reqValue))
+                    return false;
+                break;
             case ACHIEVEMENT_CRITERIA_ADDITIONAL_CONDITION_DIFFICULTY_ID: // 68
                 difficultyRequired = true;
                 if (uint32(referencePlayer->GetMap()->GetDifficulty()) == reqValue)

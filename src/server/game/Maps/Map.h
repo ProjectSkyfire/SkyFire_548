@@ -491,6 +491,7 @@ public:
     void PreserveTransportVisibility(std::set<uint64>& guids) const;
 
     void SetWorldState(uint32 id, uint64 value) { m_worldStates[id] = value; }
+    bool HasWorldState(uint32 id) const { return m_worldStates.find(id) != m_worldStates.end(); }
     uint64 GetWorldState(uint32 id) const
     {
         auto itr = m_worldStates.find(id);
