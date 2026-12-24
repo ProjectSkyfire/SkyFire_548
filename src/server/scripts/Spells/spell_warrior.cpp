@@ -105,6 +105,8 @@ enum WarriorSpells
     SPELL_WARRIOR_EXECUTE                           = 5308,
     SPELL_WARRIOR_SUDDEN_DEATH                      = 52437,
     SPELL_WARRIOR_SUDDEN_EXECUTE                    = 139958,
+    SPELL_WARRIOR_GLYPH_OF_THE_EXECUTOR             = 146971,
+    SPELL_WARRIOR_EXECUTOR_ENERGIZE                 = 147352,
     SPELL_WARRIOR_MEAT_CLEAVER                      = 85739,
     SPELL_WARRIOR_RAGING_BLOW_ENABLER               = 131116,
     SPELL_WARRIOR_GLYPH_OF_COLOSSUS_SMASH           = 89003,
@@ -383,9 +385,18 @@ public:
             }
         }
 
+        void HandleAfterHit()
+        {
+            Unit* caster = GetCaster();
+            Unit* target = GetHitUnit();
+            if (target && !target->IsAlive() && caster->HasAura(SPELL_WARRIOR_GLYPH_OF_THE_EXECUTOR))
+                caster->CastSpell(caster, SPELL_WARRIOR_EXECUTOR_ENERGIZE, true);
+        }
+
         void Register() OVERRIDE
         {
             OnEffectHitTarget += SpellEffectFn(spell_warr_execute_SpellScript::HandleEffect, EFFECT_0, SPELL_EFFECT_SCHOOL_DAMAGE);
+            AfterHit += SpellHitFn(spell_warr_execute_SpellScript::HandleAfterHit);
         }
     };
 
