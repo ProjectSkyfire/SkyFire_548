@@ -155,6 +155,7 @@ enum RogueSpells
     SPELL_ROGUE_WEAKENED_ARMOR                      = 113746,
     SPELL_ROGUE_GLYPH_OF_KICK                       = 56805,
     SPELL_ROGUE_GLYPH_OF_RECOVERY                   = 146625,
+    SPELL_ROGUE_GLYPH_OF_RECUPERATE                 = 56806,
     SPELL_ROGUE_ASSASSINS_RESOLVE                   = 84601,
     SPELL_ROGUE_SYMBIOSIS_GROWL_TAUNT               = 113612,
 };
@@ -246,11 +247,6 @@ public:
 private:
     uint64 _playerGuid;
     uint64 _targetGuid;
-};
-
-enum RogueSpellIcons
-{
-    ICON_ROGUE_IMPROVED_RECUPERATE                  = 4819
 };
 
 // 13877, 33735, (check 51211, 65956) - Blade Flurry
@@ -629,8 +625,7 @@ public:
             if (Unit* caster = GetCaster())
             {
                 int32 baseAmount = GetSpellInfo()->Effects[EFFECT_0].CalcValue(caster) * 1000;
-                // Improved Recuperate
-                if (AuraEffect const* auraEffect = caster->GetDummyAuraEffect(SPELLFAMILY_ROGUE, ICON_ROGUE_IMPROVED_RECUPERATE, EFFECT_0))
+                if (AuraEffect const* auraEffect = caster->GetAuraEffect(SPELL_ROGUE_GLYPH_OF_RECUPERATE, EFFECT_0))
                     baseAmount += auraEffect->GetAmount();
 
                 amount = CalculatePct(caster->GetMaxHealth(), float(baseAmount) / 1000.0f);
