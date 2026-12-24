@@ -856,12 +856,13 @@ public:
 
         void HandleOnEffectApply(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
         {
+            Unit* caster = GetCaster();
             // The Divine Insight variant does not cause Weakened Soul
             if (GetId() != SPELL_PRIEST_POWER_WORD_SHIELD_DIVINE_INSIGHT)
-                GetTarget()->CastSpell(GetTarget(), SPELL_PRIEST_WEAKENED_SOUL, true);
+                GetTarget()->CastSpell(GetTarget(), SPELL_PRIEST_WEAKENED_SOUL, true, NULL, NULL,
+                    caster ? caster->GetGUID() : 0);
 
             // body and soul; the caster is not in the world yet when the aura is restored at login
-            Unit* caster = GetCaster();
             if (!caster)
                 return;
 
