@@ -530,6 +530,40 @@ public:
     }
 };
 
+// 8676 - Ambush
+class spell_rog_ambush : public SpellScriptLoader
+{
+public:
+    spell_rog_ambush() : SpellScriptLoader("spell_rog_ambush") { }
+
+    class spell_rog_ambush_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_rog_ambush_SpellScript);
+
+        // Equipped dagger: the tooltip gives 44.7 percent more damage
+        void HandleHit()
+        {
+            Player* rogue = GetCaster()->ToPlayer();
+            if (!rogue)
+                return;
+
+            Item* weapon = rogue->GetWeaponForAttack(WeaponAttackType::BASE_ATTACK, true);
+            if (weapon && weapon->GetTemplate()->SubClass == ITEM_SUBCLASS_WEAPON_DAGGER)
+                SetHitDamage(int32(GetHitDamage() * 1.447f));
+        }
+
+        void Register() OVERRIDE
+        {
+            OnHit += SpellHitFn(spell_rog_ambush_SpellScript::HandleHit);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_rog_ambush_SpellScript();
+    }
+};
+
 // 31666 - Master of Subtlety
 class spell_rog_master_of_subtlety : public SpellScriptLoader
 {
@@ -3668,6 +3702,7 @@ public:
 
 void AddSC_rogue_spell_scripts()
 {
+    new spell_rog_ambush();
     new spell_rog_bandits_guile();
     new spell_rog_blade_flurry();
     new spell_rog_blade_flurry_damage();
