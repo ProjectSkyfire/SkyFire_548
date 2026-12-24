@@ -292,6 +292,7 @@ bool SmartAIMgr::IsTargetValid(SmartScriptHolder const& e)
         case SMART_TARGET_CLOSEST_CREATURE:
         case SMART_TARGET_CLOSEST_ENEMY:
         case SMART_TARGET_CLOSEST_FRIENDLY:
+        case SMART_TARGET_VEHICLE_PASSENGER:
         case SMART_TARGET_STORED:
             break;
         default:

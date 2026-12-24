@@ -1080,8 +1080,9 @@ enum SMARTAI_TARGETS
     SMART_TARGET_THREAT_LIST = 24,   // All units on creature's threat list
     SMART_TARGET_CLOSEST_ENEMY = 25,   // maxDist, playerOnly
     SMART_TARGET_CLOSEST_FRIENDLY = 26,   // maxDist, playerOnly
+    SMART_TARGET_VEHICLE_PASSENGER = 27,   // seatMask (0 - all seats)
 
-    SMART_TARGET_END = 27
+    SMART_TARGET_END = 28
 };
 
 struct SmartTarget
@@ -1174,6 +1175,11 @@ struct SmartTarget
             uint32 maxDist;
             uint32 playerOnly;
         } closestFriendly;
+
+        struct
+        {
+            uint32 seatMask;
+        } vehicle;
 
         struct
         {

@@ -2832,6 +2832,15 @@ ObjectList* SmartScript::GetTargets(SmartScriptHolder const& e, Unit* invoker /*
 
             break;
         }
+        case SMART_TARGET_VEHICLE_PASSENGER:
+        {
+            if (me && me->IsVehicle())
+                for (SeatMap::iterator itr = me->GetVehicleKit()->Seats.begin(); itr != me->GetVehicleKit()->Seats.end(); ++itr)
+                    if (!e.target.vehicle.seatMask || (itr->first >= 0 && itr->first < 32 && (e.target.vehicle.seatMask & (uint32(1) << itr->first))))
+                        if (Unit* passenger = ObjectAccessor::GetUnit(*me, itr->second.Passenger.Guid))
+                            l->push_back(passenger);
+            break;
+        }
         case SMART_TARGET_POSITION:
         case SMART_TARGET_NONE:
         default:
