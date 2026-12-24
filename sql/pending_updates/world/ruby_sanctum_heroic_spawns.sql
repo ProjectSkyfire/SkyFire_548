@@ -1,0 +1,6 @@
+-- Heroic 10 and 25 player modes of the Ruby Sanctum: most spawns carry only the normal spawn mask bits (10 player 8,
+-- 25 player 16), so a heroic instance was nearly empty. Each spawn gets the heroic bit of the sizes it already has
+-- (10 player heroic 32, 25 player heroic 64). Spawns that AzerothCore keeps on normal only are left alone.
+UPDATE `creature` SET `spawnMask` = 120 WHERE `map` = 724 AND `spawnMask` IN (8, 24) AND `guid` IN (75, 76, 202793, 202794, 202795, 202796, 202797, 202798, 202799, 202800, 202801, 202802, 202803, 202804, 202805, 202806, 202807, 202808, 202809, 202810, 202811, 202812, 202813, 202814, 202815, 202816, 202817, 202818, 202819, 202820, 202821, 202822, 202823, 202824, 202825, 202826, 202827, 202828, 202829, 202830);
+UPDATE `creature` SET `spawnMask` = 120 WHERE `map` = 724 AND `spawnMask` IN (8, 24) AND `guid` IN (202831, 202832, 202833, 202834, 202835, 202836, 202837, 202838, 202839);
+UPDATE `gameobject` SET `spawnMask` = 120 WHERE `map` = 724 AND `spawnMask` IN (8, 24) AND `guid` IN (4, 151126, 151127, 151128, 151129, 151130, 151131, 151132, 151133, 151134, 151135, 151136, 151137, 151138, 151139, 151140, 151141, 151142, 151143, 151144, 151145, 151146, 151147, 151148);
