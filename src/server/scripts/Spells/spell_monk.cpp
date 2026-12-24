@@ -1140,6 +1140,14 @@ class spell_monk_enveloping_mist : public SpellScriptLoader
     {
         PrepareSpellScript(spell_monk_enveloping_mist_SpellScript);
 
+        bool Load()
+        {
+            if (Spell* spell = GetCaster()->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+                if (spell->GetSpellInfo()->Id == SPELL_MONK_SOOTHING_MIST)
+                    AddTriggerFlag(TRIGGERED_CAST_DIRECTLY);
+            return true;
+        }
+
         void HandleAfterCast()
         {
             if (Player* _player = GetCaster()->ToPlayer())
@@ -1175,11 +1183,27 @@ class spell_monk_surging_mist : public SpellScriptLoader
     {
         PrepareSpellScript(spell_monk_surging_mist_SpellScript);
 
+        bool Load()
+        {
+            if (Spell* spell = GetCaster()->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+                if (spell->GetSpellInfo()->Id == SPELL_MONK_SOOTHING_MIST)
+                    AddTriggerFlag(TRIGGERED_CAST_DIRECTLY);
+            return true;
+        }
+
         void HandleAfterCast()
         {
             if (Player* _player = GetCaster()->ToPlayer())
-                if (Unit* target = GetExplTargetUnit())
+            {
+                Unit* target = GetExplTargetUnit();
+                if (Spell* spell = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+                    if (spell->GetSpellInfo()->Id == SPELL_MONK_SOOTHING_MIST)
+                        if (Unit* channelTarget = ObjectAccessor::GetUnit(*_player, spell->m_targets.GetUnitTargetGUID()))
+                            target = channelTarget;
+
+                if (target)
                     _player->CastSpell(target, SPELL_MONK_SURGING_MIST_HEAL, true);
+            }
         }
 
         void Register()
