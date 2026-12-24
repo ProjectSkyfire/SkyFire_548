@@ -3166,7 +3166,11 @@ class spell_q29637 : public SpellScriptLoader
             {
                 AuraRemoveMode removeMode = GetTargetApplication()->GetRemoveMode();
 
-                Player* caster = GetCaster()->ToPlayer();
+                Unit* unit = GetCaster();
+                Player* caster = unit ? unit->ToPlayer() : NULL;
+                if (!caster)
+                    return;
+
                 Creature* myang = caster->FindNearestCreature(NPC_INSTRUCTOR_MYANG, 100.0f);
                 if (!myang)
                     return;
