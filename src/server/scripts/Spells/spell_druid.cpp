@@ -227,6 +227,8 @@ enum DruidSpells
 enum DruidMisc
 {
     ZONE_MOONGLADE                          = 493,
+    TRANQUILITY_MAX_TARGETS                 = 5,
+    TRANQUILITY_MAX_TARGETS_25_PLAYERS      = 12,
 };
 
 enum DruidCreatureIds
@@ -1809,6 +1811,49 @@ public:
     SpellScript* GetSpellScript() const override
     {
         return new spell_dru_efflorescence_heal_SpellScript();
+    }
+};
+
+// 44203 - Tranquility
+class spell_dru_tranquility : public SpellScriptLoader
+{
+public:
+    spell_dru_tranquility() : SpellScriptLoader("spell_dru_tranquility") { }
+
+    class spell_dru_tranquility_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_dru_tranquility_SpellScript);
+
+        std::list<WorldObject*> _targets;
+
+        void SelectTargets(std::list<WorldObject*>& targets)
+        {
+            Unit* caster = GetCaster();
+            targets.remove_if([caster](WorldObject* target)
+            {
+                Unit* unit = target->ToUnit();
+                return !unit || !caster->IsInRaidWith(unit);
+            });
+
+            SelectMostInjuredTargets(targets, caster->GetMap()->Is25ManRaid() ? TRANQUILITY_MAX_TARGETS_25_PLAYERS : TRANQUILITY_MAX_TARGETS);
+            _targets = targets;
+        }
+
+        void CopyTargets(std::list<WorldObject*>& targets)
+        {
+            targets = _targets;
+        }
+
+        void Register() OVERRIDE
+        {
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_dru_tranquility_SpellScript::SelectTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ALLY);
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_dru_tranquility_SpellScript::CopyTargets, EFFECT_1, TARGET_UNIT_SRC_AREA_ALLY);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_dru_tranquility_SpellScript();
     }
 };
 
@@ -7048,6 +7093,7 @@ void AddSC_druid_spell_scripts()
     new spell_dru_efflorescence();
     new spell_dru_efflorescence_heal();
     new spell_dru_wild_growth();
+    new spell_dru_tranquility();
     new spell_dru_harmony();
     new spell_dru_glyph_of_regrowth();
     new spell_dru_glyph_of_healing_touch();
