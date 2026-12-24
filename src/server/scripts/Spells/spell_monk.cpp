@@ -1751,7 +1751,9 @@ class spell_monk_diffuse_magic : public SpellScriptLoader
 
 enum BlackOx // tehee
 {
-    SPELL_MONK_GUARD = 115295
+    SPELL_MONK_GUARD = 115295,
+    SPELL_MONK_GLYPHED_GUARD = 123402,
+    SPELL_MONK_POWER_GUARD = 118636
 };
 
 // Guard - 115295
@@ -1771,7 +1773,19 @@ class spell_monk_guard : public SpellScriptLoader
                 return;
 
             if (Player* _plr = GetCaster()->ToPlayer())
+            {
                 amount += int32(_plr->GetTotalAttackPowerValue(WeaponAttackType::BASE_ATTACK) * 1.971f);
+
+                // Brewmaster Training: Tiger Palm makes the next Guard stronger, the statue shields leave it alone
+                if (GetId() == SPELL_MONK_GUARD || GetId() == SPELL_MONK_GLYPHED_GUARD)
+                {
+                    if (AuraEffect const* powerGuard = _plr->GetAuraEffect(SPELL_MONK_POWER_GUARD, EFFECT_0))
+                    {
+                        AddPct(amount, powerGuard->GetAmount());
+                        _plr->RemoveAurasDueToSpell(SPELL_MONK_POWER_GUARD);
+                    }
+                }
+            }
             else if (GetCaster()->GetOwner()) // For Black Ox Statue
             {
                 if (Player* _plr = GetCaster()->GetOwner()->ToPlayer())
