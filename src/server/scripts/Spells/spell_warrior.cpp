@@ -2507,6 +2507,33 @@ public:
     }
 };
 
+// 114029 - Safeguard
+class spell_warr_safeguard : public SpellScriptLoader
+{
+public:
+    spell_warr_safeguard() : SpellScriptLoader("spell_warr_safeguard") { }
+
+    class spell_warr_safeguard_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_warr_safeguard_SpellScript);
+
+        void HandleCast()
+        {
+            GetCaster()->RemoveMovementImpairingAuras();
+        }
+
+        void Register() OVERRIDE
+        {
+            OnCast += SpellCastFn(spell_warr_safeguard_SpellScript::HandleCast);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_warr_safeguard_SpellScript();
+    }
+};
+
 // 118000 - Dragon Roar (damage reduced per additional target)
 class spell_warr_dragon_roar : public SpellScriptLoader
 {
@@ -3175,6 +3202,7 @@ void AddSC_warrior_spell_scripts()
     new spell_warr_victory_rush_heal();
     new spell_warr_impending_victory();
     new spell_warr_intervene();
+    new spell_warr_safeguard();
     new spell_warr_dragon_roar();
     new spell_warr_heroic_leap_damage();
     new spell_warr_demoralizing_shout();
