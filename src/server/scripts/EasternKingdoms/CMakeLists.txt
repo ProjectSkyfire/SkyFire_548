@@ -21,6 +21,7 @@ set(scripts_STAT_SRCS
   EasternKingdoms/BlackrockMountain/BlackrockCaverns/boss_karsh_steelbender.cpp
   EasternKingdoms/BlackrockMountain/BlackrockCaverns/blackrock_caverns.cpp
   EasternKingdoms/BlackrockMountain/BlackrockCaverns/boss_beauty.cpp
+  EasternKingdoms/BlackrockMountain/BlackrockCaverns/boss_ascendant_lord_obsidius.cpp
   EasternKingdoms/BlackrockMountain/BlackrockDepths/boss_high_interrogator_gerstahn.cpp
   EasternKingdoms/BlackrockMountain/BlackrockDepths/boss_gorosh_the_dervish.cpp
   EasternKingdoms/BlackrockMountain/BlackrockDepths/blackrock_depths.cpp

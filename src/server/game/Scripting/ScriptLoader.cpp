@@ -126,6 +126,7 @@ void AddSC_boss_corla_herald_of_twilight();
 void AddSC_boss_karsh_steelbender();
 void AddSC_blackrock_caverns();
 void AddSC_boss_beauty();
+void AddSC_boss_ascendant_lord_obsidius();
 void AddSC_boss_razorgore();                 //Blackwing lair
 void AddSC_boss_vaelastrasz();
 void AddSC_boss_broodlord();
@@ -832,6 +833,7 @@ void AddEasternKingdomsScripts()
     AddSC_boss_karsh_steelbender();
     AddSC_blackrock_caverns();
     AddSC_boss_beauty();
+    AddSC_boss_ascendant_lord_obsidius();
     AddSC_boss_razorgore();                 //Blackwing lair
     AddSC_boss_vaelastrasz();
     AddSC_boss_broodlord();
