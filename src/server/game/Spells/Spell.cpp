@@ -1503,6 +1503,8 @@ void Spell::SelectImplicitAreaTargets(SpellEffIndex effIndex, SpellImplicitTarge
                 if (m_spellInfo->SpellFamilyFlags[1] == 0x04000000) // Wild Growth
                 {
                     maxSize = m_caster->HasAura(62970) ? 6 : 5; // Glyph of Wild Growth
+                    if (m_caster->GetShapeshiftForm() == FORM_TREE)
+                        maxSize += 2;
                     power = POWER_HEALTH;
                 }
                 else
