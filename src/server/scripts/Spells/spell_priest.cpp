@@ -93,6 +93,7 @@ enum PriestSpells
     SPELL_PRIEST_DIVINE_INSIGHT_SHADOW              = 124430,
     SPELL_PRIEST_GLYPH_OF_MIND_SPIKE_PROC           = 81292,
     SPELL_PRIEST_GLYPH_OF_PSYCHIC_SCREAM            = 55676,
+    SPELL_PRIEST_POWER_WORD_SHIELD_DIVINE_INSIGHT   = 123258,
 
     // Discipline
     SPELL_PRIEST_SMITE                              = 585,
@@ -855,7 +856,9 @@ public:
 
         void HandleOnEffectApply(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
         {
-            GetTarget()->CastSpell(GetTarget(), SPELL_PRIEST_WEAKENED_SOUL, true);
+            // The Divine Insight variant does not cause Weakened Soul
+            if (GetId() != SPELL_PRIEST_POWER_WORD_SHIELD_DIVINE_INSIGHT)
+                GetTarget()->CastSpell(GetTarget(), SPELL_PRIEST_WEAKENED_SOUL, true);
 
             // body and soul; the caster is not in the world yet when the aura is restored at login
             Unit* caster = GetCaster();
