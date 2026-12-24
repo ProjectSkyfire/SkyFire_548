@@ -3546,6 +3546,10 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                                     crit_chance += predatorySwiftness->Effects[EFFECT_0].BasePoints;
                         if (spellProto->Id == 22568 && victim->HasAuraState(AURA_STATE_BLEEDING)) // Ferocious Bite
                             crit_chance += spellProto->Effects[EFFECT_1].CalcValue(this);
+                        // Dream of Cenarius (Guardian) raises the critical strike chance of Mangle (Bear)
+                        if (spellProto->Id == 33878 && GetTypeId() == TypeID::TYPEID_PLAYER && ToPlayer()->GetTalentSpecialization(ToPlayer()->GetActiveSpec()) == SPEC_DRUID_GUARDIAN)
+                            if (AuraEffect const* dreamOfCenarius = GetAuraEffect(108373, EFFECT_4))
+                                crit_chance += dreamOfCenarius->GetAmount();
                         break;
                     }
                 }
