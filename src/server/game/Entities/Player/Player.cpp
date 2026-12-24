@@ -8048,6 +8048,7 @@ void Player::ModifyCurrency(uint32 id, int32 count, bool printLog/* = true*/, bo
                 _ConquestCurrencytotalWeekCap = weekCap;
             // count was changed to week limit, now we can modify original points.
             ModifyCurrency(CURRENCY_TYPE_CONQUEST_POINTS, count, printLog);
+            CurrencyChangedQuestCheck(id);
             return;
         }
 
@@ -8105,6 +8106,8 @@ void Player::ModifyCurrency(uint32 id, int32 count, bool printLog/* = true*/, bo
             if (currency->Category == CURRENCY_CATEGORY_ARCHAEOLOGY)
                 SendCurrencies();
         }
+
+        CurrencyChangedQuestCheck(id);
     }
 }
 

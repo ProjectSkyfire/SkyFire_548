@@ -145,6 +145,7 @@ void Spell::EffectQuestClear(SpellEffIndex effIndex)
 
     player->RemoveActiveQuest(quest_id);
     player->RemoveRewardedQuest(quest_id);
+    player->UpdatePhasing();
 }
 
 void Spell::EffectKillCreditPersonal(SpellEffIndex effIndex)
