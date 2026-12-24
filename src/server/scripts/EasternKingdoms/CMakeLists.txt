@@ -196,6 +196,7 @@ set(scripts_STAT_SRCS
   EasternKingdoms/zone_silverpine_forest.cpp
   EasternKingdoms/zone_stranglethorn_vale.cpp
   EasternKingdoms/zone_undercity.cpp
+  EasternKingdoms/zone_western_plaguelands.cpp
   EasternKingdoms/zone_westfall.cpp
   EasternKingdoms/zone_twilight_highlands.cpp
 )
