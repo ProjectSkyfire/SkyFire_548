@@ -5973,12 +5973,19 @@ class spell_monk_glyph_of_fortuitous_spheres : public AuraScript
 
     bool CheckProc(ProcEventInfo& /*eventInfo*/)
     {
-        return GetUnitOwner()->HealthBelowPct(25);
+        Player* monk = GetUnitOwner()->ToPlayer();
+        return monk && monk->HealthBelowPct(25) && !monk->HasSpellCooldown(GetId());
+    }
+
+    void HandleProc(ProcEventInfo& /*eventInfo*/)
+    {
+        GetUnitOwner()->ToPlayer()->AddSpellCooldown(GetId(), 0, time(NULL) + GetSpellInfo()->Effects[EFFECT_1].BasePoints);
     }
 
     void Register() OVERRIDE
     {
         DoCheckProc += AuraCheckProcFn(spell_monk_glyph_of_fortuitous_spheres::CheckProc);
+        OnProc += AuraProcFn(spell_monk_glyph_of_fortuitous_spheres::HandleProc);
     }
 };
 
