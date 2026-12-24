@@ -602,9 +602,17 @@ public:
         // Each Lightwell click consumes one proc charge, but the client data only gives the aura a single charge.
         void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
-            uint8 charges = uint8(GetSpellInfo()->StackAmount);
+            int32 charges = GetSpellInfo()->StackAmount;
+            if (Unit* lightwell = GetCaster())
+            {
+                Unit* owner = lightwell->GetOwner();
+                if (!owner && lightwell->IsSummon())
+                    owner = lightwell->ToTempSummon()->GetSummoner();
+                if (Player* priest = owner ? owner->ToPlayer() : NULL)
+                    priest->ApplySpellMod(GetId(), SPELLMOD_CHARGES2, charges);
+            }
             if (GetAura()->GetCharges() < charges)
-                GetAura()->SetCharges(charges);
+                GetAura()->SetCharges(uint8(charges));
         }
 
         void Register() OVERRIDE
