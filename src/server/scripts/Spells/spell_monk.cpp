@@ -80,7 +80,9 @@ enum MonkSpells
     SPELL_MONK_KEG_SMASH_ENERGIZE = 127796,
     SPELL_MONK_WEAKENED_BLOWS = 115798,
     SPELL_MONK_DIZZYING_HAZE = 116330,
-    SPELL_MONK_CLASH_CHARGE = 126452,
+    SPELL_MONK_CLASH_CASTER_CHARGE = 122235,
+    SPELL_MONK_CLASH_TARGET_CHARGE = 122252,
+    SPELL_MONK_CLASH_STUN = 122242,
     SPELL_MONK_SPEAR_HAND_STRIKE_SILENCE = 116709,
     SPELL_MONK_CHI_BURST_DAMAGE = 148135,
     SPELL_MONK_CHI_BURST_HEAL = 130654,
@@ -3072,9 +3074,19 @@ class spell_monk_clash : public SpellScriptLoader
                 {
                     if (Unit* target = GetHitUnit())
                     {
-                        int32 basePoint = 2;
-                        _player->CastCustomSpell(target, SPELL_MONK_CLASH_CHARGE, &basePoint, NULL, NULL, true);
-                        target->CastSpell(_player, SPELL_MONK_CLASH_CHARGE, true);
+                        float x = (_player->GetPositionX() + target->GetPositionX()) / 2;
+                        float y = (_player->GetPositionY() + target->GetPositionY()) / 2;
+                        float z = (_player->GetPositionZ() + target->GetPositionZ()) / 2;
+
+                        _player->CastSpell(x, y, z, SPELL_MONK_CLASH_CASTER_CHARGE, true);
+                        target->CastSpell(x, y, z, SPELL_MONK_CLASH_TARGET_CHARGE, true);
+
+                        // The charge has no landing trigger in this core, so the stun is cast when the monk arrives
+                        uint32 delay = uint32(_player->GetDistance(x, y, z) / SPEED_CHARGE * 1000.0f);
+                        _player->m_Events.Schedule(delay, [_player]()
+                        {
+                            _player->CastSpell(_player, SPELL_MONK_CLASH_STUN, true);
+                        });
                     }
                 }
             }
