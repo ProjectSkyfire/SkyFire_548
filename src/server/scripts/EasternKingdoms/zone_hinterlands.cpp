@@ -71,9 +71,25 @@ public:
 
     struct npc_00x09hlAI : public npc_escortAI
     {
-        npc_00x09hlAI(Creature* creature) : npc_escortAI(creature) { }
+        npc_00x09hlAI(Creature* creature) : npc_escortAI(creature)
+        {
+            _owlAmbushDone = false;
+            _vileAmbushDone = false;
+        }
 
-        void Reset() OVERRIDE { }
+        // The ambushes start with the walk to their point; after a fight the escort walks to the same point again,
+        // so without these each fight summoned the next wave.
+        bool _owlAmbushDone;
+        bool _vileAmbushDone;
+
+        void Reset() OVERRIDE
+        {
+            if (HasEscortState(STATE_ESCORT_ESCORTING))
+                return;
+
+            _owlAmbushDone = false;
+            _vileAmbushDone = false;
+        }
 
         void WaypointReached(uint32 waypointId) OVERRIDE
         {
@@ -98,6 +114,9 @@ public:
             switch (uiPointId)
             {
                 case 27:
+                    if (_owlAmbushDone)
+                        break;
+                    _owlAmbushDone = true;
                     for (uint8 i = 0; i < 3; ++i)
                     {
                         const Position src = {147.927444f, -3851.513428f, 130.893f, 0};
@@ -107,6 +126,9 @@ public:
                     }
                     break;
                 case 44:
+                    if (_vileAmbushDone)
+                        break;
+                    _vileAmbushDone = true;
                     for (uint8 i = 0; i < 3; ++i)
                     {
                         const Position src = {-141.151581f, -4291.213867f, 120.130f, 0};
