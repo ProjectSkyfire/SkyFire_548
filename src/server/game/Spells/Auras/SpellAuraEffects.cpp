@@ -637,6 +637,12 @@ int32 AuraEffect::CalculateAmount(Unit* caster)
     GetBase()->CallScriptEffectCalcAmountHandlers(this, amount, m_canBeRecalculated);
     amount *= GetBase()->GetStackAmount();
     GetBase()->CallScriptEffectAfterCalcAmountHandlers(this, amount, m_canBeRecalculated);
+
+    // Arena dampening also cuts the absorbs a unit receives
+    if (GetAuraType() == SPELL_AURA_SCHOOL_ABSORB && amount > 0)
+        if (Unit* target = GetBase()->GetOwner()->ToUnit())
+            if (AuraEffect const* dampening = target->GetAuraEffect(SPELL_DAMPENING, EFFECT_0))
+                amount -= CalculatePct(amount, dampening->GetAmount());
     return amount;
 }
 
