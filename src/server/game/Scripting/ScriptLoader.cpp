@@ -109,6 +109,7 @@ void AddSC_boss_general_umbriss();
 void AddSC_boss_forgemaster_throngus();
 void AddSC_boss_erudax();
 void AddSC_boss_drahga_shadowburner();
+void AddSC_grim_batol();
 void AddSC_boss_drakkisath();                //Blackrock Spire
 void AddSC_boss_halycon();
 void AddSC_boss_highlordomokk();
@@ -814,6 +815,7 @@ void AddEasternKingdomsScripts()
     AddSC_boss_forgemaster_throngus();
     AddSC_boss_erudax();
     AddSC_boss_drahga_shadowburner();
+    AddSC_grim_batol();
     AddSC_boss_drakkisath();                //Blackrock Spire
     AddSC_boss_halycon();
     AddSC_boss_highlordomokk();
