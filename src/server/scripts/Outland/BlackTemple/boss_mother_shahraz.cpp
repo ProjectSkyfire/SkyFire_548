@@ -1,291 +1,331 @@
 /*
-* This file is part of Project SkyFire https://www.projectskyfire.org. 
-* See LICENSE.md file for Copyright information
-*/
-
-/* ScriptData
-SDName: Boss_Mother_Shahraz
-SD%Complete: 80
-SDComment: Saber Lash missing, Fatal Attraction slightly incorrect; need to damage only if affected players are within range of each other
-SDCategory: Black Temple
-EndScriptData */
+ * This file is part of the TrinityCore Project. See AUTHORS file for Copyright information
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
 #include "black_temple.h"
+#include "SpellScript.h"
+#include "SpellAuraEffects.h"
+#include "SpellMgr.h"
+#include "GridNotifiers.h"
 
-enum MotherShahraz
+enum ShahrazTexts
 {
-    //Speech'n'Sounds
-    SAY_TAUNT               = 0,
-    SAY_AGGRO               = 1,
-    SAY_SPELL               = 2,
-    SAY_SLAY                = 3,
-    SAY_ENRAGE              = 4,
-    SAY_DEATH               = 5,
-
-    //Spells
-    SPELL_BEAM_SINISTER     = 40859,
-    SPELL_BEAM_VILE         = 40860,
-    SPELL_BEAM_WICKED       = 40861,
-    SPELL_BEAM_SINFUL       = 40827,
-    SPELL_ATTRACTION        = 40871,
-    SPELL_SILENCING_SHRIEK  = 40823,
-    SPELL_ENRAGE            = 23537,
-    SPELL_SABER_LASH        = 40810, //43267
-    SPELL_SABER_LASH_IMM    = 43690,
-    SPELL_TELEPORT_VISUAL   = 40869,
-    SPELL_BERSERK           = 45078
+    SAY_TAUNT     = 0,
+    SAY_AGGRO     = 1,
+    SAY_SPELL     = 2,
+    SAY_SLAY      = 3,
+    SAY_ENRAGE    = 4,
+    SAY_DEATH     = 5,
+    EMOTE_ENRAGE  = 6,
+    EMOTE_BERSERK = 7
 };
 
-uint32 PrismaticAuras[]=
+enum ShahrazSpells
 {
-    40880,                                                  // Shadow
-    40882,                                                  // Fire
-    40883,                                                  // Nature
-    40891,                                                  // Arcane
-    40896,                                                  // Frost
-    40897,                                                  // Holy
+    SPELL_FATAL_ATTRACTION_DAMAGE   = 40871,
+    SPELL_SILENCING_SHRIEK          = 40823,
+    SPELL_SABER_LASH_IMMUNITY       = 43690,
+    SPELL_FATAL_ATTRACTION_TELEPORT = 40869,
+    SPELL_BERSERK                   = 45078,
+    SPELL_FATAL_ATTRACTION          = 41001,
+    SPELL_SINISTER_PERIODIC         = 40863,
+    SPELL_VILE_PERIODIC             = 40865,
+    SPELL_RANDOM_PERIODIC           = 40867,
+    SPELL_WICKED_PERIODIC           = 40866,
+    SPELL_SINFUL_PERIODIC           = 40862,
+    SPELL_PRISMATIC_AURA_SHADOW     = 40880,
+    SPELL_PRISMATIC_AURA_FIRE       = 40882,
+    SPELL_PRISMATIC_AURA_NATURE     = 40883,
+    SPELL_PRISMATIC_AURA_ARCANE     = 40891,
+    SPELL_PRISMATIC_AURA_FROST      = 40896,
+    SPELL_PRISMATIC_AURA_HOLY       = 40897,
+    SPELL_BEAM_SINISTER             = 40859,
+    SPELL_BEAM_VILE                 = 40860,
+    SPELL_BEAM_WICKED               = 40861,
+    SPELL_BEAM_SINFUL               = 40827
 };
 
-struct Locations
+enum ShahrazEvents
 {
-    float x, y, z;
+    EVENT_RANDOM_BEAM  = 1,
+    EVENT_PRISMATIC_SHIELD,
+    EVENT_FATAL_ATTRACTION,
+    EVENT_SILENCING_SHRIEK,
+    EVENT_TAUNT,
+    EVENT_BERSERK
 };
 
-static Locations TeleportPoint[]=
+uint32 const BeamTriggers[4] =
 {
-    {959.996f, 212.576f, 193.843f},
-    {932.537f, 231.813f, 193.838f},
-    {958.675f, 254.767f, 193.822f},
-    {946.955f, 201.316f, 192.535f},
-    {944.294f, 149.676f, 197.551f},
-    {930.548f, 284.888f, 193.367f},
-    {965.997f, 278.398f, 195.777f}
+    SPELL_SINISTER_PERIODIC,
+    SPELL_VILE_PERIODIC,
+    SPELL_WICKED_PERIODIC,
+    SPELL_SINFUL_PERIODIC
 };
 
-class boss_mother_shahraz : public CreatureScript
+uint32 const RandomBeam[4] =
 {
-public:
-    boss_mother_shahraz() : CreatureScript("boss_mother_shahraz") { }
+    SPELL_BEAM_SINISTER,
+    SPELL_BEAM_VILE,
+    SPELL_BEAM_WICKED,
+    SPELL_BEAM_SINFUL
+};
 
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
+uint32 const PrismaticAuras[6]=
+{
+    SPELL_PRISMATIC_AURA_SHADOW,
+    SPELL_PRISMATIC_AURA_FIRE,
+    SPELL_PRISMATIC_AURA_NATURE,
+    SPELL_PRISMATIC_AURA_ARCANE,
+    SPELL_PRISMATIC_AURA_FROST,
+    SPELL_PRISMATIC_AURA_HOLY
+};
+
+// 22947 - Mother Shahraz
+struct boss_mother_shahraz : public BossAI
+{
+    boss_mother_shahraz(Creature* creature) : BossAI(creature, DATA_MOTHER_SHAHRAZ), _enraged(false) { }
+
+    void Reset() OVERRIDE
     {
-        return new boss_shahrazAI(creature);
+        _Reset();
+        _enraged = false;
     }
 
-    struct boss_shahrazAI : public ScriptedAI
+    void EnterCombat(Unit* /*who*/) OVERRIDE
     {
-        boss_shahrazAI(Creature* creature) : ScriptedAI(creature)
-        {
-            instance = creature->GetInstanceScript();
-        }
+        _EnterCombat();
+        Talk(SAY_AGGRO);
+        events.ScheduleEvent(EVENT_SILENCING_SHRIEK, 22s);
+        events.ScheduleEvent(EVENT_PRISMATIC_SHIELD, 15s);
+        events.ScheduleEvent(EVENT_FATAL_ATTRACTION, 35s);
+        events.ScheduleEvent(EVENT_RANDOM_BEAM, 6s);
+        events.ScheduleEvent(EVENT_BERSERK, 10min);
+        events.ScheduleEvent(EVENT_TAUNT, 35s);
+    }
 
-        InstanceScript* instance;
-
-        uint64 TargetGUID[3];
-        uint32 BeamTimer;
-        uint32 BeamCount;
-        uint32 CurrentBeam;
-        uint32 PrismaticShieldTimer;
-        uint32 FatalAttractionTimer;
-        uint32 FatalAttractionExplodeTimer;
-        uint32 ShriekTimer;
-        uint32 SaberTimer;
-        uint32 RandomYellTimer;
-        uint32 EnrageTimer;
-        uint32 ExplosionCount;
-
-        bool Enraged;
-
-        void Reset() OVERRIDE
-        {
-            if (instance)
-                instance->SetBossState(DATA_MOTHER_SHAHRAZ, NOT_STARTED);
-
-            for (uint8 i = 0; i<3; ++i)
-                TargetGUID[i] = 0;
-
-            BeamTimer = 20000; // Timers may be incorrect
-            BeamCount = 0;
-            CurrentBeam = 0;                                    // 0 - Sinister, 1 - Vile, 2 - Wicked, 3 - Sinful
-            PrismaticShieldTimer = 0;
-            FatalAttractionTimer = 60000;
-            FatalAttractionExplodeTimer = 70000;
-            ShriekTimer = 30000;
-            SaberTimer = 35000;
-            RandomYellTimer = urand(70, 111) * 1000;
-            EnrageTimer = 600000;
-            ExplosionCount = 0;
-
-            Enraged = false;
-        }
-
-        void EnterCombat(Unit* /*who*/) OVERRIDE
-        {
-            if (instance)
-                instance->SetBossState(DATA_MOTHER_SHAHRAZ, IN_PROGRESS);
-
-            DoZoneInCombat();
-            Talk(SAY_AGGRO);
-        }
-
-        void KilledUnit(Unit* /*victim*/) OVERRIDE
-        {
+    void KilledUnit(Unit* victim) OVERRIDE
+    {
+        if (victim->GetTypeId() == TypeID::TYPEID_PLAYER)
             Talk(SAY_SLAY);
-        }
+    }
 
-        void JustDied(Unit* /*killer*/) OVERRIDE
+    void JustDied(Unit* /*killer*/) OVERRIDE
+    {
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    void EnterEvadeMode() OVERRIDE
+    {
+        _DespawnAtEvade();
+    }
+
+    void DamageTaken(Unit* /*attacker*/, uint32& damage) OVERRIDE
+    {
+        if (!_enraged && me->HealthBelowPctDamaged(10, damage))
         {
-            if (instance)
-                instance->SetBossState(DATA_MOTHER_SHAHRAZ, DONE);
-
-            Talk(SAY_DEATH);
+            _enraged = true;
+            DoCastSelf(SPELL_RANDOM_PERIODIC, true);
+            Talk(EMOTE_ENRAGE, me);
+            Talk(SAY_ENRAGE);
         }
+    }
 
-        void TeleportPlayers()
+    void ExecuteEvent(uint32 eventId) OVERRIDE
+    {
+        switch (eventId)
         {
-            uint32 random = rand()%7;
-            float X = TeleportPoint[random].x;
-            float Y = TeleportPoint[random].y;
-            float Z = TeleportPoint[random].z;
-            for (uint8 i = 0; i < 3; ++i)
-            {
-                Unit* unit = SelectTarget(SELECT_TARGET_RANDOM, 1);
-                if (unit && unit->IsAlive() && (unit->GetTypeId() == TypeID::TYPEID_PLAYER))
-                {
-                    TargetGUID[i] = unit->GetGUID();
-                    unit->CastSpell(unit, SPELL_TELEPORT_VISUAL, true);
-                    DoTeleportPlayer(unit, X, Y, Z, unit->GetOrientation());
-                }
-            }
-        }
-
-        void UpdateAI(uint32 diff) OVERRIDE
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (HealthBelowPct(10) && !Enraged)
-            {
-                Enraged = true;
-                DoCast(me, SPELL_ENRAGE, true);
-                Talk(SAY_ENRAGE);
-            }
-
-            //Randomly cast one beam.
-            if (BeamTimer <= diff)
-            {
-                Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0);
-                if (!target || !target->IsAlive())
-                    return;
-
-                BeamTimer = 9000;
-
-                switch (CurrentBeam)
-                {
-                    case 0:
-                        DoCast(target, SPELL_BEAM_SINISTER);
-                        break;
-                    case 1:
-                        DoCast(target, SPELL_BEAM_VILE);
-                        break;
-                    case 2:
-                        DoCast(target, SPELL_BEAM_WICKED);
-                        break;
-                    case 3:
-                        DoCast(target, SPELL_BEAM_SINFUL);
-                        break;
-                }
-                ++BeamCount;
-                uint32 Beam = CurrentBeam;
-                if (BeamCount > 3)
-                    while (CurrentBeam == Beam)
-                        CurrentBeam = rand()%3;
-
-            } else BeamTimer -= diff;
-
-            // Random Prismatic Shield every 15 seconds.
-            if (PrismaticShieldTimer <= diff)
-            {
-                uint32 random = rand()%6;
-                if (PrismaticAuras[random])
-                    DoCast(me, PrismaticAuras[random]);
-                PrismaticShieldTimer = 15000;
-            } else PrismaticShieldTimer -= diff;
-
-            // Select 3 random targets (can select same target more than once), teleport to a random location then make them cast explosions until they get away from each other.
-            if (FatalAttractionTimer <= diff)
-            {
-                ExplosionCount = 0;
-
-                TeleportPlayers();
-
+            case EVENT_RANDOM_BEAM:
+                DoCastSelf(BeamTriggers[urand(0, 3)]);
+                events.Repeat(30s);
+                break;
+            case EVENT_PRISMATIC_SHIELD:
+                DoCastSelf(PrismaticAuras[urand(0, 5)]);
+                events.Repeat(15s);
+                break;
+            case EVENT_FATAL_ATTRACTION:
                 Talk(SAY_SPELL);
-                FatalAttractionExplodeTimer = 2000;
-                FatalAttractionTimer = urand(40, 71) * 1000;
-            } else FatalAttractionTimer -= diff;
-
-            if (FatalAttractionExplodeTimer <= diff)
-            {
-                // Just make them explode three times... they're supposed to keep exploding while they are in range, but it'll take too much code. I'll try to think of an efficient way for it later.
-                if (ExplosionCount < 3)
-                {
-                    for (uint8 i = 0; i < 3; ++i)
-                    {
-                        if (TargetGUID[i])
-                        {
-                            if (Unit* unit = Unit::GetUnit(*me, TargetGUID[i]))
-                                unit->CastSpell(unit, SPELL_ATTRACTION, true);
-                            TargetGUID[i] = 0;
-                        }
-                    }
-
-                    ++ExplosionCount;
-                    FatalAttractionExplodeTimer = 1000;
-                }
-                else
-                {
-                    FatalAttractionExplodeTimer = FatalAttractionTimer + 2000;
-                    ExplosionCount = 0;
-                }
-            } else FatalAttractionExplodeTimer -= diff;
-
-            if (ShriekTimer <= diff)
-            {
+                DoCastSelf(SPELL_FATAL_ATTRACTION_TELEPORT, { SPELLVALUE_MAX_TARGETS, 3 });
+                events.Repeat(30s);
+                break;
+            case EVENT_SILENCING_SHRIEK:
                 DoCastVictim(SPELL_SILENCING_SHRIEK);
-                ShriekTimer = 25000+rand()%10 * 1000;
-            } else ShriekTimer -= diff;
-
-            if (SaberTimer <= diff)
-            {
-                DoCastVictim(SPELL_SABER_LASH);
-                SaberTimer = 25000+rand()%10 * 1000;
-            } else SaberTimer -= diff;
-
-            //Enrage
-            if (!me->HasAura(SPELL_BERSERK))
-            {
-                if (EnrageTimer <= diff)
-                {
-                    DoCast(me, SPELL_BERSERK);
-                    Talk(SAY_ENRAGE);
-                } else EnrageTimer -= diff;
-            }
-
-            //Random taunts
-            if (RandomYellTimer <= diff)
-            {
+                events.Repeat(18s, 30s);
+                break;
+            case EVENT_TAUNT:
                 Talk(SAY_TAUNT);
-                RandomYellTimer = urand(60, 151) * 1000;
-            } else RandomYellTimer -= diff;
-
-            DoMeleeAttackIfReady();
+                events.Repeat(30s, 40s);
+                break;
+            case EVENT_BERSERK:
+                Talk(EMOTE_BERSERK, me);
+                DoCastSelf(SPELL_BERSERK);
+                break;
+            default:
+                break;
         }
-    };
+    }
+
+private:
+    bool _enraged;
+};
+
+// 40869 - Fatal Attraction
+class spell_mother_shahraz_fatal_attraction : public SpellScript
+{
+    PrepareSpellScript(spell_mother_shahraz_fatal_attraction);
+
+    bool Validate(SpellInfo const* /*spell*/) OVERRIDE
+    {
+        return sSpellMgr->GetSpellInfo(SPELL_SABER_LASH_IMMUNITY) &&
+            sSpellMgr->GetSpellInfo(SPELL_FATAL_ATTRACTION);
+    }
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        targets.remove_if(Skyfire::UnitAuraCheck(true, SPELL_SABER_LASH_IMMUNITY));
+    }
+
+    void SetDest(SpellDestination& dest)
+    {
+        Position pos;
+        GetCaster()->GetRandomNearPosition(pos, 50.0f);
+        dest.Relocate(pos);
+    }
+
+    void HandleTeleport(SpellEffIndex /*effIndex*/)
+    {
+        GetCaster()->CastSpell(GetHitUnit(), SPELL_FATAL_ATTRACTION, true);
+    }
+
+    void Register() OVERRIDE
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_mother_shahraz_fatal_attraction::FilterTargets, EFFECT_ALL, TARGET_UNIT_SRC_AREA_ENEMY);
+        OnDestinationTargetSelect += SpellDestinationTargetSelectFn(spell_mother_shahraz_fatal_attraction::SetDest, EFFECT_1, TARGET_DEST_CASTER_RANDOM);
+        OnEffectHitTarget += SpellEffectFn(spell_mother_shahraz_fatal_attraction::HandleTeleport, EFFECT_1, SPELL_EFFECT_TELEPORT_UNITS);
+    }
+};
+
+// 40870 - Fatal Attraction Dummy Visual
+class spell_mother_shahraz_fatal_attraction_link : public SpellScript
+{
+    PrepareSpellScript(spell_mother_shahraz_fatal_attraction_link);
+
+    bool Validate(SpellInfo const* /*spell*/) OVERRIDE
+    {
+        return sSpellMgr->GetSpellInfo(SPELL_FATAL_ATTRACTION_DAMAGE) != nullptr;
+    }
+
+    void HandleDummy(SpellEffIndex /*effIndex*/)
+    {
+        GetCaster()->CastSpell(GetCaster(), SPELL_FATAL_ATTRACTION_DAMAGE, true);
+    }
+
+    void Register() OVERRIDE
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_mother_shahraz_fatal_attraction_link::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
+// 40816 - Saber Lash
+class spell_mother_shahraz_saber_lash : public AuraScript
+{
+    PrepareAuraScript(spell_mother_shahraz_saber_lash);
+
+    bool Validate(SpellInfo const* spellInfo) OVERRIDE
+    {
+        return sSpellMgr->GetSpellInfo(spellInfo->Effects[EFFECT_1].TriggerSpell) != nullptr;
+    }
+
+    void OnTrigger(AuraEffect const* aurEff)
+    {
+        PreventDefaultAction();
+
+        uint32 triggerSpell = aurEff->GetSpellInfo()->Effects[aurEff->GetEffIndex()].TriggerSpell;
+        if (Unit* target = GetUnitOwner()->GetAI()->SelectTarget(SELECT_TARGET_RANDOM, 0))
+            GetUnitOwner()->CastSpell(target, triggerSpell, true);
+    }
+
+    void Register() OVERRIDE
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_mother_shahraz_saber_lash::OnTrigger, EFFECT_1, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
+};
+
+/* 40863 - Sinister Periodic
+   40865 - Vile Periodic
+   40866 - Wicked Periodic
+   40862 - Sinful Periodic */
+class spell_mother_shahraz_generic_periodic : public AuraScript
+{
+    PrepareAuraScript(spell_mother_shahraz_generic_periodic);
+
+    bool Validate(SpellInfo const* spellInfo) OVERRIDE
+    {
+        return sSpellMgr->GetSpellInfo(spellInfo->Effects[EFFECT_0].TriggerSpell) != nullptr;
+    }
+
+    void OnTrigger(AuraEffect const* aurEff)
+    {
+        PreventDefaultAction();
+
+        uint32 triggerSpell = aurEff->GetSpellInfo()->Effects[aurEff->GetEffIndex()].TriggerSpell;
+        if (Unit* target = GetUnitOwner()->GetAI()->SelectTarget(SELECT_TARGET_RANDOM, 0))
+            GetUnitOwner()->CastSpell(target, triggerSpell, true);
+    }
+
+    void Register() OVERRIDE
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_mother_shahraz_generic_periodic::OnTrigger, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
+};
+
+// 40867 - Random Periodic
+class spell_mother_shahraz_random_periodic : public AuraScript
+{
+    PrepareAuraScript(spell_mother_shahraz_random_periodic);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+    {
+        for (uint32 spellId : RandomBeam)
+            if (!sSpellMgr->GetSpellInfo(spellId))
+                return false;
+        return true;
+    }
+
+    void OnPeriodic(AuraEffect const* /*aurEffect*/)
+    {
+        PreventDefaultAction();
+        GetUnitOwner()->CastSpell(GetUnitOwner(), RandomBeam[urand(0, 3)], true);
+    }
+
+    void Register() OVERRIDE
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_mother_shahraz_random_periodic::OnPeriodic, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+    }
 };
 
 void AddSC_boss_mother_shahraz()
 {
-    new boss_mother_shahraz();
+    RegisterBlackTempleCreatureAI(boss_mother_shahraz);
+    RegisterSpellScript(spell_mother_shahraz_fatal_attraction);
+    RegisterSpellScript(spell_mother_shahraz_fatal_attraction_link);
+    RegisterAuraScript(spell_mother_shahraz_saber_lash);
+    RegisterAuraScript(spell_mother_shahraz_generic_periodic);
+    RegisterAuraScript(spell_mother_shahraz_random_periodic);
 }
