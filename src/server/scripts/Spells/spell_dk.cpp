@@ -245,7 +245,7 @@ public:
                     {
                         std::set<uint8> runes;
                         for (uint8 i = 0; i < MAX_RUNES; i++)
-                            if (_player->GetRuneCooldown(i) > 0)
+                            if (IsRuneFullyDepleted(_player, i))
                                 runes.insert(i);
                         if (!runes.empty())
                         {
@@ -1245,7 +1245,7 @@ public:
                 return SpellCastResult::SPELL_FAILED_DONT_REPORT;
 
             for (uint8 i = 0; i < MAX_RUNES; ++i)
-                if (player->GetCurrentRune(i) != RuneType::RUNE_DEATH && player->GetRuneCooldown(i))
+                if (player->GetCurrentRune(i) != RuneType::RUNE_DEATH && IsRuneFullyDepleted(player, i))
                     return SpellCastResult::SPELL_CAST_OK;
 
             return SpellCastResult::SPELL_FAILED_DONT_REPORT;
@@ -1263,7 +1263,7 @@ public:
 
             std::vector<uint8> runes;
             for (uint8 i = 0; i < MAX_RUNES; ++i)
-                if (player->GetRuneCooldown(i) && player->GetCurrentRune(i) != RuneType::RUNE_DEATH)
+                if (IsRuneFullyDepleted(player, i) && player->GetCurrentRune(i) != RuneType::RUNE_DEATH)
                     runes.push_back(i);
 
             if (runes.empty())
