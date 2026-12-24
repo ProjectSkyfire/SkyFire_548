@@ -2806,8 +2806,8 @@ public:
                 return;
 
             int32 heal = int32(eventInfo.GetHealInfo()->GetHeal());
-            // Spread over the two ticks of the heal over time.
-            int32 amount = CalculatePct(heal, aurEff->GetAmount()) / 2;
+            // Spread over the six ticks of the heal over time.
+            int32 amount = CalculatePct(heal, aurEff->GetAmount()) / 6;
             if (amount > 0)
                 GetUnitOwner()->CastCustomSpell(SPELL_PRIEST_ECHO_OF_LIGHT_HEAL, SPELLVALUE_BASE_POINT0, amount, target, true, NULL, aurEff);
         }
