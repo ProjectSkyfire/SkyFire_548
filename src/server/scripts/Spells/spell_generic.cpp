@@ -3852,10 +3852,55 @@ public:
     }
 };
 
+// 3355 - Freezing Trap, 19503 - Scatter Shot (Glyph of Solace)
+class spell_gen_glyph_remove_periodic_damage : public SpellScriptLoader
+{
+public:
+    spell_gen_glyph_remove_periodic_damage(char const* scriptName, uint32 glyphId) : SpellScriptLoader(scriptName), _glyphId(glyphId) { }
+
+    class spell_gen_glyph_remove_periodic_damage_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_gen_glyph_remove_periodic_damage_SpellScript);
+
+    public:
+        spell_gen_glyph_remove_periodic_damage_SpellScript(uint32 glyphId) : SpellScript(), _glyphId(glyphId) { }
+
+    private:
+        void HandleAfterHit()
+        {
+            Unit* target = GetHitUnit();
+            if (!target || !GetCaster()->GetCharmerOrOwnerOrSelf()->HasAura(_glyphId))
+                return;
+
+            // Shadow Word: Death is not removed, A Murder of Crows is a periodic dummy that is removed by id
+            target->RemoveAurasByType(SPELL_AURA_PERIODIC_DAMAGE, 0, target->GetAura(32409));
+            target->RemoveAurasByType(SPELL_AURA_PERIODIC_DAMAGE_PERCENT);
+            target->RemoveAurasByType(SPELL_AURA_PERIODIC_LEECH);
+            target->RemoveAurasDueToSpell(131894);
+        }
+
+        void Register() OVERRIDE
+        {
+            AfterHit += SpellHitFn(spell_gen_glyph_remove_periodic_damage_SpellScript::HandleAfterHit);
+        }
+
+        uint32 _glyphId;
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_gen_glyph_remove_periodic_damage_SpellScript(_glyphId);
+    }
+
+private:
+    uint32 _glyphId;
+};
+
 void AddSC_generic_spell_scripts()
 {
     new spell_gen_raden_murderous_strike();
     new spell_gen_chillheart_wrack_soul();
+    new spell_gen_glyph_remove_periodic_damage("spell_hun_glyph_of_solace", 119407);
     new spell_gen_burn_constriction_totem();
     new spell_gen_rice_pudding();
     new spell_gen_rock_jump_a();
