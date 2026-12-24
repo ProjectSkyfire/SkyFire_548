@@ -78,6 +78,24 @@ SmartScript::~SmartScript()
     delete mTargetStorage;
 }
 
+void SmartScript::StoreCounter(uint32 id, uint32 value, uint32 reset)
+{
+    if (reset)
+        mCounterList[id] = value;
+    else
+        mCounterList[id] += value;
+
+    ProcessEventsFor(SMART_EVENT_COUNTER_SET, NULL, id);
+}
+
+uint32 SmartScript::GetCounterValue(uint32 id) const
+{
+    UNORDERED_MAP<uint32, uint32>::const_iterator itr = mCounterList.find(id);
+    if (itr != mCounterList.end())
+        return itr->second;
+    return 0;
+}
+
 void SmartScript::OnReset()
 {
     SetPhase(0);
@@ -90,6 +108,7 @@ void SmartScript::OnReset()
             (*i).runOnce = false;
         }
     }
+    mCounterList.clear();
     ProcessEventsFor(SMART_EVENT_RESET);
     mLastInvoker = 0;
 }
@@ -1264,6 +1283,34 @@ void SmartScript::ProcessAction(SmartScriptHolder& e, Unit* unit, uint32 var0, u
             }
 
             delete targets;
+            break;
+        }
+        case SMART_ACTION_SET_COUNTER:
+        {
+            ObjectList* targets = GetTargets(e, unit);
+            if (!targets)
+                StoreCounter(e.action.setCounter.counterId, e.action.setCounter.value, e.action.setCounter.reset);
+            else
+            {
+                for (ObjectList::const_iterator itr = targets->begin(); itr != targets->end(); ++itr)
+                {
+                    if (IsCreature(*itr))
+                    {
+                        if (SmartAI* ai = CAST_AI(SmartAI, (*itr)->ToCreature()->AI()))
+                            ai->GetScript()->StoreCounter(e.action.setCounter.counterId, e.action.setCounter.value, e.action.setCounter.reset);
+                        else
+                            SF_LOG_ERROR("sql.sql", "SmartScript: Action target for SMART_ACTION_SET_COUNTER is not using SmartAI, skipping");
+                    }
+                    else if (IsGameObject(*itr))
+                    {
+                        if (SmartGameObjectAI* ai = CAST_AI(SmartGameObjectAI, (*itr)->ToGameObject()->AI()))
+                            ai->GetScript()->StoreCounter(e.action.setCounter.counterId, e.action.setCounter.value, e.action.setCounter.reset);
+                        else
+                            SF_LOG_ERROR("sql.sql", "SmartScript: Action target for SMART_ACTION_SET_COUNTER is not using SmartGameObjectAI, skipping");
+                    }
+                }
+                delete targets;
+            }
             break;
         }
         case SMART_ACTION_STORE_VARIABLE_DECIMAL:
@@ -3152,6 +3199,13 @@ void SmartScript::ProcessEvent(SmartScriptHolder& e, Unit* unit, uint32 var0, ui
             if (var0 != e.event.textOver.textGroupID || (e.event.textOver.creatureEntry && e.event.textOver.creatureEntry != var1))
                 return;
             ProcessAction(e, unit, var0);
+            break;
+        }
+        case SMART_EVENT_COUNTER_SET:
+        {
+            if (e.event.counter.id != var0 || GetCounterValue(e.event.counter.id) != e.event.counter.value)
+                return;
+            ProcessTimedAction(e, e.event.counter.cooldownMin, e.event.counter.cooldownMax);
             break;
         }
         case SMART_EVENT_DATA_SET:

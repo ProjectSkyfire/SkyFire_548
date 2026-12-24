@@ -145,7 +145,9 @@ enum SMART_EVENT
     SMART_EVENT_FRIENDLY_HEALTH_PCT = 74,      // minHpPct, maxHpPct, repeatMin, repeatMax
     SMART_EVENT_DISTANCE_CREATURE = 75,      // guid, entry, distance, repeat
 
-    SMART_EVENT_END = 76
+    SMART_EVENT_COUNTER_SET = 77,      // id, value, cooldownMin, cooldownMax
+
+    SMART_EVENT_END = 78
 };
 
 struct SmartEvent
@@ -280,6 +282,14 @@ struct SmartEvent
             uint32 cooldownMin;
             uint32 cooldownMax;
         } dataSet;
+
+        struct
+        {
+            uint32 id;
+            uint32 value;
+            uint32 cooldownMin;
+            uint32 cooldownMax;
+        } counter;
 
         struct
         {
@@ -512,7 +522,9 @@ enum SMART_ACTION
     SMART_ACTION_MOVE_OFFSET = 114,    // target x = right, target y = forward, target z = up (relative to the target's facing)
     SMART_ACTION_RANDOM_SOUND = 115,    // soundId1, soundId2, soundId3, soundId4, soundId5, onlySelf
 
-    SMART_ACTION_END = 116
+    SMART_ACTION_SET_COUNTER = 116,    // id, value, reset (0/1)
+
+    SMART_ACTION_END = 117
 };
 
 struct SmartAction
@@ -815,6 +827,13 @@ struct SmartAction
         {
             uint32 id;
         } storeTargets;
+
+        struct
+        {
+            uint32 counterId;
+            uint32 value;
+            uint32 reset;
+        } setCounter;
 
         struct
         {
@@ -1289,6 +1308,8 @@ const uint32 SmartAIEventMask[SMART_EVENT_END][2] =
     {SMART_EVENT_ON_SPELLCLICK,             SMART_SCRIPT_TYPE_MASK_CREATURE },
     {SMART_EVENT_FRIENDLY_HEALTH_PCT,       SMART_SCRIPT_TYPE_MASK_CREATURE },
     {SMART_EVENT_DISTANCE_CREATURE,         SMART_SCRIPT_TYPE_MASK_CREATURE + SMART_SCRIPT_TYPE_MASK_GAMEOBJECT },
+    {76,                                    0 },
+    {SMART_EVENT_COUNTER_SET,               SMART_SCRIPT_TYPE_MASK_CREATURE + SMART_SCRIPT_TYPE_MASK_GAMEOBJECT },
 };
 
 enum SmartEventFlags

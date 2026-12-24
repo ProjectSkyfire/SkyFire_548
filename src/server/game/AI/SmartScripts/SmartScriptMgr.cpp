@@ -488,6 +488,17 @@ bool SmartAIMgr::IsEventValid(SmartScriptHolder& e)
                 }
                 break;
             }
+            case SMART_EVENT_COUNTER_SET:
+            {
+                if (!IsMinMaxValid(e, e.event.counter.cooldownMin, e.event.counter.cooldownMax))
+                    return false;
+                if (!e.event.counter.id || !e.event.counter.value)
+                {
+                    SF_LOG_ERROR("sql.sql", "SmartAIMgr: Entry %d SourceType %u Event %u Action %u uses invalid counter id or value, skipped.", e.entryOrGuid, e.GetScriptType(), e.event_id, e.GetActionType());
+                    return false;
+                }
+                break;
+            }
             case SMART_EVENT_DATA_SET:
             {
                 if (!IsMinMaxValid(e, e.event.dataSet.cooldownMin, e.event.dataSet.cooldownMax))
@@ -964,6 +975,15 @@ bool SmartAIMgr::IsEventValid(SmartScriptHolder& e)
             if (!eventData.isValid())
             {
                 SF_LOG_ERROR("sql.sql", "SmartAIMgr: Entry %u SourceType %u Event %u Action %u uses non-existent event, eventId %u, skipped.", e.entryOrGuid, e.GetScriptType(), e.event_id, e.GetActionType(), e.action.gameEventStart.id);
+                return false;
+            }
+            break;
+        }
+        case SMART_ACTION_SET_COUNTER:
+        {
+            if (e.action.setCounter.reset > 1)
+            {
+                SF_LOG_ERROR("sql.sql", "SmartAIMgr: Entry %d SourceType %u Event %u Action %u uses invalid counter reset value %u, skipped.", e.entryOrGuid, e.GetScriptType(), e.event_id, e.GetActionType(), e.action.setCounter.reset);
                 return false;
             }
             break;

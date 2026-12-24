@@ -79,6 +79,8 @@ public:
     Unit* DoFindClosestFriendlyInRange(float range, bool playerOnly);
 
     void StoreTargetList(ObjectList* targets, uint32 id);
+    void StoreCounter(uint32 id, uint32 value, uint32 reset);
+    uint32 GetCounterValue(uint32 id) const;
 
     bool IsSmart(Creature* c = NULL)
     {
@@ -181,6 +183,7 @@ private:
     SmartScriptType mScriptType;
     uint32 mEventPhase;
 
+    UNORDERED_MAP<uint32, uint32> mCounterList;
     UNORDERED_MAP<int32, int32> mStoredDecimals;
     uint32 mPathId;
     SmartAIEventList mStoredEvents;
