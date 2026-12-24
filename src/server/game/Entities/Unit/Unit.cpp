@@ -5124,6 +5124,9 @@ void Unit::ModSpellCastTime(SpellInfo const* spellProto, int32& castTime, Spell*
         castTime = int32(float(castTime) * m_modAttackSpeedPct[uint8(WeaponAttackType::RANGED_ATTACK)]);
     else if (spellProto->SpellVisual[0] == 3881 && HasAura(67556)) // cooking with Chef Hat.
         castTime = 500;
+    else if (spellProto->Id == 8690 && HasAura(642)) // Hearthstone during Divine Shield with Glyph of Righteous Retreat
+        if (AuraEffect const* glyph = GetAuraEffect(115933, EFFECT_0))
+            AddPct(castTime, glyph->GetAmount());
 }
 
 DiminishingLevels Unit::GetDiminishing(DiminishingGroup group)
