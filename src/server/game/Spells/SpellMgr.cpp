@@ -3599,7 +3599,7 @@ void SpellMgr::LoadSpellInfoCorrections()
             // Eviscerate / Rupture / Crimson Tempest gain the 35% finisher efficiency.
             case 84617:
                 spellInfo->Effects[EFFECT_2].ApplyAuraName = SPELL_AURA_MOD_DAMAGE_FROM_CASTER;
-                spellInfo->Effects[EFFECT_2].SpellClassMask = flag128(0x920000, 0, 0x2000, 0);
+                spellInfo->Effects[EFFECT_2].SpellClassMask = flag128(0x120000, 0x1, 0x2000, 0);
                 break;
             // Cheating Death: the damage reduction is a dummy aura in the client data
             case 45182:
