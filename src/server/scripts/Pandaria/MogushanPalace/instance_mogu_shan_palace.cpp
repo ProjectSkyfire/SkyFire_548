@@ -435,6 +435,8 @@ class instance_mogu_shan_palace : public InstanceMapScript
                         else
                         {
                             SetBossState(DATA_TRIAL_OF_THE_KING, DONE);
+                            // The trial bosses retire instead of dying, so record the encounter here.
+                            UpdateEncounterState(EncounterCreditType::ENCOUNTER_CREDIT_KILL_CREATURE, CREATURE_KUAI_THE_BRUTE, NULL);
 
                             if (GameObject* go = GetGameObjectFromStorage(GO_TRIAL_CHEST))
                                 SetData64(TYPE_TRIAL_ENDED, go->GetGUID());

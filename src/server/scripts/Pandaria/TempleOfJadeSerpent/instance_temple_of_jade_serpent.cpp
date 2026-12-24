@@ -508,6 +508,8 @@ class instance_jade_serpent : public InstanceMapScript
             {
                 SetBossState(DATA_LOREWALKER, DONE);
                 SetData(DATA_LOREWALKER, DONE);
+                // No credited creature dies in this event, so record the encounter here.
+                UpdateEncounterState(EncounterCreditType::ENCOUNTER_CREDIT_KILL_CREATURE, NPC_LOREWALKER_STONESTEP, NULL);
             }
 
             void ResetLorewalkerEvent()
