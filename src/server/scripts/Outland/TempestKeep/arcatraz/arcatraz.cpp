@@ -18,7 +18,87 @@ EndContentData */
 
 #include "ScriptMgr.h"
 #include "ScriptedCreature.h"
+#include "Player.h"
 #include "arcatraz.h"
+
+enum SentinelData
+{
+    NPC_DESTROYED_SENTINEL = 21761,
+    SPELL_SENTINEL_FEIGN = 31261,
+    SPELL_SENTINEL_DISCHARGE = 36716,
+    SPELL_SENTINEL_EXPLODE = 36719
+};
+
+class npc_arcatraz_sentinel : public CreatureScript
+{
+public:
+    npc_arcatraz_sentinel() : CreatureScript("npc_arcatraz_sentinel") { }
+
+    struct npc_arcatraz_sentinelAI : public ScriptedAI
+    {
+        npc_arcatraz_sentinelAI(Creature* creature) : ScriptedAI(creature) { }
+
+        bool dormant;
+        bool exploded;
+
+        void Reset() OVERRIDE
+        {
+            dormant = true;
+            exploded = false;
+            me->SetReactState(REACT_PASSIVE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
+            me->SetHealth(me->CountPctFromMaxHealth(40));
+            DoCast(me, SPELL_SENTINEL_FEIGN, true);
+            DoCast(me, SPELL_SENTINEL_DISCHARGE, true);
+            // Relocation callbacks are only delivered to aggressive creatures.
+            me->SetReactState(REACT_AGGRESSIVE);
+        }
+
+        void MoveInLineOfSight(Unit* who) OVERRIDE
+        {
+            if (!dormant)
+            {
+                ScriptedAI::MoveInLineOfSight(who);
+                return;
+            }
+
+            Player* player = who->ToPlayer();
+            if (!player || !player->IsAlive() || player->IsGameMaster() ||
+                !me->IsWithinDistInMap(player, 10.0f) || !me->IsWithinLOSInMap(player))
+                return;
+
+            dormant = false;
+            me->RemoveAurasDueToSpell(SPELL_SENTINEL_FEIGN);
+            me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_DISABLE_POWERS);
+            me->SetReactState(REACT_AGGRESSIVE);
+            AttackStart(player);
+        }
+
+        void JustDied(Unit* /*killer*/) OVERRIDE
+        {
+            me->SummonCreature(NPC_DESTROYED_SENTINEL, me->GetPositionX(), me->GetPositionY(),
+                me->GetPositionZ(), me->GetOrientation(), TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 60000);
+        }
+
+        void UpdateAI(uint32 /*diff*/) OVERRIDE
+        {
+            if (!UpdateVictim())
+                return;
+
+            if (!exploded && HealthBelowPct(10))
+            {
+                exploded = true;
+                DoCast(me, SPELL_SENTINEL_EXPLODE);
+            }
+            DoMeleeAttackIfReady();
+        }
+    };
+
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE
+    {
+        return new npc_arcatraz_sentinelAI(creature);
+    }
+};
 
 /*#####
 # npc_millhouse_manastorm
@@ -540,6 +620,7 @@ class npc_zerekethvoidzone : public CreatureScript
 
 void AddSC_arcatraz()
 {
+    new npc_arcatraz_sentinel();
     new npc_millhouse_manastorm();
     new npc_warden_mellichar();
     new npc_zerekethvoidzone();

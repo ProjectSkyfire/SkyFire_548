@@ -175,6 +175,12 @@ class instance_arcatraz : public InstanceMapScript
                 case TYPE_HARBINGERSKYRISS:
                     if (data == NOT_STARTED || data == FAIL)
                     {
+                        HandleGameObject(Pod_AlphaGUID, false);
+                        HandleGameObject(Pod_BetaGUID, false);
+                        HandleGameObject(Pod_DeltaGUID, false);
+                        HandleGameObject(Pod_GammaGUID, false);
+                        HandleGameObject(Pod_OmegaGUID, false);
+                        HandleGameObject(GoSphereGUID, true);
                         m_auiEncounter[4] = NOT_STARTED;
                         m_auiEncounter[5] = NOT_STARTED;
                         m_auiEncounter[6] = NOT_STARTED;
@@ -223,10 +229,7 @@ class instance_arcatraz : public InstanceMapScript
                     break;
                 case TYPE_SHIELD_OPEN:
                     if (data == IN_PROGRESS)
-                    {
-                        if (GameObject* go = instance->GetGameObject(Wardens_ShieldGUID))
-                            go->UseDoorOrButton();
-                    }
+                        HandleGameObject(GoSphereGUID, true);
                     break;
                 }
             }
