@@ -49,6 +49,8 @@ enum WarriorSpells
     SPELL_WARRIOR_SWEEPING_STRIKES_EXTRA_ATTACK     = 26654,
     SPELL_WARRIOR_SLAM                              = 1464,
     SPELL_WARRIOR_SLAM_CLEAVE                       = 146361, // SS: 35% Slam damage to enemies within 2yd
+    SPELL_WARRIOR_GLYPH_OF_SWEEPING_STRIKES         = 58384,
+    SPELL_WARRIOR_GLYPH_OF_SWEEPING_STRIKES_ENERGIZE = 124333,
 
     SPELL_WARRIOR_WARBRINGER                        = 103828,
     SPELL_WARRIOR_WARBRINGER_ROOT                   = 105771,
@@ -984,6 +986,9 @@ public:
 
             int32 damage = CalculatePct(damageInfo->GetDamage(), aurEff->GetAmount());
             caster->CastCustomSpell(SPELL_WARRIOR_SWEEPING_STRIKES_EXTRA_ATTACK, SPELLVALUE_BASE_POINT0, damage, _procTarget, true, NULL, aurEff);
+
+            if (caster->HasAura(SPELL_WARRIOR_GLYPH_OF_SWEEPING_STRIKES))
+                caster->CastSpell(caster, SPELL_WARRIOR_GLYPH_OF_SWEEPING_STRIKES_ENERGIZE, true);
         }
 
         void Register() OVERRIDE
