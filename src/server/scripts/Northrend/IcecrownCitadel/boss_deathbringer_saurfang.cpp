@@ -106,7 +106,7 @@ enum Spells
 };
 
 // Helper to get id of the aura on different modes (HasAura(baseId) wont work)
-#define BOILING_BLOOD_HELPER RAID_MODE<int32>(72385, 72441, 72442, 72443)
+#define BOILING_BLOOD_HELPER 72385
 
 enum EventTypes
 {
@@ -496,7 +496,7 @@ class boss_deathbringer_saurfang : public CreatureScript
             uint32 GetData(uint32 type) const OVERRIDE
             {
                 if (type == DATA_MADE_A_MESS)
-                    if (_fallenChampionCastCount < RAID_MODE<uint32>(3, 5, 3, 5))
+                    if (_fallenChampionCastCount < RAID_MODE<uint32>(3, 5, 3, 5, 3, 5))
                         return 1;
 
                 return 0;
@@ -1193,7 +1193,7 @@ class spell_deathbringer_blood_nova_targeting : public SpellScriptLoader
 
                 // select one random target, with preference of ranged targets
                 uint32 targetsAtRange = 0;
-                uint32 const minTargets = uint32(GetCaster()->GetMap()->GetSpawnMode() & 1 ? 10 : 4);
+                uint32 const minTargets = uint32(GetCaster()->GetMap()->Is25ManRaid() ? 10 : 4);
                 targets.sort(Skyfire::ObjectDistanceOrderPred(GetCaster(), false));
 
                 // get target count at range
