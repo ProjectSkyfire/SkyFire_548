@@ -5824,7 +5824,11 @@ void Spell::TakeRunePower(bool didHit)
     // you can gain some runic power when use runes
     if (didHit && gainRunicPower)
         if (int32 rp = int32(runeCostData->runePowerGain * sWorld->getRate(Rates::RATE_POWER_RUNICPOWER_INCOME)))
+        {
+            // Frost Presence
+            AddPct(rp, player->GetTotalAuraModifier(SPELL_AURA_MOD_RUNE_REGEN_SPEED));
             player->ModifyPower(POWER_RUNIC_POWER, int32(rp));
+        }
 }
 
 void Spell::TakeReagents()
