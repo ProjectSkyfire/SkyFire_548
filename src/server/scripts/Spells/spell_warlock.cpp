@@ -177,6 +177,8 @@ enum WarlockSpells
     SPELL_WARLOCK_GLYPH_OF_FEAR                     = 56244,
     SPELL_WARLOCK_GLYPH_OF_FEAR_EFFECT              = 130616,
     SPELL_WARLOCK_GLYPH_OF_HEALTHSTONE              = 56224,
+    SPELL_WARLOCK_GLYPH_OF_NIGHTMARES               = 56232,
+    SPELL_WARLOCK_GLYPH_OF_NIGHTMARES_WATER_WALK    = 143314,
     SPELL_WARLOCK_GLYPH_OF_SOUL_CONSUMPTION         = 58068,
     SPELL_WARLOCK_GLYPH_OF_SOULWELL                 = 58094,
     SPELL_WARLOCK_GLYPH_OF_SOULWELL_VISUAL          = 34145,
@@ -3997,6 +3999,41 @@ public:
     }
 };
 
+// 5784 - Felsteed, 23161 - Dreadsteed, 148970 - Felsteed, 148972 - Dreadsteed
+class spell_warl_glyph_of_nightmares : public SpellScriptLoader
+{
+public:
+    spell_warl_glyph_of_nightmares() : SpellScriptLoader("spell_warl_glyph_of_nightmares") { }
+
+    class spell_warl_glyph_of_nightmares_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_warl_glyph_of_nightmares_AuraScript);
+
+        void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            Unit* target = GetTarget();
+            if (target->HasAura(SPELL_WARLOCK_GLYPH_OF_NIGHTMARES))
+                target->CastSpell(target, SPELL_WARLOCK_GLYPH_OF_NIGHTMARES_WATER_WALK, true);
+        }
+
+        void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            GetTarget()->RemoveAurasDueToSpell(SPELL_WARLOCK_GLYPH_OF_NIGHTMARES_WATER_WALK);
+        }
+
+        void Register() OVERRIDE
+        {
+            AfterEffectApply += AuraEffectApplyFn(spell_warl_glyph_of_nightmares_AuraScript::HandleApply, EFFECT_0, SPELL_AURA_MOUNTED, AURA_EFFECT_HANDLE_REAL);
+            AfterEffectRemove += AuraEffectRemoveFn(spell_warl_glyph_of_nightmares_AuraScript::HandleRemove, EFFECT_0, SPELL_AURA_MOUNTED, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_warl_glyph_of_nightmares_AuraScript();
+    }
+};
+
 // 145072 - Item - Warlock T16 2P Bonus
 class spell_warl_t16_2p_bonus : public SpellScriptLoader
 {
@@ -5591,6 +5628,7 @@ void AddSC_warlock_spell_scripts()
     new spell_warl_soulstone();
     new spell_warl_soulstone_resurrect();
     new spell_warl_glyph_of_soul_consumption();
+    new spell_warl_glyph_of_nightmares();
     new spell_warl_t16_2p_bonus();
     new spell_warl_t16_4p_bonus();
     new spell_warl_shadow_shield();
