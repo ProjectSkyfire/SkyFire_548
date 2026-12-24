@@ -105,6 +105,7 @@ set(scripts_STAT_SRCS
   EasternKingdoms/ThroneOfTheTides/boss_lady_nazjar.cpp
   EasternKingdoms/ThroneOfTheTides/boss_commander_ulthok.cpp
   EasternKingdoms/ThroneOfTheTides/boss_mindbender_ghursha.cpp
+  EasternKingdoms/ThroneOfTheTides/boss_ozumat.cpp
 
   EasternKingdoms/Uldaman/boss_ancient_stone_keeper.cpp
   EasternKingdoms/Uldaman/boss_archaedas.cpp
