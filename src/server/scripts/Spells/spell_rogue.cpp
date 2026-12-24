@@ -47,6 +47,7 @@ enum RogueSpells
     SPELL_ROGUE_ENVENOM                             = 32645,
     SPELL_ROGUE_FAN_OF_KNIVES                       = 51723,
     SPELL_ROGUE_GARROTE                             = 703,
+    SPELL_ROGUE_GLYPH_OF_SHARPENED_KNIVES           = 146628,
     SPELL_ROGUE_GLYPH_OF_HEMORRHAGE                 = 56807,
     SPELL_ROGUE_GLYPH_OF_HEMORRHAGING_VEINS         = 146631,
     SPELL_ROGUE_GLYPH_OF_KILLING_SPREE              = 63252,
@@ -1098,9 +1099,17 @@ public:
                 targets.push_back(preferred);
         }
 
+        void HandleHit(SpellEffIndex /*effIndex*/)
+        {
+            Unit* rogue = GetCaster();
+            if (rogue->HasAura(SPELL_ROGUE_GLYPH_OF_SHARPENED_KNIVES))
+                rogue->CastSpell(GetHitUnit(), SPELL_ROGUE_WEAKENED_ARMOR, true);
+        }
+
         void Register() OVERRIDE
         {
             OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_rog_fan_of_knives_SpellScript::FilterComboTargets, EFFECT_1, TARGET_UNIT_SRC_AREA_ENEMY);
+            OnEffectHitTarget += SpellEffectFn(spell_rog_fan_of_knives_SpellScript::HandleHit, EFFECT_0, SPELL_EFFECT_SCHOOL_DAMAGE);
         }
     };
 
