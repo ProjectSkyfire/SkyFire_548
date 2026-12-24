@@ -50,6 +50,9 @@ enum SCEquip
     EQUIP_UNEQUIP = 0
 };
 
+class AreaBoundary;
+typedef std::vector<AreaBoundary const*> CreatureBoundary;
+
 class CreatureAI : public UnitAI
 {
 protected:
@@ -66,6 +69,13 @@ protected:
 
 public:
     void Talk(uint8 id, WorldObject const* whisperTarget = NULL);
+    // TrinityCore style area boundaries (AreaBoundary); separate from BossAI's older boundary map.
+    void SetBoundary(CreatureBoundary const* boundary, bool negativeBoundaries = false);
+    static bool IsInBounds(CreatureBoundary const& boundary, Position const* who);
+    bool IsInBoundary(Position const* who = NULL) const;
+    // Evades when the creature is engaged outside its area boundary; Creature::Update calls it every 2.5 seconds.
+    void CheckAreaBoundary();
+
     explicit CreatureAI(Creature* creature) : UnitAI(creature), me(creature), m_MoveInLineOfSight_locked(false), m_canSeeEvenInPassiveMode(false)
     { }
 
@@ -178,6 +188,8 @@ protected:
     bool _EnterEvadeMode();
 
 private:
+    CreatureBoundary const* _areaBoundary = NULL;
+    bool _negateAreaBoundary = false;
     bool m_MoveInLineOfSight_locked;
     bool m_canSeeEvenInPassiveMode;
 };
