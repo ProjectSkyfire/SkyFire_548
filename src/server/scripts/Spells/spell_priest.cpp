@@ -379,7 +379,7 @@ public:
                 eventInfo.GetDamageInfo()->GetSpellInfo()->SpellFamilyFlags[0] & 0x00000080))
                 return;
 
-            GetTarget()->CastCustomSpell(SPELL_PRIEST_EVANGELISM_PROC, SPELLVALUE_BASE_POINT0, aurEff->GetAmount(), eventInfo.GetProcTarget(), true, NULL, aurEff);
+            GetTarget()->CastSpell(eventInfo.GetProcTarget(), SPELL_PRIEST_EVANGELISM_PROC, true, NULL, aurEff);
         }
         void Register() OVERRIDE
         {
