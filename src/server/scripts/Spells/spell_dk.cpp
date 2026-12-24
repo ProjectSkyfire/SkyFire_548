@@ -50,6 +50,7 @@ enum DeathKnightSpells
     SPELL_DK_DEATH_COIL_DAMAGE = 47632,
     SPELL_DK_DEATH_COIL_HEAL = 47633,
     SPELL_DK_DEATH_GRIP = 49576,
+    SPELL_DK_DEATH_GRIP_EFFECT = 49560,
     SPELL_DK_DEATH_GRIP_ONLY_JUMP = 49575,
     SPELL_DK_DEATH_SIPHON_HEAL = 116783,
     SPELL_DK_DEATH_STRIKE_HEAL = 45470,
@@ -71,6 +72,7 @@ enum DeathKnightSpells
     SPELL_DK_GLYPH_OF_HORN_OF_WINTER_EFFECT = 121920,
     SPELL_DK_GLYPH_OF_ICEBOUND_FORTITUDE = 58625,
     SPELL_DK_GLYPH_OF_PILLAR_OF_FROST = 58635,
+    SPELL_DK_GLYPH_OF_RESILIENT_GRIP = 59309,
     SPELL_DK_GLYPH_OF_SHIFTING_PRESENCES = 58647,
     SPELL_DK_GLYPH_OF_STRANGULATE = 58618,
     SPELL_DK_GLYPH_OF_SWIFT_DEATH = 146645,
@@ -729,6 +731,47 @@ public:
     SpellScript* GetSpellScript() const OVERRIDE
     {
         return new spell_dk_death_grip_SpellScript();
+    }
+};
+
+// 49576 - Death Grip
+class spell_dk_glyph_of_resilient_grip : public SpellScriptLoader
+{
+public:
+    spell_dk_glyph_of_resilient_grip() : SpellScriptLoader("spell_dk_glyph_of_resilient_grip") { }
+
+    class spell_dk_glyph_of_resilient_grip_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_dk_glyph_of_resilient_grip_SpellScript);
+
+        bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+        {
+            if (!sSpellMgr->GetSpellInfo(SPELL_DK_DEATH_GRIP_EFFECT))
+                return false;
+            return true;
+        }
+
+        void HandleAfterCast()
+        {
+            Player* caster = GetCaster()->ToPlayer();
+            Unit* target = GetExplTargetUnit();
+            if (!caster || !target || !caster->HasAura(SPELL_DK_GLYPH_OF_RESILIENT_GRIP))
+                return;
+
+            // The pull is the first effect of the spell cast on the target
+            if (target->IsImmunedToSpellEffect(sSpellMgr->GetSpellInfo(SPELL_DK_DEATH_GRIP_EFFECT), EFFECT_0))
+                caster->RemoveSpellCooldown(SPELL_DK_DEATH_GRIP, true);
+        }
+
+        void Register() OVERRIDE
+        {
+            AfterCast += SpellCastFn(spell_dk_glyph_of_resilient_grip_SpellScript::HandleAfterCast);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_dk_glyph_of_resilient_grip_SpellScript();
     }
 };
 
@@ -3563,6 +3606,7 @@ void AddSC_deathknight_spell_scripts()
     new spell_dk_glyph_of_the_loud_horn();
     new spell_dk_glyph_of_death_and_decay();
     new spell_dk_glyph_of_unholy_command();
+    new spell_dk_glyph_of_resilient_grip();
     new spell_dk_glyph_of_strangulate();
     new spell_dk_asphyxiate();
     new spell_dk_glyph_of_the_skeleton();
