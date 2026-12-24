@@ -1848,6 +1848,9 @@ void World::SetInitialWorldSettings()
     SF_LOG_INFO("server.loading", "Loading faction change title pairs...");
     sObjectMgr->LoadFactionChangeTitles();
 
+    SF_LOG_INFO("server.loading", "Loading faction change quest pairs...");
+    sObjectMgr->LoadFactionChangeQuests();
+
     SF_LOG_INFO("server.loading", "Loading GM tickets...");
     sTicketMgr->LoadGmTickets();
 
