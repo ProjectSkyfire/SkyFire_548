@@ -2339,6 +2339,15 @@ uint8 Map::GetTerrainType(float x, float y) const
         return 0;
 }
 
+uint32 const MOGP_FLAG_INDOOR = 0x2000;
+
+inline bool IsInWMOInterior(Map const* map, float x, float y, float z)
+{
+    uint32 mogpFlags;
+    int32 adtId, rootId, groupId;
+    return map->GetAreaInfo(x, y, z, mogpFlags, adtId, rootId, groupId) && (mogpFlags & MOGP_FLAG_INDOOR) != 0;
+}
+
 ZLiquidStatus Map::getLiquidStatus(float x, float y, float z, uint8 ReqLiquidType, LiquidData* data) const
 {
     ZLiquidStatus result = LIQUID_MAP_NO_WATER;
@@ -2407,8 +2416,10 @@ ZLiquidStatus Map::getLiquidStatus(float x, float y, float z, uint8 ReqLiquidTyp
     {
         LiquidData map_data;
         ZLiquidStatus map_result = gmap->getLiquidStatus(x, y, z, ReqLiquidType, &map_data);
+        // The terrain water does not flood the inside of a model that has no liquid of its own, as in the hold of
+        // a ship that sits below the waterline.
         // Not override LIQUID_MAP_ABOVE_WATER with LIQUID_MAP_NO_WATER:
-        if (map_result != LIQUID_MAP_NO_WATER && (map_data.level > ground_level))
+        if (map_result != LIQUID_MAP_NO_WATER && (map_data.level > ground_level) && !IsInWMOInterior(this, x, y, z))
         {
             if (data)
             {

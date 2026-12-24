@@ -769,10 +769,10 @@ struct ItemTemplate
 
     bool IsRangedWeapon() const
     {
-        return Class == ITEM_CLASS_WEAPON ||
-            SubClass == ITEM_SUBCLASS_WEAPON_BOW ||
+        return Class == ITEM_CLASS_WEAPON &&
+            (SubClass == ITEM_SUBCLASS_WEAPON_BOW ||
             SubClass == ITEM_SUBCLASS_WEAPON_GUN ||
-            SubClass == ITEM_SUBCLASS_WEAPON_CROSSBOW;
+            SubClass == ITEM_SUBCLASS_WEAPON_CROSSBOW);
     }
     bool IsRangedInventoryType() const
     {
