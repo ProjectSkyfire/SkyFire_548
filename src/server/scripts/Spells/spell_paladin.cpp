@@ -253,7 +253,7 @@ class spell_pal_selfless_healer_heal_SpellScript : public SpellScript
         {
             if (AuraEffect const* bastion = caster->GetAuraEffect(SPELL_PALADIN_BASTION_OF_GLORY, EFFECT_2))
             {
-                SetHitHeal(AddPct(heal, bastion->GetAmount() * selflessHealer->GetStackAmount()));
+                SetHitHeal(AddPct(heal, bastion->GetBaseAmount() * selflessHealer->GetStackAmount()));
                 caster->RemoveAurasDueToSpell(SPELL_PALADIN_BASTION_OF_GLORY);
             }
         }
