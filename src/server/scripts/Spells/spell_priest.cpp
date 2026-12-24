@@ -3398,7 +3398,7 @@ public:
         void HandleCast()
         {
             if (AuraEffect const* glyph = GetCaster()->GetAuraEffect(SPELL_PRIEST_GLYPH_OF_INNER_SANCTUM, EFFECT_0))
-                GetCaster()->CastCustomSpell(SPELL_PRIEST_SPELL_WARDING, SPELLVALUE_BASE_POINT0, glyph->GetAmount(), GetCaster(), true);
+                GetCaster()->CastCustomSpell(SPELL_PRIEST_SPELL_WARDING, SPELLVALUE_BASE_POINT0, -glyph->GetAmount(), GetCaster(), true);
         }
 
         void Register() OVERRIDE
