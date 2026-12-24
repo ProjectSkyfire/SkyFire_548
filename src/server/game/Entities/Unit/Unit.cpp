@@ -3540,14 +3540,8 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                     }
                     case SPELLFAMILY_DRUID:
                     {
-                        // Rend and Tear - bonus crit chance for Ferocious Bite on bleeding targets
-                        if (spellProto->SpellFamilyFlags[0] & 0x00800000
-                            && spellProto->SpellIconID == 1680
-                            && victim->HasAuraState(AURA_STATE_BLEEDING))
-                        {
-                            if (AuraEffect const* rendAndTear = GetDummyAuraEffect(SPELLFAMILY_DRUID, 2859, 1))
-                                crit_chance += rendAndTear->GetAmount();
-                        }
+                        if (spellProto->Id == 22568 && victim->HasAuraState(AURA_STATE_BLEEDING)) // Ferocious Bite
+                            crit_chance += spellProto->Effects[EFFECT_1].CalcValue(this);
                         break;
                     }
                 }
