@@ -47,6 +47,7 @@ enum DeathKnightSpells
     SPELL_DK_DARK_TRANSFORMATION = 63560,
     SPELL_DK_DARK_TRANSFORMATION_ENABLER = 93426,
     SPELL_DK_DEATH_AND_DECAY_SLOW = 143375,
+    SPELL_DK_DEATH_BARRIER = 115635,
     SPELL_DK_DEATH_COIL = 47541,
     SPELL_DK_DEATH_COIL_DAMAGE = 47632,
     SPELL_DK_DEATH_COIL_HEAL = 47633,
@@ -67,6 +68,7 @@ enum DeathKnightSpells
     SPELL_DK_GHOUL_AS_PET = 52150,
     SPELL_DK_GLYPH_OF_DANCING_RUNE_WEAPON = 63330,
     SPELL_DK_GLYPH_OF_DEATH_AND_DECAY = 58629,
+    SPELL_DK_GLYPH_OF_DEATH_COIL = 63333,
     SPELL_DK_GLYPH_OF_DEATHS_EMBRACE = 58677,
     SPELL_DK_GLYPH_OF_HORN_OF_WINTER = 58680,
     SPELL_DK_GLYPH_OF_HORN_OF_WINTER_EFFECT = 121920,
@@ -131,6 +133,8 @@ enum DeathKnightSpellValues
     SCENT_OF_BLOOD_DEATH_STRIKE_BONUS_PCT = 20,
     BLOOD_TAP_CHARGE_COST = 5,
 };
+
+float const DEATH_BARRIER_ATTACK_POWER_COEFFICIENT = 0.514f;
 
 // Client values missing from SpellCustomErrors
 enum DeathKnightCustomErrors
@@ -621,8 +625,18 @@ public:
             {
                 if (caster->IsFriendlyTo(target))
                 {
-                    int32 bp = int32(damage * 1.5f);
-                    caster->CastCustomSpell(target, SPELL_DK_DEATH_COIL_HEAL, &bp, NULL, NULL, true);
+                    if (target->GetCreatureType() != CREATURE_TYPE_UNDEAD && caster->HasAura(SPELL_DK_GLYPH_OF_DEATH_COIL))
+                    {
+                        int32 absorb = damage + int32(caster->GetTotalAttackPowerValue(WeaponAttackType::BASE_ATTACK) * DEATH_BARRIER_ATTACK_POWER_COEFFICIENT);
+                        if (AuraEffect const* mastery = caster->GetAuraEffect(SPELL_DK_MASTERY_DREADBLADE, EFFECT_0))
+                            AddPct(absorb, mastery->GetAmount());
+                        caster->CastCustomSpell(target, SPELL_DK_DEATH_BARRIER, &absorb, NULL, NULL, true);
+                    }
+                    else
+                    {
+                        int32 bp = int32(damage * 1.5f);
+                        caster->CastCustomSpell(target, SPELL_DK_DEATH_COIL_HEAL, &bp, NULL, NULL, true);
+                    }
                 }
                 else
                     caster->CastCustomSpell(target, SPELL_DK_DEATH_COIL_DAMAGE, &damage, NULL, NULL, true);
@@ -637,7 +651,7 @@ public:
                 if (!caster->IsFriendlyTo(target) && !caster->isInFront(target))
                     return SpellCastResult::SPELL_FAILED_UNIT_NOT_INFRONT;
 
-                if (target->IsFriendlyTo(caster) && target->GetCreatureType() != CREATURE_TYPE_UNDEAD)
+                if (target->IsFriendlyTo(caster) && target->GetCreatureType() != CREATURE_TYPE_UNDEAD && !caster->HasAura(SPELL_DK_GLYPH_OF_DEATH_COIL))
                     return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
             }
             else
