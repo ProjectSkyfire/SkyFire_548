@@ -68,6 +68,10 @@ void Totem::InitStats(uint32 duration)
 
 void Totem::InitSummon()
 {
+    // Glyph of Grounding Totem: reflect the spell back instead of redirecting it
+    if (GetSpell() == 8178 && GetOwner()->HasAura(55441))
+        m_spells[0] = 89523;
+
     if (m_type == TOTEM_PASSIVE && GetSpell())
         CastSpell(this, GetSpell(), true);
 

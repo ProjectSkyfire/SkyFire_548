@@ -3595,6 +3595,13 @@ public:
             return (eventInfo.GetHitMask() & PROC_EX_REFLECT) != 0;
         }
 
+        // The reflect charge is dropped by default, so the totem is removed here instead of in HandleRemove
+        void HandleProc(ProcEventInfo& /*eventInfo*/)
+        {
+            if (GetUnitOwner()->IsTotem())
+                GetUnitOwner()->ToTempSummon()->UnSummon(1);
+        }
+
         void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
             if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_EXPIRE || GetTarget() != GetUnitOwner())
@@ -3607,6 +3614,7 @@ public:
         void Register() OVERRIDE
         {
             DoCheckProc += AuraCheckProcFn(spell_sha_grounding_totem_effect_AuraScript::CheckProc);
+            OnProc += AuraProcFn(spell_sha_grounding_totem_effect_AuraScript::HandleProc);
             AfterEffectRemove += AuraEffectRemoveFn(spell_sha_grounding_totem_effect_AuraScript::HandleRemove, EFFECT_0, SPELL_AURA_ANY, AURA_EFFECT_HANDLE_REAL);
         }
     };
