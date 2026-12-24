@@ -195,7 +195,7 @@ class boss_festergut : public CreatureScript
                         case EVENT_VILE_GAS:
                         {
                             std::list<Unit*> ranged, melee;
-                            uint32 minTargets = RAID_MODE<uint32>(3, 8, 3, 8);
+                            uint32 minTargets = RAID_MODE<uint32>(3, 8, 3, 8, 3, 8);
                             SelectTargetList(ranged, 25, SELECT_TARGET_RANDOM, -5.0f, true);
                             SelectTargetList(melee, 25, SELECT_TARGET_RANDOM, 5.0f, true);
                             while (ranged.size() < minTargets)
@@ -210,7 +210,7 @@ class boss_festergut : public CreatureScript
 
                             if (!ranged.empty())
                             {
-                                Skyfire::Containers::RandomResizeList(ranged, RAID_MODE<uint32>(1, 3, 1, 3));
+                                Skyfire::Containers::RandomResizeList(ranged, RAID_MODE<uint32>(1, 3, 1, 3, 1, 3));
                                 for (std::list<Unit*>::iterator itr = ranged.begin(); itr != ranged.end(); ++itr)
                                     DoCast(*itr, SPELL_VILE_GAS);
                             }
@@ -221,7 +221,7 @@ class boss_festergut : public CreatureScript
                         case EVENT_GAS_SPORE:
                             Talk(EMOTE_WARN_GAS_SPORE);
                             Talk(EMOTE_GAS_SPORE);
-                            me->CastCustomSpell(SPELL_GAS_SPORE, SPELLVALUE_MAX_TARGETS, RAID_MODE<int32>(2, 3, 2, 3), me);
+                            me->CastCustomSpell(SPELL_GAS_SPORE, SPELLVALUE_MAX_TARGETS, RAID_MODE<int32>(2, 3, 2, 3, 2, 3), me);
                             events.ScheduleEvent(EVENT_GAS_SPORE, urand(40000, 45000));
                             events.RescheduleEvent(EVENT_VILE_GAS, urand(28000, 35000));
                             break;

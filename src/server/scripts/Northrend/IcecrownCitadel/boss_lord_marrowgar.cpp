@@ -116,7 +116,7 @@ class boss_lord_marrowgar : public CreatureScript
         {
             boss_lord_marrowgarAI(Creature* creature) : BossAI(creature, DATA_LORD_MARROWGAR)
             {
-                _boneStormDuration = RAID_MODE<uint32>(20000, 30000, 20000, 30000);
+                _boneStormDuration = RAID_MODE<uint32>(20000, 30000, 20000, 30000, 20000, 30000);
                 _baseSpeed = creature->GetSpeedRate(MOVE_RUN);
                 _coldflameLastPos.Relocate(creature);
                 _introDone = false;

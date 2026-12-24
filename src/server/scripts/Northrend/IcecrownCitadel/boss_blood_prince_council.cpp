@@ -446,7 +446,7 @@ class boss_prince_keleseth_icc : public CreatureScript
                 if (damageType != SPELL_DIRECT_DAMAGE)
                     return;
 
-                if (damage > RAID_MODE<uint32>(23000, 25000, 23000, 25000))
+                if (damage > RAID_MODE<uint32>(23000, 25000, 23000, 25000, 23000, 25000))
                     instance->SetData(DATA_ORB_WHISPERER_ACHIEVEMENT, uint32(false));
             }
 
@@ -665,7 +665,7 @@ class boss_prince_taldaram_icc : public CreatureScript
                 if (damageType != SPELL_DIRECT_DAMAGE)
                     return;
 
-                if (damage > RAID_MODE<uint32>(23000, 25000, 23000, 25000))
+                if (damage > RAID_MODE<uint32>(23000, 25000, 23000, 25000, 23000, 25000))
                     instance->SetData(DATA_ORB_WHISPERER_ACHIEVEMENT, uint32(false));
             }
 
@@ -904,7 +904,7 @@ class boss_prince_valanar_icc : public CreatureScript
                 if (damageType != SPELL_DIRECT_DAMAGE)
                     return;
 
-                if (damage > RAID_MODE<uint32>(23000, 25000, 23000, 25000))
+                if (damage > RAID_MODE<uint32>(23000, 25000, 23000, 25000, 23000, 25000))
                     instance->SetData(DATA_ORB_WHISPERER_ACHIEVEMENT, uint32(false));
             }
 
@@ -1176,7 +1176,7 @@ class npc_ball_of_flame : public CreatureScript
                 if (damageType != SPELL_DIRECT_DAMAGE)
                     return;
 
-                if (damage > RAID_MODE<uint32>(23000, 25000, 23000, 25000))
+                if (damage > RAID_MODE<uint32>(23000, 25000, 23000, 25000, 23000, 25000))
                     _instance->SetData(DATA_ORB_WHISPERER_ACHIEVEMENT, uint32(false));
             }
 

@@ -87,10 +87,10 @@ enum Spells
 };
 
 #define SUMMON_PORTAL RAID_MODE<uint32>(SPELL_PRE_SUMMON_DREAM_PORTAL, SPELL_PRE_SUMMON_DREAM_PORTAL, \
-                                        SPELL_PRE_SUMMON_NIGHTMARE_PORTAL, SPELL_PRE_SUMMON_NIGHTMARE_PORTAL)
+                                        SPELL_PRE_SUMMON_NIGHTMARE_PORTAL, SPELL_PRE_SUMMON_NIGHTMARE_PORTAL, SPELL_PRE_SUMMON_DREAM_PORTAL, SPELL_PRE_SUMMON_DREAM_PORTAL)
 
 #define EMERALD_VIGOR RAID_MODE<uint32>(SPELL_EMERALD_VIGOR, SPELL_EMERALD_VIGOR, \
-                                        SPELL_TWISTED_NIGHTMARE, SPELL_TWISTED_NIGHTMARE)
+                                        SPELL_TWISTED_NIGHTMARE, SPELL_TWISTED_NIGHTMARE, SPELL_EMERALD_VIGOR, SPELL_EMERALD_VIGOR)
 
 enum Events
 {
@@ -268,7 +268,7 @@ class boss_valithria_dreamwalker : public CreatureScript
         struct boss_valithria_dreamwalkerAI : public ScriptedAI
         {
             boss_valithria_dreamwalkerAI(Creature* creature) : ScriptedAI(creature),
-                _instance(creature->GetInstanceScript()), _portalCount(RAID_MODE<uint32>(3, 8, 3, 8))
+                _instance(creature->GetInstanceScript()), _portalCount(RAID_MODE<uint32>(3, 8, 3, 8, 3, 8))
             {
             }
 

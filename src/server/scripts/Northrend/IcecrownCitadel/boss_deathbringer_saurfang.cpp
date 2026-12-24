@@ -496,7 +496,7 @@ class boss_deathbringer_saurfang : public CreatureScript
             uint32 GetData(uint32 type) const OVERRIDE
             {
                 if (type == DATA_MADE_A_MESS)
-                    if (_fallenChampionCastCount < RAID_MODE<uint32>(3, 5, 3, 5))
+                    if (_fallenChampionCastCount < RAID_MODE<uint32>(3, 5, 3, 5, 3, 5))
                         return 1;
 
                 return 0;

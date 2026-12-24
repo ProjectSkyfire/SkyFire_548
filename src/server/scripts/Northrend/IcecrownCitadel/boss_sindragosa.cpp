@@ -329,7 +329,7 @@ class boss_sindragosa : public CreatureScript
                         events.ScheduleEvent(EVENT_AIR_MOVEMENT, 1);
                         break;
                     case POINT_AIR_PHASE:
-                        me->CastCustomSpell(SPELL_ICE_TOMB_TARGET, SPELLVALUE_MAX_TARGETS, RAID_MODE<int32>(2, 5, 2, 6), NULL);
+                        me->CastCustomSpell(SPELL_ICE_TOMB_TARGET, SPELLVALUE_MAX_TARGETS, RAID_MODE<int32>(2, 5, 2, 6, 2, 5), NULL);
                         me->SetFacingTo(float(M_PI));
                         events.ScheduleEvent(EVENT_AIR_MOVEMENT_FAR, 1);
                         events.ScheduleEvent(EVENT_FROST_BOMB, 9000);
@@ -851,7 +851,7 @@ class npc_rimefang : public CreatureScript
                             break;
                         case EVENT_ICY_BLAST:
                         {
-                            _icyBlastCounter = RAID_MODE<uint8>(5, 7, 6, 8);
+                            _icyBlastCounter = RAID_MODE<uint8>(5, 7, 6, 8, 5, 7);
                             me->SetReactState(REACT_PASSIVE);
                             me->AttackStop();
                             me->SetCanFly(true);
