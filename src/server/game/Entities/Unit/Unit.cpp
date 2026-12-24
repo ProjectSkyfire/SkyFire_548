@@ -1110,11 +1110,15 @@ SpellMissInfo Unit::MagicSpellHitResult(Unit* victim, SpellInfo const* spellInfo
     if (rand < tmp)
         return SPELL_MISS_RESIST;
 
+    bool front = victim->HasInArc(M_PI, this);
+
     // cast by caster in front of victim
-    if (victim->HasInArc(M_PI, this) || victim->HasAuraType(SPELL_AURA_IGNORE_HIT_DIRECTION))
+    if (front || victim->HasAuraType(SPELL_AURA_IGNORE_HIT_DIRECTION))
     {
         int32 deflect_chance = victim->GetTotalAuraModifier(SPELL_AURA_DEFLECT_SPELLS) * 100;
         tmp += deflect_chance;
+        if (front)
+            tmp += victim->GetTotalAuraModifier(SPELL_AURA_393) * 100;
         if (rand < tmp)
             return SPELL_MISS_DEFLECT;
     }
