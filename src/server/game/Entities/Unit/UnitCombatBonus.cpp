@@ -339,6 +339,14 @@ uint32 Unit::SpellDamageBonusTaken(Unit* caster, SpellInfo const* spellProto, ui
                 AddPct(TakenTotalMod, (*i)->GetAmount());
     }
 
+    // Hunter's Mark and the like raise the damage of ranged spells too
+    if (spellProto->DmgClass == SPELL_DAMAGE_CLASS_RANGED)
+    {
+        AuraEffectList const& mRangedTaken = GetAuraEffectsByType(SPELL_AURA_MOD_RANGED_DAMAGE_TAKEN_PCT);
+        for (AuraEffectList::const_iterator i = mRangedTaken.begin(); i != mRangedTaken.end(); ++i)
+            AddPct(TakenTotalMod, (*i)->GetAmount());
+    }
+
     int32 TakenAdvertisedBenefit = SpellBaseDamageBonusTaken(spellProto->GetSchoolMask());
 
     // Check for table values
