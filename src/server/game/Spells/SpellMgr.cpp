@@ -53,6 +53,16 @@ DiminishingGroup GetDiminishingReturnsGroupForSpell(SpellInfo const* spellproto,
             return DiminishingGroup::DIMINISHING_TAUNT;
     }
 
+    switch (spellproto->Id)
+    {
+        case 2637:  // Hibernate
+        case 710:   // Banish
+        case 76780: // Bind Elemental
+            return DiminishingGroup::DIMINISHING_DISORIENT;
+        default:
+            break;
+    }
+
     // Explicit Diminishing Groups
     switch (spellproto->SpellFamilyName)
     {
