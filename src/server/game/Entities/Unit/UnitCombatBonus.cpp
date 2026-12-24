@@ -707,6 +707,22 @@ uint32 Unit::MeleeDamageBonusDone(Unit* victim, uint32 pdamage, WeaponAttackType
     if (spellProto)
         AddPct(DoneTotalMod, GetTotalAuraModifierByMiscValue(SPELL_AURA_MOD_DAMAGE_DONE_FOR_MECHANIC, spellProto->Mechanic));
 
+    // Auto attacks only, abilities that use weapon damage are not boosted by this aura
+    if (!spellProto && attType != WeaponAttackType::RANGED_ATTACK)
+    {
+        Player const* player = ToPlayer();
+        AuraEffectList const& mAutoAttackDamage = GetAuraEffectsByType(SPELL_AURA_MOD_AUTOATTACK_DAMAGE);
+        for (AuraEffectList::const_iterator i = mAutoAttackDamage.begin(); i != mAutoAttackDamage.end(); ++i)
+        {
+            SpellInfo const* auraInfo = (*i)->GetSpellInfo();
+            if (auraInfo->EquippedItemClass == -1)
+                AddPct(DoneTotalMod, (*i)->GetAmount());
+            else if (Item const* weapon = player ? player->GetWeaponForAttack(attType, true) : nullptr)
+                if (weapon->IsFitToSpellRequirements(auraInfo))
+                    AddPct(DoneTotalMod, (*i)->GetAmount());
+        }
+    }
+
     float tmpDamage = float(int32(pdamage) + DoneFlatBenefit) * DoneTotalMod;
 
     if (Player* modOwner = GetSpellModOwner())

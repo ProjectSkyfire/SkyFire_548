@@ -3402,24 +3402,6 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                     // Modify critical chance by victim SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE
                     crit_chance += victim->GetTotalAuraModifier(SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE);
                 }
-                // scripted (increase crit chance ... against ... target by x%
-                AuraEffectList const& mOverrideClassScript = GetAuraEffectsByType(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS);
-                for (AuraEffectList::const_iterator i = mOverrideClassScript.begin(); i != mOverrideClassScript.end(); ++i)
-                {
-                    if (!((*i)->IsAffectingSpell(spellProto)))
-                        continue;
-
-                    switch ((*i)->GetMiscValue())
-                    {
-                        // Shatter // 5.4.8
-                        case 911:
-                            if (victim->HasAuraState(AURA_STATE_FROZEN, spellProto, this))
-                                ApplyPct(crit_chance, (*i)->GetAmount() * 25);
-                            break;
-                        default:
-                            break;
-                    }
-                }
                 // Custom crit by class
                 switch (spellProto->SpellFamilyName)
                 {
@@ -3488,6 +3470,19 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                             case 6353:   // Soul Fire
                             case 104027: // Soul Fire (Metamorphosis)
                             case 116858: // Chaos Bolt
+                            case 31117:  // Unstable Affliction dispel damage
+                                return true;
+                            default:
+                                break;
+                        }
+                        break;
+                    }
+                    case SPELLFAMILY_PRIEST:
+                    {
+                        switch (spellProto->Id)
+                        {
+                            case 94472:  // Atonement critical heal
+                            case 140816: // Power Word: Solace critical heal
                                 return true;
                             default:
                                 break;
@@ -3521,6 +3516,8 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                 {
                     case SPELLFAMILY_WARRIOR:
                     {
+                        if (spellProto->Id == 118000) // Dragon Roar
+                            return true;
                         // bloodthirst double crit chance
                         if (spellProto->SpellFamilyFlags[1] & 0x00000400
                             && spellProto->SpellIconID == 38)
@@ -3584,6 +3581,16 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
         for (AuraEffectList::const_iterator i = critAuras.begin(); i != critAuras.end(); ++i)
             if ((*i)->GetCasterGUID() == GetGUID() && (*i)->IsAffectingSpell(spellProto))
                 crit_chance += (*i)->GetAmount();
+    }
+
+    // Shatter
+    if (victim && spellProto->DmgClass == SPELL_DAMAGE_CLASS_MAGIC)
+    {
+        AuraEffectList const& overrideScripts = GetAuraEffectsByType(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS);
+        for (AuraEffectList::const_iterator i = overrideScripts.begin(); i != overrideScripts.end(); ++i)
+            if ((*i)->GetMiscValue() == 911 && (*i)->IsAffectingSpell(spellProto) &&
+                victim->HasAuraState(AURA_STATE_FROZEN, spellProto, this))
+                crit_chance = crit_chance * 2.0f + (*i)->GetSpellInfo()->Effects[EFFECT_1].CalcValue(this);
     }
 
     crit_chance = crit_chance > 0.0f ? crit_chance : 0.0f;
