@@ -571,6 +571,10 @@ void AuraEffect::HandlePeriodicDamageAurasTick(Unit* target, Unit* caster) const
     if (crit)
         damage = caster->SpellCriticalDamageBonus(m_spellInfo, damage, target);
 
+    // A critical Doom tick summons a Wild Imp
+    if (crit && GetId() == 603 && caster->IsAlive())
+        caster->CastSpell(caster, 104317, true);
+
     int32 dmg = damage;
     caster->ApplyResilience(target, &dmg, crit);
     damage = dmg;
