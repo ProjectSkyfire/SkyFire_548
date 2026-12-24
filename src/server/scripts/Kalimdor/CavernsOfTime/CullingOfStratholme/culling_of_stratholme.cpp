@@ -128,6 +128,7 @@ enum Spells
     SPELL_EXORCISM_H                           = 58822,
     SPELL_HOLY_LIGHT                           = 52444,
     SPELL_ARCANE_DISRUPTION                    = 49590,
+    SPELL_GREEN_VISUAL_AURA                    = 25039,
 };
 
 enum GossipMenuArthas
@@ -508,6 +509,9 @@ public:
         void SpawnWaveGroup(uint32 waveID, uint64* guidVector)
         {
             float const (*wave)[5] = IsHeroic() ? HeroicWavesLocations[waveID] : WavesLocations[waveID];
+
+            for (uint32 i = 0; i < ENCOUNTER_WAVES_MAX_SPAWNS; ++i)
+                guidVector[i] = 0;
 
             for (uint32 i = 0; i < ENCOUNTER_WAVES_MAX_SPAWNS; ++i)
             {
@@ -967,6 +971,7 @@ public:
                             {
                                 SpawnWaveGroup(wave, waveGUID);
                                 wave++;
+                                instance->DoUpdateWorldState(WORLDSTATE_WAVE_COUNT, wave + (wave > 4 ? 1 : 0));
                             }
                             JumpToNextStep(500);
                             break;
@@ -985,7 +990,7 @@ public:
                                 for (uint8 i = 0; i < ENCOUNTER_WAVES_MAX_SPAWNS; ++i)
                                 {
                                     if (waveGUID[i] == 0)
-                                        break;
+                                        continue;
                                     ++mobCounter;
                                     Unit* temp = Unit::GetCreature(*me, waveGUID[i]);
                                     if (!temp || temp->isDead())
@@ -1004,6 +1009,7 @@ public:
                         case 59:
                             if (instance->GetData(bossEvent) != DONE)
                             {
+                                instance->DoUpdateWorldState(WORLDSTATE_WAVE_COUNT, bossEvent == DATA_MEATHOOK_EVENT ? 5 : 10);
                                 uint32 uiBossID = 0;
                                 if (bossEvent == DATA_MEATHOOK_EVENT)
                                     uiBossID = NPC_MEATHOOK;
@@ -1030,6 +1036,7 @@ public:
                                         bossEvent = DATA_SALRAMM_EVENT;
                                     else if (bossEvent == DATA_SALRAMM_EVENT)
                                     {
+                                        instance->DoUpdateWorldState(WORLDSTATE_WAVE_COUNT, 0);
                                         SetHoldState(false);
                                         bStepping = false;
                                         bossEvent = DATA_EPOCH_EVENT;
@@ -1326,8 +1333,71 @@ class npc_crate_helper : public CreatureScript
         }
 };
 
+class npc_culling_citizen : public CreatureScript
+{
+public:
+    npc_culling_citizen() : CreatureScript("npc_culling_citizen") { }
+
+    struct npc_culling_citizenAI : public ScriptedAI
+    {
+        npc_culling_citizenAI(Creature* creature) : ScriptedAI(creature), instance(creature->GetInstanceScript()), stage(0), timer(0) { }
+
+        InstanceScript* instance;
+        uint8 stage;
+        uint32 timer;
+
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            // Summoned citizens are actors in the escort scenes.
+            if (me->IsSummon())
+                return;
+
+            if (!stage && instance && instance->GetData(DATA_CITY_PURGE_STARTED))
+            {
+                stage = 1;
+                timer = 2500;
+            }
+
+            if (stage >= 1 && stage <= 3)
+            {
+                if (timer > diff)
+                    timer -= diff;
+                else if (stage == 1)
+                {
+                    me->CastSpell(me, SPELL_GREEN_VISUAL_AURA, true);
+                    me->SetUInt32Value(UNIT_FIELD_NPC_EMOTESTATE, EMOTE_STATE_COWER);
+                    stage = 2;
+                    timer = 4500;
+                }
+                else if (stage == 2)
+                {
+                    me->UpdateEntry(NPC_ZOMBIE, 0);
+                    me->SetUInt32Value(UNIT_FIELD_NPC_EMOTESTATE, 0);
+                    me->SetReactState(REACT_AGGRESSIVE);
+                    stage = 3;
+                    timer = 3000;
+                }
+                else
+                {
+                    me->RemoveAura(SPELL_GREEN_VISUAL_AURA);
+                    stage = 4;
+                }
+            }
+
+            if (stage >= 3 && UpdateVictim())
+                DoMeleeAttackIfReady();
+        }
+    };
+
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE
+    {
+        return new npc_culling_citizenAI(creature);
+    }
+};
+
 void AddSC_culling_of_stratholme()
 {
     new npc_arthas();
     new npc_crate_helper();
+    new npc_culling_citizen();
 }

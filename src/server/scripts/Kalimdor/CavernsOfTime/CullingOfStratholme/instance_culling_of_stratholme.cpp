@@ -83,6 +83,7 @@ class instance_culling_of_stratholme : public InstanceMapScript
                 _guardianWarning = 0;
                 memset(&_encounterState[0], 0, sizeof(uint32) * MAX_ENCOUNTER);
                 _crateCount = 0;
+                _cityPurgeStarted = false;
             }
 
             bool IsEncounterInProgress() const OVERRIDE
@@ -198,7 +199,12 @@ class instance_culling_of_stratholme : public InstanceMapScript
                         break;
                     case DATA_ARTHAS_EVENT:
                         if (data == IN_PROGRESS)
+                        {
+                            _cityPurgeStarted = true;
                             StartGuardianEvent();
+                        }
+                        else if (data == FAIL || data == NOT_STARTED)
+                            _cityPurgeStarted = false;
                         break;
                     case DATA_INFINITE_EVENT:
                         _encounterState[4] = data;
@@ -254,6 +260,8 @@ class instance_culling_of_stratholme : public InstanceMapScript
                         return _encounterState[4];
                     case DATA_CRATE_COUNT:
                         return _crateCount;
+                    case DATA_CITY_PURGE_STARTED:
+                        return _cityPurgeStarted ? 1 : 0;
                 }
                 return 0;
             }
@@ -380,6 +388,7 @@ class instance_culling_of_stratholme : public InstanceMapScript
             uint64 _riftGUID;
             uint32 _encounterState[MAX_ENCOUNTER];
             uint32 _crateCount;
+            bool _cityPurgeStarted;
             uint32 _guardianTimer;
             uint32 _guardianMinutes;
             uint8 _guardianWarning;
