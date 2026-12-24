@@ -176,6 +176,7 @@ enum MonkSpells
     SPELL_MONK_SERPENTS_ZEAL = 127722,
     SPELL_MONK_EMINENCE_STATUE = 117895,
     SPELL_MONK_TEACHINGS_OF_THE_MONASTERY = 118672,
+    SPELL_MONK_TEACHINGS_OF_THE_MONASTERY_PASSIVE = 116645,
     SPELL_MONK_SPINNING_CRANE_KICK_CHANNEL = 101546,
     SPELL_MONK_SPINNING_CRANE_KICK_HEAL = 117640,
     SPELL_MONK_MANA_TEA_DISPEL = 131561,
@@ -3334,6 +3335,11 @@ class spell_monk_blackout_kick : public SpellScriptLoader
             {
                 if (Unit* target = GetHitUnit())
                 {
+                    // Teachings of the Monastery: the additional targets take part of the damage
+                    if (AuraEffect const* teachings = caster->GetAuraEffect(SPELL_MONK_TEACHINGS_OF_THE_MONASTERY_PASSIVE, EFFECT_4))
+                        if (target != GetExplTargetUnit())
+                            SetHitDamage(CalculatePct(GetHitDamage(), teachings->GetAmount()));
+
                     // Second effect by spec : Instant heal or DoT
                     if (caster->GetTypeId() == TypeID::TYPEID_PLAYER && caster->ToPlayer()->GetTalentSpecialization(caster->ToPlayer()->GetActiveSpec()) == SPEC_MONK_WINDWALKER
                         && caster->ToPlayer()->HasAura(SPELL_MONK_COMBAT_CONDITIONING))
