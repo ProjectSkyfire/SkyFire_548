@@ -135,4 +135,9 @@ enum Worldstates
     WORLDSTATE_HUMANE_SOCIETY = 12645,
 };
 
+enum AchievementCriteria
+{
+    CRITERIA_HUMANE_SOCIETY   = 20983,
+};
+
 #endif // SCARLET_HALLS_H_
