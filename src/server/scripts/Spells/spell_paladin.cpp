@@ -100,6 +100,7 @@ enum PaladinSpells
     SPELL_PALADIN_GLYPH_OF_WORD_OF_GLORY_EFFECT  = 115522,
     SPELL_PALADIN_HAMMER_OF_THE_RIGHTEOUS_AOE    = 88263,
     SPELL_PALADIN_HAMMER_OF_WRATH                = 24275,
+    SPELL_PALADIN_HAMMER_OF_WRATH_ENERGIZE       = 141459,
     SPELL_PALADIN_HOLY_AVENGER                   = 105809,
     SPELL_PALADIN_HOLY_POWER_ENERGIZE            = 138248,
     SPELL_PALADIN_HOLY_PRISM_ALLY                = 114871,
@@ -1665,6 +1666,11 @@ public:
     {
         PrepareSpellScript(spell_pal_sword_of_light_damage_bonus_holy_SpellScript);
 
+        bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+        {
+            return sSpellMgr->GetSpellInfo(SPELL_PALADIN_HAMMER_OF_WRATH_ENERGIZE) != NULL;
+        }
+
         void HandleHit()
         {
             if (AuraEffect const* bonus = GetCaster()->GetAuraEffect(SPELL_PALADIN_SWORD_OF_LIGHT_DAMAGE_BONUS, EFFECT_0))
@@ -1674,9 +1680,17 @@ public:
             }
         }
 
+        void HandleAfterCast()
+        {
+            Unit* caster = GetCaster();
+            if (HasActivePaladinSpec(caster, SPEC_PALADIN_RETRIBUTION))
+                caster->CastSpell(caster, SPELL_PALADIN_HAMMER_OF_WRATH_ENERGIZE, true);
+        }
+
         void Register() OVERRIDE
         {
             OnHit += SpellHitFn(spell_pal_sword_of_light_damage_bonus_holy_SpellScript::HandleHit);
+            AfterCast += SpellCastFn(spell_pal_sword_of_light_damage_bonus_holy_SpellScript::HandleAfterCast);
         }
     };
 
