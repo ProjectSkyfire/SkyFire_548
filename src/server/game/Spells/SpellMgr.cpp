@@ -53,6 +53,16 @@ DiminishingGroup GetDiminishingReturnsGroupForSpell(SpellInfo const* spellproto,
             return DiminishingGroup::DIMINISHING_TAUNT;
     }
 
+    switch (spellproto->Id)
+    {
+        case 2637:  // Hibernate
+        case 710:   // Banish
+        case 76780: // Bind Elemental
+            return DiminishingGroup::DIMINISHING_DISORIENT;
+        default:
+            break;
+    }
+
     // Explicit Diminishing Groups
     switch (spellproto->SpellFamilyName)
     {
@@ -96,9 +106,9 @@ DiminishingGroup GetDiminishingReturnsGroupForSpell(SpellInfo const* spellproto,
             // Hamstring - limit duration to 10s in PvP
             if (spellproto->SpellFamilyFlags[0] & 0x2)
                 return DiminishingGroup::DIMINISHING_LIMITONLY;
-            // Charge Stun (own diminishing)
+            // Charge Stun
             else if (spellproto->SpellFamilyFlags[0] & 0x01000000)
-                return DiminishingGroup::DIMINISHING_CHARGE;
+                return DiminishingGroup::DIMINISHING_STUN;
             break;
         }
         case SPELLFAMILY_WARLOCK:
@@ -118,7 +128,7 @@ DiminishingGroup GetDiminishingReturnsGroupForSpell(SpellInfo const* spellproto,
         {
             // Pounce
             if (spellproto->SpellFamilyFlags[0] & 0x20000)
-                return DiminishingGroup::DIMINISHING_OPENING_STUN;
+                return DiminishingGroup::DIMINISHING_CONTROLLED_STUN;
             // Cyclone
             else if (spellproto->SpellFamilyFlags[1] & 0x20)
                 return DiminishingGroup::DIMINISHING_CYCLONE;
@@ -140,7 +150,7 @@ DiminishingGroup GetDiminishingReturnsGroupForSpell(SpellInfo const* spellproto,
                 return DiminishingGroup::DIMINISHING_FEAR;
             // Cheap Shot
             else if (spellproto->SpellFamilyFlags[0] & 0x400)
-                return DiminishingGroup::DIMINISHING_OPENING_STUN;
+                return DiminishingGroup::DIMINISHING_CONTROLLED_STUN;
             // Crippling poison - Limit to 10 seconds in PvP (No SpellFamilyFlags)
             else if (spellproto->SpellIconID == 163)
                 return DiminishingGroup::DIMINISHING_LIMITONLY;
@@ -151,9 +161,9 @@ DiminishingGroup GetDiminishingReturnsGroupForSpell(SpellInfo const* spellproto,
             // Hunter's Mark
             if ((spellproto->SpellFamilyFlags[0] & 0x400) && spellproto->SpellIconID == 538)
                 return DiminishingGroup::DIMINISHING_LIMITONLY;
-            // Scatter Shot (own diminishing)
+            // Scatter Shot
             else if ((spellproto->SpellFamilyFlags[0] & 0x40000) && spellproto->SpellIconID == 132)
-                return DiminishingGroup::DIMINISHING_SCATTER_SHOT;
+                return DiminishingGroup::DIMINISHING_DRAGONS_BREATH;
             // Entrapment (own diminishing)
             else if (spellproto->SpellVisual[0] == 7484 && spellproto->SpellIconID == 20)
                 return DiminishingGroup::DIMINISHING_ENTRAPMENT;
@@ -181,8 +191,11 @@ DiminishingGroup GetDiminishingReturnsGroupForSpell(SpellInfo const* spellproto,
         return DiminishingGroup::DIMINISHING_SILENCE;
     if (Skyfire::Spells::HasMechanic(mechanic, MECHANIC_SLEEP))
         return DiminishingGroup::DIMINISHING_SLEEP;
-    if (Skyfire::Spells::HasAnyMechanic(mechanic, { MECHANIC_SAPPED, MECHANIC_POLYMORPH, MECHANIC_SHACKLE }))
+    // Freezing Trap and Ring of Frost have the freeze mechanic
+    if (Skyfire::Spells::HasAnyMechanic(mechanic, { MECHANIC_SAPPED, MECHANIC_POLYMORPH, MECHANIC_SHACKLE, MECHANIC_FREEZE }))
         return DiminishingGroup::DIMINISHING_DISORIENT;
+    if (Skyfire::Spells::HasMechanic(mechanic, MECHANIC_DISORIENTED))
+        return DiminishingGroup::DIMINISHING_DRAGONS_BREATH;
     // Mechanic Knockout, except Blast Wave
     if (Skyfire::Spells::HasMechanic(mechanic, MECHANIC_KNOCKOUT) && spellproto->SpellIconID != 292)
         return DiminishingGroup::DIMINISHING_DISORIENT;
@@ -209,9 +222,7 @@ DiminishingReturnsType GetDiminishingReturnsGroupType(DiminishingGroup group)
         case DiminishingGroup::DIMINISHING_TAUNT:
         case DiminishingGroup::DIMINISHING_CONTROLLED_STUN:
         case DiminishingGroup::DIMINISHING_STUN:
-        case DiminishingGroup::DIMINISHING_OPENING_STUN:
         case DiminishingGroup::DIMINISHING_CYCLONE:
-        case DiminishingGroup::DIMINISHING_CHARGE:
             return DRTYPE_ALL;
         case DiminishingGroup::DIMINISHING_LIMITONLY:
         case DiminishingGroup::DIMINISHING_NONE:
@@ -297,7 +308,6 @@ bool IsDiminishingReturnsGroupDurationLimited(DiminishingGroup group)
         case DiminishingGroup::DIMINISHING_FEAR:
         case DiminishingGroup::DIMINISHING_HORROR:
         case DiminishingGroup::DIMINISHING_MIND_CONTROL:
-        case DiminishingGroup::DIMINISHING_OPENING_STUN:
         case DiminishingGroup::DIMINISHING_ROOT:
         case DiminishingGroup::DIMINISHING_STUN:
         case DiminishingGroup::DIMINISHING_SLEEP:

@@ -5139,8 +5139,8 @@ DiminishingLevels Unit::GetDiminishing(DiminishingGroup group)
         if (!i->hitTime)
             return DIMINISHING_LEVEL_1;
 
-        // If last spell was casted more than 15 seconds ago - reset the count.
-        if (i->stack == 0 && getMSTimeDiff(i->hitTime, getMSTime()) > 15000)
+        // If last spell was casted more than 15 seconds ago (10 for knockbacks) - reset the count.
+        if (i->stack == 0 && getMSTimeDiff(i->hitTime, getMSTime()) > (group == DiminishingGroup::DIMINISHING_KNOCKBACK ? 10000 : 15000))
         {
             i->hitCount = DIMINISHING_LEVEL_1;
             return DIMINISHING_LEVEL_1;
@@ -5161,6 +5161,9 @@ void Unit::IncrDiminishing(DiminishingGroup group)
             continue;
         if (int32(i->hitCount) < GetDiminishingReturnsMaxLevel(group))
             i->hitCount += 1;
+        // no aura ends for a knockback, so the time of the knockback starts the reset
+        if (group == DiminishingGroup::DIMINISHING_KNOCKBACK)
+            i->hitTime = getMSTime();
         return;
     }
     m_Diminishing.push_back(DiminishingReturn(group, getMSTime(), DIMINISHING_LEVEL_2));
