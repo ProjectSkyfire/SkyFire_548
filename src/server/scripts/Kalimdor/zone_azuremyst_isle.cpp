@@ -39,8 +39,36 @@ enum draeneiSurvivor
     SAY_HELP            = 1,
 
     SPELL_IRRIDATION    = 35046,
-    SPELL_STUNNED       = 28630
+    SPELL_STUNNED       = 28630,
+
+    // Gift of the Naaru, one spell per class (the family mask of the 3.3.5 spells no longer marks them)
+    SPELL_GIFT_OF_THE_NAARU_WARRIOR     = 28880,
+    SPELL_GIFT_OF_THE_NAARU_PALADIN     = 59542,
+    SPELL_GIFT_OF_THE_NAARU_HUNTER      = 59543,
+    SPELL_GIFT_OF_THE_NAARU_PRIEST      = 59544,
+    SPELL_GIFT_OF_THE_NAARU_DEATH_KNIGHT = 59545,
+    SPELL_GIFT_OF_THE_NAARU_SHAMAN      = 59547,
+    SPELL_GIFT_OF_THE_NAARU_MAGE        = 59548,
+    SPELL_GIFT_OF_THE_NAARU_MONK        = 121093
 };
+
+static bool IsGiftOfTheNaaru(SpellInfo const* spell)
+{
+    switch (spell->Id)
+    {
+        case SPELL_GIFT_OF_THE_NAARU_WARRIOR:
+        case SPELL_GIFT_OF_THE_NAARU_PALADIN:
+        case SPELL_GIFT_OF_THE_NAARU_HUNTER:
+        case SPELL_GIFT_OF_THE_NAARU_PRIEST:
+        case SPELL_GIFT_OF_THE_NAARU_DEATH_KNIGHT:
+        case SPELL_GIFT_OF_THE_NAARU_SHAMAN:
+        case SPELL_GIFT_OF_THE_NAARU_MAGE:
+        case SPELL_GIFT_OF_THE_NAARU_MONK:
+            return true;
+        default:
+            return (spell->SpellFamilyFlags[2] & 0x080000000) != 0;
+    }
+}
 
 class npc_draenei_survivor : public CreatureScript
 {
@@ -100,7 +128,7 @@ public:
 
         void SpellHit(Unit* Caster, const SpellInfo* Spell) OVERRIDE
         {
-            if (Spell->SpellFamilyFlags[2] & 0x080000000)
+            if (IsGiftOfTheNaaru(Spell))
             {
                 me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PVP_ATTACKABLE);
                 me->SetStandState(UNIT_STAND_STATE_STAND);
@@ -125,7 +153,9 @@ public:
                     {
                         Talk(SAY_HEAL, player);
 
-                        player->TalkedToCreature(me->GetEntry(), me->GetGUID());
+                        // Rescue the Survivors! counts the survivor as a creature objective, TalkedToCreature only
+                        // updates interaction objectives
+                        player->KilledMonsterCredit(me->GetEntry(), me->GetGUID());
                     }
 
                     me->GetMotionMaster()->Clear();
