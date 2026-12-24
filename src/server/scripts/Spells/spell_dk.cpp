@@ -2697,6 +2697,42 @@ public:
     }
 };
 
+// 59336 - Glyph of Corpse Explosion
+class spell_dk_glyph_of_corpse_explosion : public SpellScriptLoader
+{
+public:
+    spell_dk_glyph_of_corpse_explosion() : SpellScriptLoader("spell_dk_glyph_of_corpse_explosion") { }
+
+    class spell_dk_glyph_of_corpse_explosion_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_dk_glyph_of_corpse_explosion_AuraScript);
+
+        void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            if (Player* player = GetTarget()->ToPlayer())
+                player->learnSpell(127344, false);
+        }
+
+        void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            if (Player* player = GetTarget()->ToPlayer())
+                if (player->HasSpell(127344))
+                    player->removeSpell(127344, false, false);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectApply += AuraEffectApplyFn(spell_dk_glyph_of_corpse_explosion_AuraScript::HandleApply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+            OnEffectRemove += AuraEffectRemoveFn(spell_dk_glyph_of_corpse_explosion_AuraScript::HandleRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_dk_glyph_of_corpse_explosion_AuraScript();
+    }
+};
+
 // 81164 - Will of the Necropolis
 class spell_dk_will_of_the_necropolis : public SpellScriptLoader
 {
@@ -3567,6 +3603,7 @@ void AddSC_deathknight_spell_scripts()
     new spell_dk_asphyxiate();
     new spell_dk_glyph_of_the_skeleton();
     new spell_dk_glyph_of_the_geist();
+    new spell_dk_glyph_of_corpse_explosion();
     new spell_dk_will_of_the_necropolis();
     new spell_dk_will_of_the_necropolis_rune_tap();
     new spell_dk_crimson_scourge();
