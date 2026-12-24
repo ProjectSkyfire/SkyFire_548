@@ -4408,11 +4408,9 @@ public:
             return true;
         }
 
-        void AfterApply(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
+        void AfterApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
-            Unit* target = GetTarget();
-            int32 bp0 = target->CountPctFromMaxHealth(aurEff->GetAmount());
-            target->CastCustomSpell(target, SPELL_DRUID_SURVIVAL_INSTINCTS, &bp0, NULL, NULL, true);
+            GetTarget()->CastSpell(GetTarget(), SPELL_DRUID_SURVIVAL_INSTINCTS, true);
         }
 
         void AfterRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
