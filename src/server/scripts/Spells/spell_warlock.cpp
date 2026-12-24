@@ -2846,6 +2846,8 @@ public:
     {
         PrepareAuraScript(spell_warl_drain_soul_AuraScript);
 
+        uint32 hitCounter = 0;
+
         // Below 20% health Drain Soul deals double damage and triggers the other damage over time effects
         void CalculateTick(AuraEffect const* /*aurEff*/, int32& damage)
         {
@@ -2855,6 +2857,14 @@ public:
 
         void HandleTick(AuraEffect const* /*aurEff*/)
         {
+            // One Soul Shard for every second damage tick
+            if (++hitCounter == 2)
+            {
+                hitCounter = 0;
+                if (Unit* caster = GetCaster())
+                    caster->CastSpell(caster, SPELL_WARLOCK_SOULSHARD, true);
+            }
+
             if (!GetTarget()->HasAuraState(AURA_STATE_HEALTHLESS_20_PERCENT))
                 return;
 
@@ -2867,7 +2877,8 @@ public:
             if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_DEATH)
                 return;
 
-            if (Unit* caster = GetCaster())
+            Unit* caster = GetCaster();
+            if (caster && caster->GetTypeId() == TypeID::TYPEID_PLAYER && caster->ToPlayer()->isHonorOrXPTarget(GetTarget()))
                 caster->CastSpell(caster, SPELL_WARLOCK_SOULSHARD_ENERGIZE, true);
         }
 
