@@ -9,6 +9,7 @@ set(scripts_STAT_SRCS
   Maelstrom/lost_isles.cpp
   Maelstrom/TheStonecore/the_stonecore.h
   Maelstrom/TheStonecore/instance_the_stonecore.cpp
+  Maelstrom/TheStonecore/the_stonecore.cpp
 )
 
 message("  -> Prepared: The Maelstrom")

@@ -626,6 +626,7 @@ void AddSC_zangarmarsh();
 void AddSC_kezan();
 void AddSC_lost_isles();
 void AddSC_instance_the_stonecore();     //The Stonecore
+void AddSC_the_stonecore();
 
 // Events
 void AddSC_event_childrens_week();
@@ -1345,6 +1346,7 @@ void AddMaelstromScripts()
     AddSC_kezan();
     AddSC_lost_isles();
     AddSC_instance_the_stonecore();     //The Stonecore
+    AddSC_the_stonecore();
 #endif
 }
 
