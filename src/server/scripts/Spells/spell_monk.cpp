@@ -1741,7 +1741,7 @@ class spell_monk_guard : public SpellScriptLoader
     {
         PrepareAuraScript(spell_monk_guard_AuraScript);
 
-        void CalculateAmount(AuraEffect const* /*aurEff*/, int32 & amount, bool & /*canBeRecalculated*/)
+        void CalculateAmount(AuraEffect const* aurEff, int32 & amount, bool & /*canBeRecalculated*/)
         {
             if (!GetCaster())
                 return;
@@ -1753,6 +1753,10 @@ class spell_monk_guard : public SpellScriptLoader
                 if (Player* _plr = GetCaster()->GetOwner()->ToPlayer())
                     amount += int32(_plr->GetTotalAttackPowerValue(WeaponAttackType::BASE_ATTACK) * 1.971f);
             }
+
+            // Glyph of Guard: the magic only variants absorb 10 percent more
+            if (!(aurEff->GetMiscValue() & SPELL_SCHOOL_MASK_NORMAL))
+                AddPct(amount, 10);
         }
 
         void Register()
