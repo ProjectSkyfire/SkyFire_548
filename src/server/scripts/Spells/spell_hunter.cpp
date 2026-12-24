@@ -2585,6 +2585,34 @@ public:
     }
 };
 
+// 58604 - Lava Breath, 90315 - Tailspin, 126406 - Trample
+class spell_hun_pet_cast_slow : public SpellScriptLoader
+{
+public:
+    spell_hun_pet_cast_slow() : SpellScriptLoader("spell_hun_pet_cast_slow") { }
+
+    class spell_hun_pet_cast_slow_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_hun_pet_cast_slow_AuraScript);
+
+        void CalculateAmount(AuraEffect const* /*aurEff*/, int32& amount, bool& /*canBeRecalculated*/)
+        {
+            if (GetUnitOwner()->GetTypeId() == TypeID::TYPEID_PLAYER)
+                amount = GetId() == 58604 ? -25 : -10;
+        }
+
+        void Register() OVERRIDE
+        {
+            DoEffectCalcAmount += AuraEffectCalcAmountFn(spell_hun_pet_cast_slow_AuraScript::CalculateAmount, EFFECT_0, SPELL_AURA_HASTE_SPELLS);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_hun_pet_cast_slow_AuraScript();
+    }
+};
+
 // 90361 - Spirit Mend
 class spell_hun_spirit_mend : public SpellScriptLoader
 {
@@ -4065,6 +4093,7 @@ void AddSC_hunter_spell_scripts()
     new spell_hun_blink_strikes();
     new spell_hun_pet_dust_cloud();
     new spell_hun_pet_ap_scaling_damage();
+    new spell_hun_pet_cast_slow();
     new spell_hun_spirit_mend();
     new spell_hun_spirit_beast_blessing();
     new spell_hun_lynx_rush();
