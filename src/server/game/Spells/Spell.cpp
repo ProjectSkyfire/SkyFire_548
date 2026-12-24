@@ -5783,6 +5783,8 @@ void Spell::TakeRunePower(bool didHit)
 
     runeCost[uint8(RuneType::RUNE_DEATH)] = 0;                               // calculated later
 
+    bool gainRunicPower = runeCostData->NoRuneCost();
+
     for (uint32 i = 0; i < MAX_RUNES; ++i)
     {
         uint8 rune = uint8(player->GetCurrentRune(i));
@@ -5791,6 +5793,7 @@ void Spell::TakeRunePower(bool didHit)
             player->SetRuneCooldown(i, didHit ? player->GetRuneBaseCooldown(i) : uint32(RUNE_MISS_COOLDOWN));
             player->SetLastUsedRune(RuneType(rune));
             runeCost[rune]--;
+            gainRunicPower = true;
         }
     }
 
@@ -5806,6 +5809,7 @@ void Spell::TakeRunePower(bool didHit)
                 player->SetRuneCooldown(i, didHit ? player->GetRuneBaseCooldown(i) : uint32(RUNE_MISS_COOLDOWN));
                 player->SetLastUsedRune(rune);
                 runeCost[uint8(rune)]--;
+                gainRunicPower = true;
 
                 // keep Death Rune type if missed
                 if (didHit)
@@ -5818,7 +5822,7 @@ void Spell::TakeRunePower(bool didHit)
     }
 
     // you can gain some runic power when use runes
-    if (didHit)
+    if (didHit && gainRunicPower)
         if (int32 rp = int32(runeCostData->runePowerGain * sWorld->getRate(Rates::RATE_POWER_RUNICPOWER_INCOME)))
             player->ModifyPower(POWER_RUNIC_POWER, int32(rp));
 }
