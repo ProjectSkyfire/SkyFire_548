@@ -87,8 +87,6 @@ ObjectData const gameObjectData[] =
     { GO_ILLIDAN_GATE,                DATA_GO_ILLIDAN_GATE          },
     { GO_DEN_OF_MORTAL_DOOR,          DATA_GO_DEN_OF_MORTAL_DOOR    },
     { GO_ILLIDAN_MUSIC_CONTROLLER,    DATA_ILLIDAN_MUSIC_CONTROLLER },
-    { GO_ILLIDAN_DOOR_R,              DATA_GO_ILLIDAN_DOOR_R        },
-    { GO_ILLIDAN_DOOR_L,              DATA_GO_ILLIDAN_DOOR_L        },
     { 0,                              0                             } //END
 };
 
