@@ -72,6 +72,7 @@ set(scripts_STAT_SRCS
   EasternKingdoms/Gnomeregan/gnomeregan.h
   EasternKingdoms/GrimBatol/grim_batol.h
   EasternKingdoms/GrimBatol/instance_grim_batol.cpp
+  EasternKingdoms/GrimBatol/boss_general_umbriss.cpp
   EasternKingdoms/ScarletEnclave/chapter2.cpp
   EasternKingdoms/ScarletEnclave/chapter5.cpp
   EasternKingdoms/ScarletEnclave/chapter1.cpp
