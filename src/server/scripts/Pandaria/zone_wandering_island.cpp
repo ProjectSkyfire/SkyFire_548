@@ -1661,43 +1661,16 @@ public:
     }
 };
 
-#define MASTER_SHANG_XI_TEXT_1 "You have conquered every challenge I put before you, $n. You have found Huo and brought him safely to the temple."
-#define MASTER_SHANG_XI_TEXT_2 "There is a much larger problem we face now, my students. Shen-zin Su is in pain. If we do not act the very land on which we stand could die, and all of us with it."
-#define MASTER_SHANG_XI_TEXT_3 "We need to speak to Shen-zin Su and discover how to heal it. And to do that, we need the four elemental spirits returned. Huo was the first."
-#define MASTER_SHANG_XI_TEXT_4 "Ji, I'd like you to go to the Dai-Lo Farmstead in search of Wugou, the spirit of earth."
-#define JI_TEXT_1 "On It!"
-#define MASTER_SHANG_XI_TEXT_5 "Aysa, I want you to go to the Singing Pools to find Shu, the spirit of water."
-#define AYSA_TEXT_1 "Yes master."
-#define MASTER_SHANG_XI_TEXT_6 "And $n, you shall be the hand that guides us all. Speak with me for a moment before you join Aysa at the Singing Pools to the east."
-
 #define MASTER_SHANG_XI_TEXT_7 "You've returned with the spirits of water and earth. You make an old master proud."
 #define MASTER_SHANG_XI_TEXT_8 "Wugou and Shu are welcome here. We will care for them well."
 #define MASTER_SHANG_XI_TEXT_9 "The only remaining spirit is Dafeng, who hides somewhere across the Dawning Span to the west."
 
 
-const Position jiTempleMovePoint_1 = { 966.1493f, 3607.0894f, 196.51373f };
-const Position jiTempleMovePoint_2 = { 958.9819f, 3594.94f, 196.6083f };
-const Position jiTempleMovePoint_3 = { 950.7555f, 3588.809f, 196.8154f };
-
-const Position aysaTempleMovePoint_1 = { 966.3715f, 3602.764f, 196.47968f };
-const Position aysaTempleMovePoint_2 = { 943.1327f, 3572.154f, 193.6543f };
-
-const Position jiTempleSpawnPos = { 971.5566f, 3607.8015f, 195.71495f };
-const Position aysaTempleSpawnPos = { 968.2688f, 3602.207f, 196.6442f }; 
-const Position masterShangXiPos = { 960.043030f, 3606.050049f, 196.414001f, 0.0f };
-
 class npc_master_shang_xi_temple : public CreatureScript
 {
     enum EventsMasterShangXi
     {
-        EVENT_MASTER_SHANG_XI_SPAWN_POS = 1,
-        EVENT_MASTER_SHANG_XI_TALK_1,
-        EVENT_MASTER_SHANG_XI_TALK_2,
-        EVENT_MASTER_SHANG_XI_TALK_3,
-        EVENT_MASTER_SHANG_XI_TALK_4,
-        EVENT_MASTER_SHANG_XI_TALK_5,
-        EVENT_MASTER_SHANG_XI_TALK_6,
-        EVENT_MASTER_SHANG_XI_TALK_7,
+        EVENT_MASTER_SHANG_XI_TALK_7 = 1,
         EVENT_MASTER_SHANG_XI_TALK_8,
         EVENT_MASTER_SHANG_XI_TALK_9,
     };
@@ -1749,11 +1722,18 @@ public:
 
     struct npc_master_shang_xi_templeAI : public CreatureAI
     {
-        std::vector<Player*> players;
         EventMap events;
         bool started = false;
 
         npc_master_shang_xi_templeAI(Creature* creature) : CreatureAI(creature) { }
+
+        bool CanBeSeenBy(Player const*) const OVERRIDE
+        {
+            // Retain old class-phase rows, but use one canonical story
+            // placement instead of overlapping copies at the same position.
+            uint32 guid = me->GetDBTableGUIDLow();
+            return !(me->GetMapId() == 860 && guid >= 134482 && guid <= 134488);
+        }
 
         void Reset() OVERRIDE
         {
@@ -1763,36 +1743,18 @@ public:
         void MoveInLineOfSight(Unit* who) OVERRIDE
         {
             Player* const player = who->ToPlayer();
-            if (!player)
+            if (!player || !player->CanSeeOrDetect(me))
                 return;
 
-            if (player->GetQuestStatus(29423) != QUEST_STATUS_REWARDED || started)
+            // The first Huo handoff belongs to the player's summoned 56550
+            // controller. Keep this persistent actor's later spirits dialogue.
+            if (!player->GetQuestRewardStatus(29775) || started)
                 return;
-
-            if (me->GetAreaId() == 5820) // Temple of Five Dawns Area
+            if (me->GetAreaId() == 5820)
             {
                 started = true;
-                if (player->GetQuestStatus(29775) == QUEST_STATUS_REWARDED)
-                {
-                    events.ScheduleEvent(EVENT_MASTER_SHANG_XI_TALK_7, 1000);
-                }
-                else
-                {
-                    events.ScheduleEvent(EVENT_MASTER_SHANG_XI_TALK_1, 1000);
-                }
+                events.ScheduleEvent(EVENT_MASTER_SHANG_XI_TALK_7, 1000);
             }
-        }
-
-        void UpdatePlayerList()
-        {
-            players.clear();
-
-            std::list<Player*> PlayerList;
-            me->GetPlayerListInGrid(PlayerList, 20.0f);
-
-            for (auto&& player : PlayerList)
-                if (!player->IsGameMaster() && player->GetQuestStatus(29423) == QUEST_STATUS_REWARDED)
-                    players.push_back(player);
         }
 
         void UpdateAI(uint32 diff) OVERRIDE
@@ -1803,61 +1765,6 @@ public:
             {
                 switch (eventId)
                 {
-                    case EVENT_MASTER_SHANG_XI_TALK_1:
-                    {
-                        UpdatePlayerList();
-                        for (auto&& player : players)
-                        {
-                            me->MonsterSay(MASTER_SHANG_XI_TEXT_1, Language::LANG_UNIVERSAL, player);
-                            events.ScheduleEvent(EVENT_MASTER_SHANG_XI_TALK_2, 10000);
-                        }
-                        break;
-                    }
-                    case EVENT_MASTER_SHANG_XI_TALK_2:
-                    {
-                        me->MonsterSay(MASTER_SHANG_XI_TEXT_2, Language::LANG_UNIVERSAL, me);
-                        events.ScheduleEvent(EVENT_MASTER_SHANG_XI_TALK_3, 10000);
-                        break;
-                    }
-                    case EVENT_MASTER_SHANG_XI_TALK_3:
-                    {
-                        me->MonsterSay(MASTER_SHANG_XI_TEXT_3, Language::LANG_UNIVERSAL, me);
-                        events.ScheduleEvent(EVENT_MASTER_SHANG_XI_TALK_4, 10000);
-                        break;
-                    }
-                    case EVENT_MASTER_SHANG_XI_TALK_4:
-                    {
-                        me->MonsterSay(MASTER_SHANG_XI_TEXT_4, Language::LANG_UNIVERSAL, me);
-                        events.ScheduleEvent(EVENT_MASTER_SHANG_XI_TALK_5, 10000);
-                        if (Creature* ji = me->FindNearestCreature(61127, 20.0f, true))
-                        {
-                            ji->MonsterSay(JI_TEXT_1, Language::LANG_UNIVERSAL, ji);
-                            ji->GetMotionMaster()->MovePoint(1, jiTempleMovePoint_2);
-                            ji->DespawnOrUnsummon(2500);
-                        }
-                        break;
-                    }
-                    case EVENT_MASTER_SHANG_XI_TALK_5:
-                    {
-                        me->MonsterSay(MASTER_SHANG_XI_TEXT_5, Language::LANG_UNIVERSAL, me);
-                        events.ScheduleEvent(EVENT_MASTER_SHANG_XI_TALK_6, 10000);
-                        if (Creature* aysa = me->FindNearestCreature(61126, 20.0f, true))
-                        {
-                            aysa->MonsterSay(AYSA_TEXT_1, Language::LANG_UNIVERSAL, aysa);
-                            aysa->GetMotionMaster()->MovePoint(2, aysaTempleMovePoint_2);
-                            aysa->DespawnOrUnsummon(2500);
-                        }
-                        break;
-                    }
-                    case EVENT_MASTER_SHANG_XI_TALK_6:
-                    {
-                        UpdatePlayerList();
-                        for (auto&& player : players)
-                        {
-                            me->MonsterSay(MASTER_SHANG_XI_TEXT_6, Language::LANG_UNIVERSAL, player);
-                        }
-                        break;
-                    }
                     case EVENT_MASTER_SHANG_XI_TALK_7:
                     {
                         me->MonsterSay(MASTER_SHANG_XI_TEXT_7, Language::LANG_UNIVERSAL, me);
@@ -1879,43 +1786,6 @@ public:
             }
         }
     };
-};
-
-const Position huoPos = { 955.11584f, 3604.04f, 200.71805f, 0.0f };
-// at 7835
-class AreaTrigger_at_temple_of_five_dawns : AreaTriggerScript
-{
-public:
-    AreaTrigger_at_temple_of_five_dawns() : AreaTriggerScript("at_temple_of_five_dawns") { }
-
-    bool OnTrigger(Player* player, AreaTriggerEntry const* /*trigger*/) OVERRIDE
-    {
-        if (player->GetQuestStatus(29423) == QUEST_STATUS_INCOMPLETE)
-        {
-            if (Creature* huo = player->FindNearestCreature(54958, 15.0f, true)) // Check if Huo is with us.
-            {
-                if (Creature* master = player->FindNearestCreature(54786, 25.0f, true))
-                {
-                    master->MonsterSay("Welcome, Huo. The people have missed your warmth.", Language::LANG_UNIVERSAL, player);
-                    master->SendPlaySound(27788, true);
-                    if (Creature* aysa = master->SummonCreature(61126, aysaTempleSpawnPos, TempSummonType::TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 120000))
-                    {
-                        aysa->GetMotionMaster()->MovePoint(0, aysaTempleMovePoint_1);
-                    }
-                    if (Creature* ji = master->SummonCreature(61127, jiTempleSpawnPos, TempSummonType::TEMPSUMMON_TIMED_OR_CORPSE_DESPAWN, 120000))
-                    {
-                        ji->GetMotionMaster()->MovePoint(0, jiTempleMovePoint_1);
-                    }
-                    player->KilledMonsterCredit(61128);
-                    huo->GetMotionMaster()->MovePoint(0, huoPos);
-                    huo->DeleteCharmInfo();
-                    huo->DespawnOrUnsummon(60000);
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
 };
 
 enum HuoSpiritOfFire
@@ -2204,12 +2074,18 @@ public:
 void AddSC_fus_pond_rescue();
 void AddSC_tushui_meditation();
 void AddSC_challenger_fires();
+void AddSC_huo_temple_arrival();
+void AddSC_temple_story_phases();
+void AddSC_singing_pool_curses();
 
 void AddSC_wandering_island()
 {
     AddSC_fus_pond_rescue();
     AddSC_tushui_meditation();
     AddSC_challenger_fires();
+    AddSC_huo_temple_arrival();
+    AddSC_temple_story_phases();
+    AddSC_singing_pool_curses();
     new npc_master_shang_xi_training();
     new npc_hot_air_balloon_vehicle();
     new npc_hot_air_balloon();
@@ -2225,7 +2101,6 @@ void AddSC_wandering_island()
     new npc_shu_dailo();
     new npc_shu_pool_of_reflection();
     new npc_master_shang_xi_temple();
-    new AreaTrigger_at_temple_of_five_dawns();
     new npc_huo();
     new spell_item_huo_offering();
     new npc_jaomin_ro();

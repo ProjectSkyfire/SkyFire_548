@@ -14,6 +14,9 @@ set(scripts_STAT_SRCS
   Pandaria/TempleOfJadeSerpent/instance_temple_of_jade_serpent.cpp
   Pandaria/zone_valley_of_the_four_winds.cpp
   Pandaria/zone_wandering_island.cpp
+  Pandaria/wandering_isle_huo_arrival.cpp
+  Pandaria/wandering_isle_temple_phases.cpp
+  Pandaria/wandering_isle_singing_pools.cpp
   Pandaria/wandering_isle_challenger_fires.cpp
   Pandaria/wandering_isle_fus_pond.cpp
   Pandaria/wandering_isle_tushui.cpp

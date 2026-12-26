@@ -5,6 +5,7 @@
 
 #include "DBCfmt.h"
 #include "DBCStores.h"
+#include "ServerPhaseGroups.h"
 #include "ItemPrototype.h"
 #include "Log.h"
 #include "ObjectDefines.h"
@@ -1564,5 +1565,7 @@ LFGDungeonEntry const* GetLFGDungeon(uint32 mapId, DifficultyID difficulty)
 
 std::set<uint32> const& GetPhasesForGroup(uint32 group)
 {
+    if (auto const* phases = Skyfire::Phases::ServerGroup(group))
+        return *phases;
     return sPhasesByGroup[group];
 }

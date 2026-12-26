@@ -1068,3 +1068,19 @@ add_test(NAME tushui_meditation_tests COMMAND tushui_meditation_tests)
 add_executable(random_movement_eligibility_tests RandomMovementEligibilityTests.cpp)
 target_include_directories(random_movement_eligibility_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Movement/MovementGenerators)
 add_test(NAME random_movement_eligibility_tests COMMAND random_movement_eligibility_tests)
+
+add_executable(huo_temple_arrival_tests HuoTempleArrivalTests.cpp)
+target_include_directories(huo_temple_arrival_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME huo_temple_arrival_tests COMMAND huo_temple_arrival_tests)
+
+add_executable(huo_temple_scene_tests HuoTempleSceneTests.cpp)
+target_include_directories(huo_temple_scene_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME huo_temple_scene_tests COMMAND huo_temple_scene_tests)
+
+add_executable(temple_story_phases_tests TempleStoryPhasesTests.cpp)
+target_include_directories(temple_story_phases_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria ${CMAKE_SOURCE_DIR}/src/server/game/Quests)
+add_test(NAME temple_story_phases_tests COMMAND temple_story_phases_tests)
+
+add_executable(singing_pool_curses_tests SingingPoolCursesTests.cpp)
+target_include_directories(singing_pool_curses_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME singing_pool_curses_tests COMMAND singing_pool_curses_tests)
