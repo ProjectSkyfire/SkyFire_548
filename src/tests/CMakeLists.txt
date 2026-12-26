@@ -1092,3 +1092,11 @@ add_test(NAME jojo_reed_scene_tests COMMAND jojo_reed_scene_tests)
 add_executable(water_wander_bounds_tests WaterWanderBoundsTests.cpp)
 target_include_directories(water_wander_bounds_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Movement/MovementGenerators)
 add_test(NAME water_wander_bounds_tests COMMAND water_wander_bounds_tests)
+
+add_executable(shu_rock_jump_route_tests ShuRockJumpRouteTests.cpp)
+target_include_directories(shu_rock_jump_route_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Spells)
+add_test(NAME shu_rock_jump_route_tests COMMAND shu_rock_jump_route_tests)
+
+add_executable(singing_pool_story_tests SingingPoolStoryTests.cpp)
+target_include_directories(singing_pool_story_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME singing_pool_story_tests COMMAND singing_pool_story_tests)

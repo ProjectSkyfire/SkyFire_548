@@ -24,6 +24,7 @@
 #include "Pet.h"
 #include "ReputationMgr.h"
 #include "SkillDiscovery.h"
+#include "ShuRockJumpRoute.h"
 #include "SpellScript.h"
 #include "SpellAuraEffects.h"
 #include "TemporarySummon.h"
@@ -84,7 +85,22 @@ public:
     }
 };
 
-const Position jumpPosC = { 1063.56f, 2843.46f, 95.2332, 0.0f };
+namespace
+{
+bool SelectShuRockDestination(Unit* caster, uint32 spell, WorldLocation& destination)
+{
+    if (WanderingIsle::RockLanding const* landing = WanderingIsle::ShuRockLanding(
+        caster->GetMapId(), spell, caster->GetPositionX(), caster->GetPositionY(), caster->GetPositionZ()))
+    {
+        SF_LOG_DEBUG("spells", "Shu rock jump %u: effect destination (%.3f, %.3f, %.3f) -> (%.3f, %.3f, %.3f)",
+            spell, destination.GetPositionX(), destination.GetPositionY(), destination.GetPositionZ(), landing->x, landing->y, landing->z);
+        destination.Relocate(landing->x, landing->y, landing->z, caster->GetOrientation());
+        return true;
+    }
+    return false;
+}
+}
+
 class spell_gen_rock_jump_c : public SpellScriptLoader
 {
 public:
@@ -94,14 +110,16 @@ public:
     {
         PrepareSpellScript(spell_gen_rock_jump_c_SpellScript)
 
-        void HandleScriptEffect(SpellEffIndex /*effIndex*/)
+        void SelectDestination(SpellEffIndex /*effIndex*/)
         {
-            GetCaster()->GetMotionMaster()->MoveJump(jumpPosC, 10.0f, 15.0f);
+            if (WorldLocation* destination = GetHitDest())
+                if (SelectShuRockDestination(GetCaster(), 103077, *destination))
+                    SetExplTargetDest(*destination);
         }
 
         void Register() OVERRIDE
         {
-            OnEffectLaunch += SpellEffectFn(spell_gen_rock_jump_c_SpellScript::HandleScriptEffect, EFFECT_0, SPELL_EFFECT_JUMP_DEST);
+            OnEffectLaunch += SpellEffectFn(spell_gen_rock_jump_c_SpellScript::SelectDestination, EFFECT_0, SPELL_EFFECT_JUMP_DEST);
         }
     };
 
@@ -111,7 +129,6 @@ public:
     }
 };
 //
-const Position jumpPosB = { 1054.531f, 2842.7f, 92.59693f, 0.0f };
 class spell_gen_rock_jump_b : public SpellScriptLoader
 {
 public:
@@ -121,14 +138,16 @@ public:
     {
         PrepareSpellScript(spell_gen_rock_jump_b_SpellScript)
 
-        void HandleScriptEffect(SpellEffIndex /*effIndex*/)
+        void SelectDestination(SpellEffIndex /*effIndex*/)
         {
-            GetCaster()->GetMotionMaster()->MoveJump(jumpPosB, 10.0f, 15.0f);
+            if (WorldLocation* destination = GetHitDest())
+                if (SelectShuRockDestination(GetCaster(), 103070, *destination))
+                    SetExplTargetDest(*destination);
         }
 
         void Register() OVERRIDE
         {
-            OnEffectLaunch += SpellEffectFn(spell_gen_rock_jump_b_SpellScript::HandleScriptEffect, EFFECT_0, SPELL_EFFECT_JUMP_DEST);
+            OnEffectLaunch += SpellEffectFn(spell_gen_rock_jump_b_SpellScript::SelectDestination, EFFECT_0, SPELL_EFFECT_JUMP_DEST);
         }
     };
 
@@ -138,8 +157,6 @@ public:
     }
 };
 //
-const Position jumpPosD = { 1077.019f, 2844.103f, 95.27103f, 0.0f };
-const Position jumpPosA = { 1045.1666f, 2848.442f, 91.405014f, 0.0f };
 class spell_gen_rock_jump_a : public SpellScriptLoader
 {
 public:
@@ -149,21 +166,16 @@ public:
     {
         PrepareSpellScript(spell_gen_rock_jump_a_SpellScript)
 
-        void HandleScriptEffect(SpellEffIndex /*effIndex*/)
+        void SelectDestination(SpellEffIndex /*effIndex*/)
         {
-            if (GetCaster()->FindNearestGameObject(209577, 10.0f)) // check if C is near
-            {
-                GetCaster()->GetMotionMaster()->MoveJump(jumpPosD, 10.0f, 15.0f);
-            }
-            else
-            {
-                GetCaster()->GetMotionMaster()->MoveJump(jumpPosA, 10.0f, 10.0f);
-            }
+            if (WorldLocation* destination = GetHitDest())
+                if (SelectShuRockDestination(GetCaster(), 103069, *destination))
+                    SetExplTargetDest(*destination);
         }
 
         void Register() OVERRIDE
         {
-            OnEffectLaunch += SpellEffectFn(spell_gen_rock_jump_a_SpellScript::HandleScriptEffect, EFFECT_0, SPELL_EFFECT_JUMP_DEST);
+            OnEffectLaunch += SpellEffectFn(spell_gen_rock_jump_a_SpellScript::SelectDestination, EFFECT_0, SPELL_EFFECT_JUMP_DEST);
         }
     };
 
