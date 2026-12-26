@@ -1100,3 +1100,11 @@ add_test(NAME shu_rock_jump_route_tests COMMAND shu_rock_jump_route_tests)
 add_executable(singing_pool_story_tests SingingPoolStoryTests.cpp)
 target_include_directories(singing_pool_story_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
 add_test(NAME singing_pool_story_tests COMMAND singing_pool_story_tests)
+
+add_executable(shu_water_game_tests ShuWaterGameTests.cpp)
+target_include_directories(shu_water_game_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME shu_water_game_tests COMMAND shu_water_game_tests)
+
+add_executable(singing_pools_cart_tests SingingPoolsCartTests.cpp)
+target_include_directories(singing_pools_cart_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME singing_pools_cart_tests COMMAND singing_pools_cart_tests)
