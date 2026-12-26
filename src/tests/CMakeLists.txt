@@ -1088,3 +1088,7 @@ add_test(NAME singing_pool_curses_tests COMMAND singing_pool_curses_tests)
 add_executable(jojo_reed_scene_tests JojoReedSceneTests.cpp)
 target_include_directories(jojo_reed_scene_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
 add_test(NAME jojo_reed_scene_tests COMMAND jojo_reed_scene_tests)
+
+add_executable(water_wander_bounds_tests WaterWanderBoundsTests.cpp)
+target_include_directories(water_wander_bounds_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Movement/MovementGenerators)
+add_test(NAME water_wander_bounds_tests COMMAND water_wander_bounds_tests)
