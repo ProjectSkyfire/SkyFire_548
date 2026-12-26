@@ -1,5 +1,6 @@
 /* Project SkyFire - see LICENSE.md. */
 #include "ShuWaterGame.h"
+#include <cmath>
 #include <iostream>
 #define CHECK(c) do { if (!(c)) { std::cerr << "Failed at line " << __LINE__ << '\n'; return 1; } } while(false)
 struct TestDestination
@@ -68,5 +69,15 @@ int main()
     CHECK(ShuCartFollowSpeed(7.0f,8.5f,9.0f)==10.5f);
     CHECK(ShuCartFollowSpeed(7.0f,8.5f,100.0f)==12.5f);
     CHECK(ShuCartFollowSpeed(7.0f,0.0f,4.0f)==7.0f);
+    CHECK(!ShuFarmVisible(false,true)); // Arriving with the private follower.
+    CHECK(!ShuFarmVisible(false,false)); // Walking here before the quest.
+    CHECK(!ShuFarmVisible(true,true)); // Rewarded, handoff still walking.
+    CHECK(ShuFarmVisible(true,false)); // Arrived or logging in after reward.
+    // Visibility is evaluated for each player: one unfinished handoff must
+    // not hide the settled farm actor from another rewarded player.
+    CHECK(!ShuFarmVisible(true,true) && ShuFarmVisible(true,false));
+    auto const& end=ShuFarmHandoffPath[sizeof(ShuFarmHandoffPath)/sizeof(ShuHandoffPoint)-1];
+    CHECK(std::fabs(end.x-665.788f)<0.001f && std::fabs(end.y-3136.77f)<0.001f);
+    CHECK(std::hypot(end.x-628.2232f,end.y-3140.7246f)>35.0f); // Do not mistake the spell's caster destination for the farm.
     return 0;
 }

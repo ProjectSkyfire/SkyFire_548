@@ -44,6 +44,26 @@ public:
 };
 inline bool ShuParticipant(bool alive, bool incomplete) { return alive && incomplete; }
 inline bool ShuGameObserver(bool alive, bool finished) { return alive && !finished; }
+inline bool ShuFarmVisible(bool farmRewarded, bool poolFollowerPresent)
+{
+    return farmRewarded && !poolFollowerPresent;
+}
+struct ShuHandoffPoint { float x,y,z; };
+// Ground waypoints observed after 105881 (packets 141143 through 141214).
+// The spell destination is the player at Ji, not the farm actor's position.
+static ShuHandoffPoint const ShuFarmHandoffPath[] = {
+    {627.2366f,3141.5550f,88.2926f},
+    {633.7366f,3132.3050f,89.0426f},
+    {635.15466f,3129.8550f,88.43384f},
+    {634.65466f,3126.3550f,88.93384f},
+    {637.15466f,3125.8550f,89.43384f},
+    {642.3690f,3124.8500f,89.4677f},
+    {649.9523f,3126.8018f,90.00682f},
+    {655.4019f,3131.5593f,89.538345f},
+    {660.0469f,3135.8264f,88.80701f},
+    {663.9175f,3136.5483f,88.35327f},
+    {665.7880f,3136.7700f,87.899536f}
+};
 inline bool ShuFollowerNeeded(bool onIsland, bool alive, bool gameComplete, bool gameRewarded, bool farmRewarded)
 {
     return onIsland && alive && (gameComplete || gameRewarded) && !farmRewarded;

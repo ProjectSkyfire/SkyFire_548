@@ -10,6 +10,8 @@
 #include "Player.h"
 #include "Spell.h"
 #include "SpellScript.h"
+#include "TemporarySummon.h"
+#include "ShuWaterGame.h"
 
 const Position balloonPos1 = { 915.123, 4564.1523, 231.37447 };
 const Position balloonPos2 = { 922.3584, 4567.7495, 234.48523 };
@@ -1302,6 +1304,19 @@ public:
         EventMap events;
 
         npc_shu_dailoAI(Creature* creature) : CreatureAI(creature) { }
+
+        bool CanBeSeenBy(Player const* player) const OVERRIDE
+        {
+            bool follower=false;
+            for (TempSummon* summon : player->GetSummons())
+                if (summon && summon->GetEntry()==55213 && summon->IsInWorld() && summon->IsAlive())
+                {
+                    follower=true;
+                    break;
+                }
+            return WanderingIsle::ShuFarmVisible(player->GetQuestRewardStatus(29680),follower);
+        }
+
 
         void MovementInform(uint32 type, uint32 id) OVERRIDE
         {

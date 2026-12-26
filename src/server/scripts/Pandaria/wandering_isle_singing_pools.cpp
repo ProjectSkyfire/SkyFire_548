@@ -29,6 +29,12 @@ bool NeedsShuFollower(Player const* player)
         player->GetQuestStatus(29679) == QUEST_STATUS_COMPLETE, player->GetQuestRewardStatus(29679),
         player->GetQuestRewardStatus(29680));
 }
+bool HasPoolShu(Player const* player)
+{
+    for (TempSummon* summon : player->GetSummons())
+        if (summon && summon->GetEntry()==55213 && summon->IsInWorld() && summon->IsAlive()) return true;
+    return false;
+}
 
 class ShuPoolFollower : public CreatureScript
 {
@@ -100,8 +106,17 @@ class ShuPoolFollower : public CreatureScript
         {
             if (action != 1 || ending) return;
             ending = true;
-            me->GetMotionMaster()->MovePoint(1, 628.2232f, 3140.7246f, 87.75171f);
-            me->DespawnOrUnsummon(12000);
+            me->GetMotionMaster()->Clear();
+            me->SetSpeed(MOVE_RUN,normalRunRate);
+            me->SetSpeed(MOVE_SWIM,normalSwimRate);
+            Movement::PointsArray points;
+            points.emplace_back(me->GetPositionX(),me->GetPositionY(),me->GetPositionZ());
+            for (auto const& point : WanderingIsle::ShuFarmHandoffPath)
+                points.emplace_back(point.x,point.y,point.z);
+            Movement::MoveSplineInit handoff(me);
+            handoff.MovebyPath(points); handoff.SetWalk(false); handoff.SetVelocity(7.0f);
+            uint32 duration=handoff.Launch();
+            me->DespawnOrUnsummon(duration+200);
         }
         void SpellHit(Unit* caster, SpellInfo const* spell) OVERRIDE
         {
@@ -397,7 +412,7 @@ public:
 
 class SingingPoolStoryPlayers : public PlayerScript
 {
-    struct State { uint32 timer = 0; bool known = false, reflection = false, gameFinished = false; };
+    struct State { uint32 timer = 0; bool known = false, reflection = false, gameFinished = false, farmShu = false; };
     std::unordered_map<uint64, State> states;
     void Sync(Player* player)
     {
@@ -421,9 +436,11 @@ class SingingPoolStoryPlayers : public PlayerScript
         State& state = states[player->GetGUID()];
         bool reflection = WanderingIsle::AtReflectionStage(StoryProgress(player));
         bool gameFinished = FinishedShuGame(player);
-        if (!state.known || state.reflection != reflection || state.gameFinished != gameFinished)
+        bool farmShu=WanderingIsle::ShuFarmVisible(player->GetQuestRewardStatus(29680),HasPoolShu(player));
+        if (!state.known || state.reflection != reflection || state.gameFinished != gameFinished || state.farmShu != farmShu)
         {
             state.known = true; state.reflection = reflection; state.gameFinished = gameFinished;
+            state.farmShu=farmShu;
             player->UpdateObjectVisibility();
         }
     }
