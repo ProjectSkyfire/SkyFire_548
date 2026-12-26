@@ -1084,3 +1084,7 @@ add_test(NAME temple_story_phases_tests COMMAND temple_story_phases_tests)
 add_executable(singing_pool_curses_tests SingingPoolCursesTests.cpp)
 target_include_directories(singing_pool_curses_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
 add_test(NAME singing_pool_curses_tests COMMAND singing_pool_curses_tests)
+
+add_executable(jojo_reed_scene_tests JojoReedSceneTests.cpp)
+target_include_directories(jojo_reed_scene_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME jojo_reed_scene_tests COMMAND jojo_reed_scene_tests)

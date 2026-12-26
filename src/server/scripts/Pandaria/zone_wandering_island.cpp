@@ -2077,6 +2077,7 @@ void AddSC_challenger_fires();
 void AddSC_huo_temple_arrival();
 void AddSC_temple_story_phases();
 void AddSC_singing_pool_curses();
+void AddSC_jojo_reed_scene();
 
 void AddSC_wandering_island()
 {
@@ -2086,6 +2087,7 @@ void AddSC_wandering_island()
     AddSC_huo_temple_arrival();
     AddSC_temple_story_phases();
     AddSC_singing_pool_curses();
+    AddSC_jojo_reed_scene();
     new npc_master_shang_xi_training();
     new npc_hot_air_balloon_vehicle();
     new npc_hot_air_balloon();
