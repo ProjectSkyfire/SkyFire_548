@@ -2203,11 +2203,13 @@ public:
 
 void AddSC_fus_pond_rescue();
 void AddSC_tushui_meditation();
+void AddSC_challenger_fires();
 
 void AddSC_wandering_island()
 {
     AddSC_fus_pond_rescue();
     AddSC_tushui_meditation();
+    AddSC_challenger_fires();
     new npc_master_shang_xi_training();
     new npc_hot_air_balloon_vehicle();
     new npc_hot_air_balloon();

@@ -1057,6 +1057,10 @@ add_executable(quest_marker_phase_tests QuestMarkerPhaseTests.cpp)
 target_include_directories(quest_marker_phase_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Quests)
 add_test(NAME quest_marker_phase_tests COMMAND quest_marker_phase_tests)
 
+add_executable(challenger_fire_visibility_tests ChallengerFireVisibilityTests.cpp)
+target_include_directories(challenger_fire_visibility_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME challenger_fire_visibility_tests COMMAND challenger_fire_visibility_tests)
+
 add_executable(tushui_meditation_tests TushuiMeditationTests.cpp)
 target_include_directories(tushui_meditation_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
 add_test(NAME tushui_meditation_tests COMMAND tushui_meditation_tests)
