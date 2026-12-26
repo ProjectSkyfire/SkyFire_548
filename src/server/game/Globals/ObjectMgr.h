@@ -31,6 +31,7 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <string>
 
 class Item;
@@ -1473,6 +1474,9 @@ public:
     }
 
 private:
+    // Ids are handed out from every map update thread (summons, loot, mail, pets).
+    std::mutex _idLock;
+
     // first free id for selected id type
     uint32 _auctionId;
     uint64 _equipmentSetGuid;

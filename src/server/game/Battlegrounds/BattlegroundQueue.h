@@ -12,6 +12,7 @@
 #include "EventProcessor.h"
 
 #include <deque>
+#include <mutex>
 
 //this container can't be deque, because deque doesn't like removing the last element - if you remove it, it invalidates next iterator and crash appears
 typedef std::list<Battleground*> BGFreeSlotQueueContainer;
@@ -111,6 +112,7 @@ public:
 
 private:
     bool CanStartBotMatch(uint32 maximum) const;
+    std::recursive_mutex _lock;
     bool InviteGroupToBG(GroupQueueInfo* ginfo, Battleground* bg, uint32 side);
     uint32 m_WaitTimes[BG_TEAMS_COUNT][MAX_BATTLEGROUND_BRACKETS][COUNT_OF_PLAYERS_TO_AVERAGE_WAIT_TIME];
     uint32 m_WaitTimeLastPlayer[BG_TEAMS_COUNT][MAX_BATTLEGROUND_BRACKETS];

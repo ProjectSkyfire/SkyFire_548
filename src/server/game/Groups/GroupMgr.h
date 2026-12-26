@@ -7,6 +7,7 @@
 #define SF_GROUPMGR_H
 
 #include "Group.h"
+#include <mutex>
 #include "Platform/Singleton.h"
 
 class GroupMgr
@@ -35,6 +36,8 @@ public:
     void   RemoveGroup(Group* group);
 
 protected:
+    // Groups are made and disbanded from every map update thread.
+    mutable std::mutex _lock;
     uint32           NextGroupId;
     uint32           NextGroupDbStoreId;
     GroupContainer   GroupStore;
