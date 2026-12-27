@@ -187,6 +187,8 @@ class AysaGiver : public CreatureScript
         explicit AI(Creature* creature) : ScriptedAI(creature) { }
         bool CanBeSeenBy(Player const* player) const OVERRIDE
         {
+            if (me->GetHomePosition().GetPositionX()>650.0f && me->GetHomePosition().GetPositionX()<800.0f)
+                return player->GetQuestStatus(29786)==QUEST_STATUS_NONE && !player->GetQuestRewardStatus(29786);
             if (me->GetHomePosition().GetPositionX()>560.0f) return true;
             return (player->GetQuestStatus(29785)==QUEST_STATUS_COMPLETE || player->GetQuestRewardStatus(29785)) &&
                 player->GetQuestStatus(29786)==QUEST_STATUS_NONE && !player->GetQuestRewardStatus(29786);

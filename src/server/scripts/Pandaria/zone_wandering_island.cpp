@@ -686,6 +686,7 @@ const Position masterShangXiWorthyPos9 = { 830.25867f, 4368.5503f, 223.94623f };
 const Position masterShangXiWorthyPos10 = { 845.59398f, 4372.6298f, 224.06399f };
 const Position masterShangXiWorthyPos11 = { 844.69406f, 4401.2700f, 237.26740f };
 const Position masterShangXiWorthyEndPos = { 874.10767f, 4459.6313f, 241.18892f };
+bool HasBattleMaster(Player const* player);
 class npc_master_shang_xi_worthy_questgiver : public CreatureScript
 {
 public:
@@ -708,6 +709,10 @@ public:
     struct npc_master_shang_xi_worthy_questgiverAI : public CreatureAI
     {
         npc_master_shang_xi_worthy_questgiverAI(Creature* creature) : CreatureAI(creature) { }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE
+        {
+            return me->GetDistance(723.163f,4163.8f,196.4f)>120.0f || !HasBattleMaster(player);
+        }
     };
 
     CreatureAI* GetAI(Creature* creature) const OVERRIDE
@@ -1943,6 +1948,7 @@ void AddSC_temple_story_phases();
 void AddSC_singing_pool_curses();
 void AddSC_fe_feng_village();
 void AddSC_dafeng_wind_chamber();
+void AddSC_battle_for_the_skies();
 void AddSC_jojo_reed_scene();
 
 void AddSC_wandering_island()
@@ -1956,6 +1962,7 @@ void AddSC_wandering_island()
     AddSC_jojo_reed_scene();
     AddSC_fe_feng_village();
     AddSC_dafeng_wind_chamber();
+    AddSC_battle_for_the_skies();
     new npc_master_shang_xi_training();
     new npc_hot_air_balloon_vehicle();
     new npc_hot_air_balloon();
