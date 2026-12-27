@@ -1,4 +1,12 @@
-/* Project SkyFire - see LICENSE.md. Captured build 18019 cart splines. */
+/*
+* This file is part of Project SkyFire https://www.projectskyfire.org.
+* See LICENSE.md file for Copyright information
+*/
+
+/*
+ * Captured build 18019 cart splines.
+ */
+
 #ifndef SKYFIRE_SINGING_POOLS_CART_ROUTES_H
 #define SKYFIRE_SINGING_POOLS_CART_ROUTES_H
 #include <cstdint>

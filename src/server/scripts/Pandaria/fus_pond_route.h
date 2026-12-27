@@ -1,4 +1,12 @@
-/* Project SkyFire - see LICENSE.md. Original retail build 18019 rescue movement. */
+/*
+* This file is part of Project SkyFire https://www.projectskyfire.org.
+* See LICENSE.md file for Copyright information
+*/
+
+/*
+ * Original retail build 18019 rescue movement.
+ */
+
 #ifndef SKYFIRE_FUS_POND_ROUTE_H
 #define SKYFIRE_FUS_POND_ROUTE_H
 namespace FusPond

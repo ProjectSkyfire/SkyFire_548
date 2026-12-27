@@ -1,4 +1,8 @@
-/* This file is part of Project SkyFire. See LICENSE.md. */
+/*
+* This file is part of Project SkyFire https://www.projectskyfire.org.
+* See LICENSE.md file for Copyright information
+*/
+
 #ifndef SF_BATTLEGROUND_MESSAGE_FORMAT_H
 #define SF_BATTLEGROUND_MESSAGE_FORMAT_H
 #include <string>

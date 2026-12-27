@@ -1,4 +1,8 @@
-/* Project SkyFire - see LICENSE.md. */
+/*
+* This file is part of Project SkyFire https://www.projectskyfire.org.
+* See LICENSE.md file for Copyright information
+*/
+
 #ifndef SKYFIRE_DAFENG_WIND_RULES_H
 #define SKYFIRE_DAFENG_WIND_RULES_H
 #include <cstdint>

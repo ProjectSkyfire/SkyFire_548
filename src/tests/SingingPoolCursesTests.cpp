@@ -1,4 +1,8 @@
-/* Project SkyFire - see LICENSE.md. */
+/*
+* This file is part of Project SkyFire https://www.projectskyfire.org.
+* See LICENSE.md file for Copyright information
+*/
+
 #include "SingingPoolCurses.h"
 #include <iostream>
 #define CHECK(c) do { if (!(c)) { std::cerr << "Failed at line " << __LINE__ << '\n'; return 1; } } while (false)

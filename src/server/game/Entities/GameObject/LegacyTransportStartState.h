@@ -1,4 +1,8 @@
-/* This file is part of Project SkyFire. See LICENSE.md. */
+/*
+* This file is part of Project SkyFire https://www.projectskyfire.org.
+* See LICENSE.md file for Copyright information
+*/
+
 #ifndef SF_LEGACY_TRANSPORT_START_STATE_H
 #define SF_LEGACY_TRANSPORT_START_STATE_H
 namespace Skyfire { namespace GameObjects {

@@ -1,8 +1,13 @@
 /*
- * Project SkyFire - see LICENSE.md.
+* This file is part of Project SkyFire https://www.projectskyfire.org.
+* See LICENSE.md file for Copyright information
+*/
+
+/*
  * Pool/curse mappings cross-checked with the user-provided build 18019 capture
  * and the GPL WanderingIsland East scripts from alexkulya/pandaria_5.4.8.
  */
+
 #include "ScriptMgr.h"
 #include "Player.h"
 #include "DBCStores.h"

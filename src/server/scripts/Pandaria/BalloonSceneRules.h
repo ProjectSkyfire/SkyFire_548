@@ -1,4 +1,8 @@
-/* Project SkyFire - see LICENSE.md. */
+/*
+* This file is part of Project SkyFire https://www.projectskyfire.org.
+* See LICENSE.md file for Copyright information
+*/
+
 #ifndef SKYFIRE_BALLOON_SCENE_RULES_H
 #define SKYFIRE_BALLOON_SCENE_RULES_H
 #include <cstdint>

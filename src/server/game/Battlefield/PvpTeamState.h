@@ -1,4 +1,8 @@
-/* This file is part of Project SkyFire. See LICENSE.md for Copyright information. */
+/*
+* This file is part of Project SkyFire https://www.projectskyfire.org.
+* See LICENSE.md file for Copyright information
+*/
+
 #ifndef SKYFIRE_PVP_TEAM_STATE_H
 #define SKYFIRE_PVP_TEAM_STATE_H
 #include <cstddef>

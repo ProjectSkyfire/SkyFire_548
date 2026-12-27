@@ -1,4 +1,12 @@
-/* Project SkyFire - see LICENSE.md. Captured build 18019 movement and waves. */
+/*
+* This file is part of Project SkyFire https://www.projectskyfire.org.
+* See LICENSE.md file for Copyright information
+*/
+
+/*
+ * Captured build 18019 movement and waves.
+ */
+
 #ifndef SKYFIRE_TUSHUI_ROUTES_H
 #define SKYFIRE_TUSHUI_ROUTES_H
 namespace Tushui {
