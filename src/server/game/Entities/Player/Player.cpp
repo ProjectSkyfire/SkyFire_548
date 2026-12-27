@@ -20386,11 +20386,7 @@ void Player::UpdateForQuestWorldObjects()
             if (!obj->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_SPELLCLICK))
                 continue;
 
-            uint32 spellClickEntry = obj->GetVehicleKit() ? obj->GetVehicleKit()->GetCreatureEntry() : obj->GetEntry();
-            SpellClickInfoMapBounds clickPair = sObjectMgr->GetSpellClickInfoMapBounds(spellClickEntry);
-            if (clickPair.first == clickPair.second)
-                continue;
-
+            // Script-owned clicks also change eligibility when quests change.
             obj->SetFieldNotifyFlag(UF_FLAG_VIEWER_DEPENDENT);
             obj->BuildValuesUpdateBlockForPlayer(&udata, this);
             obj->RemoveFieldNotifyFlag(UF_FLAG_VIEWER_DEPENDENT);
@@ -22135,7 +22131,7 @@ bool Player::CanSeeSpellClickOn(Creature const* c) const
     uint32 spellClickEntry = c->GetVehicleKit() ? c->GetVehicleKit()->GetCreatureEntry() : c->GetEntry();
     SpellClickInfoMapBounds clickPair = sObjectMgr->GetSpellClickInfoMapBounds(spellClickEntry);
     if (clickPair.first == clickPair.second)
-        return false;
+        return c->IsAIEnabled && c->AI()->CanSpellClick(this);
 
     for (SpellClickInfoContainer::const_iterator itr = clickPair.first; itr != clickPair.second; ++itr)
     {

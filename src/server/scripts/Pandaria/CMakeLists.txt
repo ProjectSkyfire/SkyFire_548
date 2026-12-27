@@ -25,6 +25,7 @@ set(scripts_STAT_SRCS
   Pandaria/wandering_isle_skies.cpp
   Pandaria/wandering_isle_balloon.cpp
   Pandaria/wandering_isle_gates.cpp
+  Pandaria/wandering_isle_pei_wu.cpp
   Pandaria/wandering_isle_challenger_fires.cpp
   Pandaria/wandering_isle_fus_pond.cpp
   Pandaria/wandering_isle_tushui.cpp

@@ -1462,6 +1462,9 @@ void GameObject::Use(Unit* user)
 
     if (Player* playerUser = user->ToPlayer())
     {
+        if (!AI()->CanInteractWith(playerUser))
+            return;
+
         if (playerUser->OnArchaeologyFindUsed(this))
             return;
 
@@ -2613,6 +2616,9 @@ void GameObject::BuildValuesUpdate(uint8 updateType, ByteBuffer* data, Player* t
             else if (index == GAMEOBJECT_FIELD_FLAGS)
             {
                 uint32 flags = m_uint32Values[GAMEOBJECT_FIELD_FLAGS];
+                if (AI() && !AI()->CanInteractWith(target))
+                    flags |= GO_FLAG_NOT_SELECTABLE;
+
                 if (GetGoType() == GAMEOBJECT_TYPE_CHEST)
                     if (GetGOInfo()->chest.groupLootRules && !IsLootAllowedFor(target))
                         flags |= GO_FLAG_LOCKED | GO_FLAG_NOT_SELECTABLE;

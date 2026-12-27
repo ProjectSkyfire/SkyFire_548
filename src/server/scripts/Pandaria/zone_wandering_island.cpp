@@ -1519,6 +1519,7 @@ void AddSC_dafeng_wind_chamber();
 void AddSC_battle_for_the_skies();
 void AddSC_shen_zin_su_balloon();
 void AddSC_bidden_to_greatness();
+void AddSC_pei_wu_forest();
 void AddSC_jojo_reed_scene();
 
 void AddSC_wandering_island()
@@ -1536,6 +1537,7 @@ void AddSC_wandering_island()
     new npc_master_shang_xi_training();
     AddSC_shen_zin_su_balloon();
     AddSC_bidden_to_greatness();
+    AddSC_pei_wu_forest();
     new npc_master_shang_xi_wood_of_staves();
     new npc_guardian_of_the_elders();
     new npc_master_shang_xi_worthy_questgiver();

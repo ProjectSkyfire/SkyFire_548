@@ -23,6 +23,7 @@ public:
     virtual void UpdateAI(uint32 /*diff*/) { }
 
     virtual bool CanBeSeenBy(Player const* /*player*/) const { return true; }
+    virtual bool CanInteractWith(Player const* /*player*/) const { return true; }
 
     virtual void InitializeAI() { Reset(); }
 
