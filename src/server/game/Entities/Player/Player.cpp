@@ -1249,6 +1249,17 @@ bool Player::IsMirrorTimerActive(MirrorTimerType type)
 
 void Player::HandleDrowning(uint32 time_diff)
 {
+    // This scripted passenger flight crosses dark-water volumes above the sea.
+    // Derive the exemption from the current vehicle so exiting, disconnecting
+    // or finishing the ride cannot leave persistent fatigue immunity behind.
+    if (Unit const* vehicle = GetVehicleBase())
+        if (GetMapId() == 860 && vehicle->GetEntry() == 55649)
+        {
+            m_MirrorTimerFlags &= ~UNDERWARER_INDARKWATER;
+            if (m_MirrorTimer[FATIGUE_TIMER] != DISABLED_MIRROR_TIMER)
+                StopMirrorTimer(FATIGUE_TIMER);
+        }
+
     if (!m_MirrorTimerFlags)
         return;
 

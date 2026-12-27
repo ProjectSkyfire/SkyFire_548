@@ -1124,3 +1124,7 @@ add_test(NAME dafeng_wind_rules_tests COMMAND dafeng_wind_rules_tests)
 add_executable(skies_combat_rules_tests SkiesCombatRulesTests.cpp)
 target_include_directories(skies_combat_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
 add_test(NAME skies_combat_rules_tests COMMAND skies_combat_rules_tests)
+
+add_executable(balloon_scene_rules_tests BalloonSceneRulesTests.cpp)
+target_include_directories(balloon_scene_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME balloon_scene_rules_tests COMMAND balloon_scene_rules_tests)

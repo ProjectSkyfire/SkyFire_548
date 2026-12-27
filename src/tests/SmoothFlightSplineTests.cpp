@@ -7,6 +7,9 @@
 #include "DatabaseEnv.h"
 #include "MoveSpline.h"
 #include "WaypointManager.h"
+#include "Creature.h"
+#include "MovementPacketBuilder.h"
+#include "WorldPacket.h"
 #include <cmath>
 #include <iostream>
 
@@ -17,8 +20,46 @@ DatabaseWorkerPool<CharacterDatabaseConnection> CharacterDatabase;
 DatabaseWorkerPool<LoginDatabaseConnection> LoginDatabase;
 std::map<uint32, std::string> realmNameStore;
 
+namespace
+{
+CreatureTemplate const testTemplate={};
+class FlightCreature : public Creature
+{
+public:
+    FlightCreature() { Object::_Create(1,55649,HIGHGUID_UNIT);m_creatureInfo=&testTemplate; }
+};
+bool CheckFlightPacket(bool omitStart)
+{
+    Movement::MoveSplineInitArgs args;
+    args.flags.EnableFlying();args.flags.EnableCatmullRom();args.flags.uncompressedPath=true;
+    args.velocity=7.0f;args.durationOverride=44491;args.omitInitialPoint=omitStart;
+    args.path={{915.559f,4563.6665f,231.23793f},{934.23956f,4571.0444f,233.65158f},
+        {1015.7153f,4604.329f,216.54951f},{1056.4479f,4658.655f,187.73737f},{1081.4185f,4796.375f,157.66225f}};
+    Movement::MoveSpline spline;spline.Initialize(args);FlightCreature unit;WorldPacket packet;
+    Movement::PacketBuilder::WriteMonsterMove(spline,packet,&unit);
+    packet.rpos(28);uint8 guid[8]={};
+    packet.ReadBit();guid[0]=packet.ReadBit();if(packet.ReadBits(3)!=0)return false;
+    packet.ReadBit();packet.ReadBit();packet.ReadBit();uint32 count=packet.ReadBits(20);
+    packet.ReadBit();guid[3]=packet.ReadBit();for(int i=0;i<4;++i)packet.ReadBit();
+    guid[7]=packet.ReadBit();guid[4]=packet.ReadBit();packet.ReadBit();guid[5]=packet.ReadBit();
+    if(packet.ReadBits(22)!=0)return false;guid[6]=packet.ReadBit();packet.ReadBit();
+    for(int i=0;i<10;++i)if(packet.ReadBit())return false;
+    guid[2]=packet.ReadBit();guid[1]=packet.ReadBit();packet.ReadByteSeq(guid[1]);
+    if(count!=args.path.size()-(omitStart ? 1 : 0))return false;
+    for(uint32 i=0;i<count;++i)
+    {
+        float y=packet.read<float>(),x=packet.read<float>(),z=packet.read<float>();
+        G3D::Vector3 const& expected=args.path[i+(omitStart ? 1 : 0)];
+        if((G3D::Vector3(x,y,z)-expected).length()>0.001f)return false;
+    }
+    return spline.Duration()==44491;
+}
+}
+
 int main()
 {
+    if(!CheckFlightPacket(false) || !CheckFlightPacket(true))
+    { std::cerr<<"Noncyclic flight must preserve the opt-in waypoint count and endpoints\n";return 1; }
     Movement::MoveSplineInitArgs args;
     args.flags.EnableFlying();
     args.flags.EnableCatmullRom();

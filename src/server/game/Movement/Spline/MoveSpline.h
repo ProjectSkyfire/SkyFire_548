@@ -110,6 +110,7 @@ namespace Movement
         int32 currentPathIdx() const;
 
         bool onTransport;
+        bool omitInitialPoint;
         std::string ToString() const;
     };
 }

@@ -133,6 +133,8 @@ namespace Movement
         void SetVelocity(float velocity);
         // Optional shared timing for smooth airborne formation splines.
         void SetDuration(uint32 milliseconds) { args.durationOverride = milliseconds; }
+        // Captured noncyclic splines carry the start separately from their waypoints.
+        void OmitInitialPointInPacket() { args.omitInitialPoint = true; }
 
         PointsArray& Path() { return args.path; }
 
