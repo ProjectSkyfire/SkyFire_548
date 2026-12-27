@@ -1942,6 +1942,7 @@ void AddSC_huo_temple_arrival();
 void AddSC_temple_story_phases();
 void AddSC_singing_pool_curses();
 void AddSC_fe_feng_village();
+void AddSC_dafeng_wind_chamber();
 void AddSC_jojo_reed_scene();
 
 void AddSC_wandering_island()
@@ -1954,6 +1955,7 @@ void AddSC_wandering_island()
     AddSC_singing_pool_curses();
     AddSC_jojo_reed_scene();
     AddSC_fe_feng_village();
+    AddSC_dafeng_wind_chamber();
     new npc_master_shang_xi_training();
     new npc_hot_air_balloon_vehicle();
     new npc_hot_air_balloon();
