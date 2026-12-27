@@ -11,7 +11,7 @@
 
 namespace
 {
-constexpr uint32 Jojo = 57638, Reeds = 57636;
+constexpr uint32 Jojo = 57638, Reeds = 57636, WoodJojo = 57669, Planks = 57667;
 Creature* OwnActor(Player const* player, uint32 entry)
 {
     for (TempSummon* actor : player->GetSummons())
@@ -34,18 +34,21 @@ class JojoScene : public CreatureScript
 {
     struct AI : ScriptedAI
     {
-        explicit AI(Creature* creature) : ScriptedAI(creature) { }
+        explicit AI(Creature* creature) : ScriptedAI(creature), wood(creature->GetEntry() == 55478 || creature->GetEntry() == Planks || creature->GetEntry() == WoodJojo), clock(wood) { }
+        bool const wood;
         WanderingIsle::JojoClock clock;
         uint64 owner = 0;
         bool ending = false;
         bool CanBeSeenBy(Player const* player) const OVERRIDE
         {
-            if (me->GetEntry() == 55021) return !OwnActor(player, Jojo);
-            return WanderingIsle::JojoOwns(owner, player->GetGUID());
+            if (me->GetEntry() == 55021 || me->GetEntry() == 55478) return !OwnActor(player, wood ? WoodJojo : Jojo);
+            // Map insertion precedes IsSummonedBy. The native summoner is already
+            // available for the first visibility check, including stationary props.
+            return WanderingIsle::JojoOwns(SceneOwner(me), player->GetGUID());
         }
         void IsSummonedBy(Unit* summoner) OVERRIDE
         {
-            if (me->GetEntry() == 55021) return;
+            if (me->GetEntry() == 55021 || me->GetEntry() == 55478) return;
             Player* player = summoner ? summoner->ToPlayer() : nullptr;
             if (!player || player->GetMapId() != 860) { me->DespawnOrUnsummon(); return; }
             owner = player->GetGUID();
@@ -59,18 +62,19 @@ class JojoScene : public CreatureScript
             me->SetWalk(true);
             me->setActive(true);
             me->DespawnOrUnsummon(180000);
+            me->UpdateObjectVisibility();
         }
         void End(Player* player)
         {
             if (ending) return;
             ending = true;
             if (player)
-                if (Creature* reeds = OwnActor(player, Reeds)) reeds->DespawnOrUnsummon();
+                if (Creature* reeds = OwnActor(player, wood ? Planks : Reeds)) reeds->DespawnOrUnsummon();
             me->DespawnOrUnsummon();
         }
         void UpdateAI(uint32 diff) OVERRIDE
         {
-            if (me->GetEntry() != Jojo || ending) return;
+            if (me->GetEntry() != (wood ? WoodJojo : Jojo) || ending) return;
             Player* player = ObjectAccessor::GetPlayer(*me, owner);
             if (!player || !player->IsAlive() || player->GetMapId() != 860) { End(player); return; }
             clock.Advance(diff);
@@ -78,23 +82,32 @@ class JojoScene : public CreatureScript
             while (clock.Pop(action))
                 switch (action)
                 {
-                    case WanderingIsle::JojoAction::Boast:
+                    case WanderingIsle::JojoAction::Talk:
                         me->HandleEmoteCommand(EMOTE_ONESHOT_TALK);
-                        Say(me, player, "The reeds of the Singing Pools are the hardest in all of the land, but they are as air before my mighty brow.");
+                        break;
+                    case WanderingIsle::JojoAction::Boast:
+                        if (!wood) me->HandleEmoteCommand(EMOTE_ONESHOT_TALK);
+                        Say(me, player, wood ?
+                            "Our crafters build the finest wooden planks.  They would weather the most brutal of storms.  But they are as water before the storm of my crushing skull." :
+                            "The reeds of the Singing Pools are the hardest in all of the land, but they are as air before my mighty brow.");
                         break;
                     case WanderingIsle::JojoAction::Step:
-                        me->GetMotionMaster()->MovePoint(1,1039.19f,3284.26f,129.3971f);
+                        if (wood) me->GetMotionMaster()->MovePoint(1,599.215f,3132.27f,89.06574f);
+                        else me->GetMotionMaster()->MovePoint(1,1039.19f,3284.26f,129.3971f);
                         break;
                     case WanderingIsle::JojoAction::Headbash:
-                        if (Creature* reeds = OwnActor(player, Reeds))
+                        if (Creature* reeds = OwnActor(player, wood ? Planks : Reeds))
                         {
                             me->SetFacingToObject(reeds);
-                            me->CastSpell(me,129272,false); // Native missile triggers impact 108798.
+                            me->CastSpell(me,wood ? 129293 : 129272,false); // Native missile triggers the matching stack impact.
                         }
                         break;
-                    case WanderingIsle::JojoAction::Prove:
+                    case WanderingIsle::JojoAction::Bow:
                         me->HandleEmoteCommand(EMOTE_ONESHOT_BOW);
-                        Say(me, player, "Many have tested my claim, and I yet stand proven.");
+                        break;
+                    case WanderingIsle::JojoAction::Prove:
+                        if (!wood) me->HandleEmoteCommand(EMOTE_ONESHOT_BOW);
+                        Say(me, player, wood ? "Nothing made by pandaren hands can withstand me." : "Many have tested my claim, and I yet stand proven.");
                         break;
                     case WanderingIsle::JojoAction::Follow:
                         // The capture retains the personal Jojo as a follower
@@ -108,7 +121,7 @@ class JojoScene : public CreatureScript
         }
     };
 public:
-    JojoScene() : CreatureScript("npc_jojo_reed_scene") { }
+    explicit JojoScene(char const* name) : CreatureScript(name) { }
     CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
 };
 
@@ -121,10 +134,11 @@ class JojoImpact : public SpellScriptLoader
         {
             Creature* caster = GetCaster()->ToCreature();
             uint64 owner = SceneOwner(caster);
-            targets.remove_if([owner](WorldObject* object)
+            uint32 material = GetSpellInfo()->Id == 108831 ? Planks : Reeds;
+            targets.remove_if([owner,material](WorldObject* object)
             {
                 Creature* actor = object->ToCreature();
-                return !actor || actor->GetEntry() != Reeds || !WanderingIsle::JojoOwns(owner,SceneOwner(actor));
+                return !actor || actor->GetEntry() != material || !WanderingIsle::JojoOwns(owner,SceneOwner(actor));
             });
         }
         void Register() OVERRIDE
@@ -133,7 +147,7 @@ class JojoImpact : public SpellScriptLoader
         }
     };
 public:
-    JojoImpact() : SpellScriptLoader("spell_jojo_reed_impact") { }
+    explicit JojoImpact(char const* name) : SpellScriptLoader(name) { }
     SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
 };
 
@@ -142,27 +156,35 @@ class JojoDestination : public SpellScriptLoader
     class Script : public SpellScript
     {
         PrepareSpellScript(Script);
+        Targets const destinationType;
+    public:
+        explicit Script(Targets target) : destinationType(target) { }
+    private:
         void Select(SpellDestination& destination)
         {
             if (GetCaster()->GetMapId() != 860) return;
             Position position;
             if (GetSpellInfo()->Id == 108786) position.Relocate(1038.5538f,3286.3855f,128.1765f,4.921828f);
-            else position.Relocate(1039.4913f,3283.111f,129.5231f,1.815142f);
+            else if (GetSpellInfo()->Id == 108808) position.Relocate(1039.4913f,3283.111f,129.5231f,1.815142f);
+            else if (GetSpellInfo()->Id == 108827) position.Relocate(601.6198f,3132.89f,88.097603f,3.3161256f);
+            else position.Relocate(598.3958f,3132.111f,89.17931f,0.12217305f);
             destination.Relocate(position);
         }
         void Register() OVERRIDE
         {
-            OnDestinationTargetSelect += SpellDestinationTargetSelectFn(Script::Select,EFFECT_0,TARGET_DEST_NEARBY_ENTRY_OR_DB);
+            // Registration also runs during startup, before a spell instance exists.
+            OnDestinationTargetSelect += SpellDestinationTargetSelectFn(Script::Select,EFFECT_0,destinationType);
         }
     };
+    Targets const destinationType;
 public:
-    JojoDestination() : SpellScriptLoader("spell_jojo_reed_destination") { }
-    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+    JojoDestination(char const* name, Targets target) : SpellScriptLoader(name), destinationType(target) { }
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(destinationType); }
 };
 
 class JojoVisibility : public PlayerScript
 {
-    struct State { uint32 timer = 0; bool personal = false; };
+    struct State { uint32 timer = 0; uint8 personal = 0; };
     std::unordered_map<uint64, State> states;
 public:
     JojoVisibility() : PlayerScript("player_jojo_reed_scene") { }
@@ -173,7 +195,7 @@ public:
         State& state = states[player->GetGUID()];
         if (state.timer > diff) { state.timer -= diff; return; }
         state.timer = 250;
-        bool personal = OwnActor(player, Jojo) != nullptr;
+        uint8 personal = (OwnActor(player, Jojo) ? 1 : 0) | (OwnActor(player, WoodJojo) ? 2 : 0);
         if (personal != state.personal)
         {
             state.personal = personal;
@@ -184,8 +206,11 @@ public:
 }
 void AddSC_jojo_reed_scene()
 {
-    new JojoScene();
-    new JojoImpact();
-    new JojoDestination();
+    new JojoScene("npc_jojo_reed_scene");
+    new JojoScene("npc_jojo_wood_scene");
+    new JojoImpact("spell_jojo_reed_impact");
+    new JojoImpact("spell_jojo_wood_impact");
+    new JojoDestination("spell_jojo_reed_destination",TARGET_DEST_NEARBY_ENTRY_OR_DB);
+    new JojoDestination("spell_jojo_wood_destination",TARGET_DEST_NEARBY_ENTRY);
     new JojoVisibility();
 }
