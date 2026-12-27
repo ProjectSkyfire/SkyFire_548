@@ -1,0 +1,55 @@
+-- Plump Virmen: enable the missing five-yard random movement on map 860.
+-- Existing random spawns, other creature entries, positions and phases are retained.
+UPDATE `creature` SET `MovementType`=1,`spawndist`=5
+WHERE `map`=860 AND `id`=55483 AND `MovementType`=0 AND `spawndist`=0;
+
+-- Replace inflated independent drop chances using the published MoP Classic
+-- sample counts for existing items: https://www.wowhead.com/mop-classic/npc=55483/plump-virmen
+-- Keep item counts, groups, quest drops and unobserved rows unchanged.
+UPDATE `creature_loot_template` SET `ChanceOrQuestChance`=CASE `item`
+    WHEN 118 THEN 2.448557
+    WHEN 159 THEN 3.182053
+    WHEN 774 THEN 2.420002
+    WHEN 805 THEN 0.149912
+    WHEN 818 THEN 0.667464
+    WHEN 828 THEN 0.219514
+    WHEN 1411 THEN 0.690664
+    WHEN 1412 THEN 0.765620
+    WHEN 1413 THEN 0.472936
+    WHEN 1414 THEN 0.806667
+    WHEN 1415 THEN 0.615709
+    WHEN 1416 THEN 1.042243
+    WHEN 1417 THEN 0.778113
+    WHEN 1418 THEN 0.401549
+    WHEN 1419 THEN 0.340871
+    WHEN 1420 THEN 0.583585
+    WHEN 1422 THEN 0.362287
+    WHEN 1423 THEN 0.629986
+    WHEN 1425 THEN 0.246283
+    WHEN 1427 THEN 0.790606
+    WHEN 1429 THEN 0.253422
+    WHEN 1430 THEN 0.574661
+    WHEN 1431 THEN 0.599647
+    WHEN 1433 THEN 0.737066
+    WHEN 2138 THEN 0.904824
+    WHEN 2212 THEN 0.421180
+    WHEN 2213 THEN 0.501490
+    WHEN 2589 THEN 74.713115
+    WHEN 2598 THEN 0.139204
+    WHEN 2635 THEN 0.469366
+    WHEN 2642 THEN 0.572877
+    WHEN 2643 THEN 0.629986
+    WHEN 2645 THEN 0.346225
+    WHEN 2646 THEN 0.331947
+    WHEN 2648 THEN 0.492567
+    WHEN 2773 THEN 0.838791
+    WHEN 2774 THEN 0.585369
+    WHEN 3370 THEN 0.829868
+    WHEN 3373 THEN 0.381918
+    WHEN 3609 THEN 0.264130
+    WHEN 4496 THEN 0.051755
+    WHEN 4536 THEN 6.631806
+    WHEN 6342 THEN 0.091018
+    ELSE `ChanceOrQuestChance` END
+WHERE `entry`=55483 AND `ChanceOrQuestChance`>0 AND `mincountOrRef`>0
+AND `item` IN(118,159,774,805,818,828,1411,1412,1413,1414,1415,1416,1417,1418,1419,1420,1422,1423,1425,1427,1429,1430,1431,1433,2138,2212,2213,2589,2598,2635,2642,2643,2645,2646,2648,2773,2774,3370,3373,3609,4496,4536,6342);
