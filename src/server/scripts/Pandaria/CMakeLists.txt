@@ -20,6 +20,7 @@ set(scripts_STAT_SRCS
   Pandaria/wandering_isle_carts.cpp
   Pandaria/wandering_isle_jojo.cpp
   Pandaria/wandering_isle_wugou.cpp
+  Pandaria/wandering_isle_fe_feng.cpp
   Pandaria/wandering_isle_challenger_fires.cpp
   Pandaria/wandering_isle_fus_pond.cpp
   Pandaria/wandering_isle_tushui.cpp

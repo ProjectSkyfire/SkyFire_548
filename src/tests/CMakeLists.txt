@@ -1112,3 +1112,7 @@ add_test(NAME singing_pools_cart_tests COMMAND singing_pools_cart_tests)
 add_executable(wugou_wake_scene_tests WugouWakeSceneTests.cpp)
 target_include_directories(wugou_wake_scene_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
 add_test(NAME wugou_wake_scene_tests COMMAND wugou_wake_scene_tests)
+
+add_executable(fe_feng_quest_rules_tests FeFengQuestRulesTests.cpp)
+target_include_directories(fe_feng_quest_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME fe_feng_quest_rules_tests COMMAND fe_feng_quest_rules_tests)
