@@ -1128,3 +1128,7 @@ add_test(NAME skies_combat_rules_tests COMMAND skies_combat_rules_tests)
 add_executable(balloon_scene_rules_tests BalloonSceneRulesTests.cpp)
 target_include_directories(balloon_scene_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
 add_test(NAME balloon_scene_rules_tests COMMAND balloon_scene_rules_tests)
+
+add_executable(bidden_gate_rules_tests BiddenGateRulesTests.cpp)
+target_include_directories(bidden_gate_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME bidden_gate_rules_tests COMMAND bidden_gate_rules_tests)
