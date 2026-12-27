@@ -19,6 +19,13 @@ static JojoBeat const JojoWoodBeats[] = {
     {11700,JojoAction::Bow}, {11872,JojoAction::Prove},
     {19797,JojoAction::Follow}, {180000,JojoAction::End}
 };
+// Native stone demonstration, relative to reward summons at 18:29:13.311.
+static JojoBeat const JojoStoneBeats[] = {
+    {1233,JojoAction::Talk}, {1373,JojoAction::Boast},
+    {3635,JojoAction::Step}, {6849,JojoAction::Headbash},
+    {9251,JojoAction::Bow}, {9360,JojoAction::Prove},
+    {180000,JojoAction::End}
+};
 class JojoClock
 {
     JojoBeat const* beats;
@@ -26,14 +33,27 @@ class JojoClock
     std::uint32_t elapsed = 0;
     std::size_t next = 0;
 public:
-    explicit JojoClock(bool wood = false) :
-        beats(wood ? JojoWoodBeats : JojoBeats),
-        count(wood ? sizeof(JojoWoodBeats)/sizeof(JojoBeat) : sizeof(JojoBeats)/sizeof(JojoBeat)) { }
+    explicit JojoClock(bool wood = false, bool stone = false) :
+        beats(stone ? JojoStoneBeats : wood ? JojoWoodBeats : JojoBeats),
+        count(stone ? sizeof(JojoStoneBeats)/sizeof(JojoBeat) : wood ? sizeof(JojoWoodBeats)/sizeof(JojoBeat) : sizeof(JojoBeats)/sizeof(JojoBeat)) { }
     void Advance(std::uint32_t diff) { elapsed += diff; }
     bool Pop(JojoAction& action)
     {
         if (next == count || elapsed < beats[next].at) return false;
         action = beats[next++].action;
+        return true;
+    }
+};
+class ScrollBurnClock
+{
+    std::uint32_t remaining = 0;
+public:
+    void Start() { if (!remaining) remaining = 1000; }
+    bool Advance(std::uint32_t diff)
+    {
+        if (!remaining) return false;
+        if (diff < remaining) { remaining -= diff; return false; }
+        remaining = 0;
         return true;
     }
 };

@@ -42,6 +42,28 @@ int main()
         JojoAction::Step,JojoAction::Headbash,JojoAction::Bow,JojoAction::Prove,
         JojoAction::Follow,JojoAction::End}));
     delayedWood.Advance(1000);CHECK(!delayedWood.Pop(action));
+    JojoClock stone(false,true);
+    stone.Advance(1232);CHECK(!stone.Pop(action));
+    stone.Advance(1);CHECK(stone.Pop(action) && action==JojoAction::Talk);
+    stone.Advance(140);CHECK(stone.Pop(action) && action==JojoAction::Boast);
+    stone.Advance(2261);CHECK(!stone.Pop(action));
+    stone.Advance(1);CHECK(stone.Pop(action) && action==JojoAction::Step);
+    stone.Advance(3213);CHECK(!stone.Pop(action));
+    stone.Advance(1);CHECK(stone.Pop(action) && action==JojoAction::Headbash);
+    stone.Advance(2401);CHECK(!stone.Pop(action));
+    stone.Advance(1);CHECK(stone.Pop(action) && action==JojoAction::Bow);
+    stone.Advance(109);CHECK(stone.Pop(action) && action==JojoAction::Prove);
+    stone.Advance(170639);CHECK(!stone.Pop(action));
+    stone.Advance(1);CHECK(stone.Pop(action) && action==JojoAction::End);CHECK(!stone.Pop(action));
+    JojoClock delayedStone(false,true);delayedStone.Advance(200000);actions.clear();
+    while(delayedStone.Pop(action)) actions.push_back(action);
+    CHECK((actions==std::vector<JojoAction>{JojoAction::Talk,JojoAction::Boast,
+        JojoAction::Step,JojoAction::Headbash,JojoAction::Bow,JojoAction::Prove,JojoAction::End}));
+    ScrollBurnClock burn;
+    CHECK(!burn.Advance(10000));burn.Start();
+    CHECK(!burn.Advance(999));burn.Start(); // A repeated use cannot restart it.
+    CHECK(burn.Advance(1));CHECK(!burn.Advance(1000));
+    burn.Start();CHECK(burn.Advance(2000));CHECK(!burn.Advance(1));
     CHECK(JojoOwns(100,100));CHECK(!JojoOwns(100,101));CHECK(!JojoOwns(0,0));
     return 0;
 }
