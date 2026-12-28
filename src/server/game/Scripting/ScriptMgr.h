@@ -825,6 +825,9 @@ public:
     // Called when a player gains XP (before anything is given)
     virtual void OnGiveXP(Player* /*player*/, uint32& /*amount*/, Unit* /*victim*/) { }
 
+    // Final award, including rested/recruit bonuses, before XP can change level.
+    virtual void OnGiveXPWithBonus(Player* /*player*/, uint32& /*amount*/, uint32& /*bonus*/, Unit* /*victim*/) { }
+
     // Called when a player's reputation changes (before it is actually changed)
     virtual void OnReputationChange(Player* /*player*/, uint32 /*factionId*/, int32& /*standing*/, bool /*incremental*/) { }
 
@@ -1231,6 +1234,7 @@ public: /* Initialization */
     void OnPlayerTalentsReset(Player* player, bool noCost);
     void OnPlayerMoneyChanged(Player* player, int64& amount);
     void OnGivePlayerXP(Player* player, uint32& amount, Unit* victim);
+    void OnGivePlayerXPWithBonus(Player* player, uint32& amount, uint32& bonus, Unit* victim);
     void OnPlayerReputationChange(Player* player, uint32 factionID, int32& standing, bool incremental);
     void OnPlayerDuelRequest(Player* target, Player* challenger);
     void OnPlayerDuelStart(Player* player1, Player* player2);

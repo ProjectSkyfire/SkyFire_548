@@ -3219,6 +3219,10 @@ void Player::GiveXP(uint32 xp, Unit* victim, float group_rate)
     else
         bonus_xp = victim ? GetXPRestBonus(xp) : 0; // XP resting bonus
 
+    sScriptMgr->OnGivePlayerXPWithBonus(this, xp, bonus_xp, victim);
+    if (!xp && !bonus_xp)
+        return;
+
     SendLogXPGain(xp, victim, bonus_xp, recruitAFriend, group_rate);
 
     uint32 curXP = GetUInt32Value(PLAYER_FIELD_XP);

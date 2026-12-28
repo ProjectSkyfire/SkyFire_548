@@ -1246,6 +1246,11 @@ void ScriptMgr::OnGivePlayerXP(Player* player, uint32& amount, Unit* victim)
     FOREACH_SCRIPT(PlayerScript)->OnGiveXP(player, amount, victim);
 }
 
+void ScriptMgr::OnGivePlayerXPWithBonus(Player* player, uint32& amount, uint32& bonus, Unit* victim)
+{
+    FOREACH_SCRIPT(PlayerScript)->OnGiveXPWithBonus(player, amount, bonus, victim);
+}
+
 void ScriptMgr::OnPlayerReputationChange(Player* player, uint32 factionID, int32& standing, bool incremental)
 {
     FOREACH_SCRIPT(PlayerScript)->OnReputationChange(player, factionID, standing, incremental);
