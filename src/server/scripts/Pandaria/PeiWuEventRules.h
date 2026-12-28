@@ -33,5 +33,31 @@ inline bool PopulationVisible(unsigned stages, bool woundOpen, bool healed)
 {
     return (stages & StoryStage(woundOpen, healed)) != 0;
 }
+inline unsigned WoundHealerFor(unsigned trappedEntry)
+{
+    return trappedEntry == 60770 ? 60834 : trappedEntry == 60877 ? 60878 : 0;
+}
+// Healing is contributed by living, channeling healers at the wound, never
+// by a spawn timer or by healers still trapped in the surrounding wreckage.
+class HealingProgress
+{
+    unsigned power = 0;
+    std::uint32_t elapsed = 0;
+public:
+    void Reset() { power = 0; elapsed = 0; }
+    bool Advance(std::uint32_t diff, unsigned channeling)
+    {
+        elapsed += diff;
+        while (elapsed >= 2000)
+        {
+            elapsed -= 2000;
+            // The 18019 capture gains two points per healer every two seconds
+            // (for example packets 321164 and 321256), not one point.
+            power = std::min(700u, power + 2 * channeling);
+        }
+        return power == 700;
+    }
+    unsigned Power() const { return power; }
+};
 }
 #endif

@@ -35,5 +35,28 @@ int main()
     CHECK(!PeiWu::PopulationVisible(2,false,false));
     CHECK(PeiWu::PopulationVisible(2,true,false));
     CHECK(!PeiWu::PopulationVisible(2,true,true));
+    CHECK(PeiWu::WoundHealerFor(60770)==60834);
+    CHECK(PeiWu::WoundHealerFor(60877)==60878);
+    CHECK(PeiWu::WoundHealerFor(60896)==0); // Ambient camp druid, not a wound actor.
+    PeiWu::HealingProgress event;
+    CHECK(!event.Advance(120000, 0)); // Waiting alone never completes the quest.
+    CHECK(event.Power() == 0);
+    CHECK(!event.Advance(1999, 12));
+    CHECK(event.Power() == 0);
+    CHECK(!event.Advance(1, 3));
+    CHECK(event.Power() == 6);
+    CHECK(!event.Advance(2000, 0)); // Dead/interrupted healers stop contributing.
+    CHECK(event.Power() == 6);
+    CHECK(!event.Advance(4000, 2));
+    CHECK(event.Power() == 14);
+    CHECK(event.Advance(120000, 12));
+    CHECK(event.Power() == 700);
+    event.Reset();
+    CHECK(event.Power() == 0 && !event.Advance(2000, 0));
+    CHECK(!event.Advance(2000, 1) && event.Power() == 2);
+    CHECK(!event.Advance(2000, 1) && event.Power() == 4);
+    event.Reset();
+    CHECK(!event.Advance(58000, 12) && event.Power() == 696);
+    CHECK(event.Advance(2000, 12) && event.Power() == 700);
     return 0;
 }
