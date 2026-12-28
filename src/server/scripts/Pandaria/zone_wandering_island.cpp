@@ -1508,6 +1508,7 @@ public:
     CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
 };
 
+void AddSC_wandering_isle_faction_choice();
 void AddSC_fus_pond_rescue();
 void AddSC_tushui_meditation();
 void AddSC_challenger_fires();
@@ -1524,6 +1525,7 @@ void AddSC_jojo_reed_scene();
 
 void AddSC_wandering_island()
 {
+    AddSC_wandering_isle_faction_choice();
     AddSC_fus_pond_rescue();
     AddSC_tushui_meditation();
     AddSC_challenger_fires();

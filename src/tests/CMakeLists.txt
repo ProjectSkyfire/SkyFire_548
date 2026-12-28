@@ -4,6 +4,9 @@
 #
 
 add_executable(cinematic_camera_model_tests CinematicCameraModelTests.cpp)
+add_executable(pandaren_faction_choice_tests PandarenFactionChoiceTests.cpp)
+target_include_directories(pandaren_faction_choice_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Entities/Player)
+add_test(NAME pandaren_faction_choice_tests COMMAND pandaren_faction_choice_tests)
 add_executable(authnet_realm_presentation_tests AuthnetRealmPresentationTests.cpp)
 target_include_directories(authnet_realm_presentation_tests PRIVATE
   ${CMAKE_SOURCE_DIR}/src/server/authserver/Authentication
