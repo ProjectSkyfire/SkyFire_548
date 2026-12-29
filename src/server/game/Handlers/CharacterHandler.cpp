@@ -1869,6 +1869,10 @@ void WorldSession::HandlePlayerLogin(LoginQueryHolder* holder)
     if (pCurrChar->getClass() == CLASS_MONK)
         pCurrChar->CastSpell(pCurrChar, 103985, true); //Stance of White Tiger
 
+    // Currency, reputation and money objectives can change while the character is offline; checked once the player
+    // is in the world, so the quest updates reach the client.
+    pCurrChar->RecheckQuestObjectivesOnLoad();
+
     sScriptMgr->OnPlayerLogin(pCurrChar, firstLogin);
     delete holder;
 }
