@@ -2393,7 +2393,7 @@ void Spell::prepareDataForTriggerSystem(AuraEffect const* /*triggeredByAura*/)
     if (m_spellInfo->SpellFamilyName == SPELLFAMILY_HUNTER &&
         (m_spellInfo->SpellFamilyFlags[0] & 0x18 ||     // Freezing and Frost Trap, Freezing Arrow
             m_spellInfo->Id == 57879 ||                     // Snake Trap - done this way to avoid double proc
-            m_spellInfo->SpellFamilyFlags[2] & 0x00024000)) // Explosive and Immolation Trap
+            m_spellInfo->SpellFamilyFlags[2] & 0x00064000)) // Explosive, Immolation and Ice Trap
     {
         m_procAttacker |= PROC_FLAG_DONE_TRAP_ACTIVATION;
     }
@@ -2902,6 +2902,14 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
             if (!unit->IsStandState())
                 unit->SetStandState(UNIT_STAND_STATE_STAND);
     }
+
+    // Kill Shot is ready again at once when it missed or the target survived, at most once every 6 seconds
+    if (m_spellInfo->Id == 53351 && m_caster->GetTypeId() == TypeID::TYPEID_PLAYER)
+        if ((!spellHitTarget || spellHitTarget->IsAlive()) && !m_caster->HasAura(90967))
+        {
+            m_caster->CastSpell(m_caster, 90967, true);
+            m_caster->ToPlayer()->RemoveSpellCooldown(53351, true);
+        }
 
     if (spellHitTarget)
     {
