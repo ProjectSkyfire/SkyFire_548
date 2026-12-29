@@ -2540,6 +2540,45 @@ public:
     }
 };
 
+// 77303 - Highborne Prison (trap of item 55972): credits the trap's owner and leaves a bound spirit where the enraged one stood
+class spell_q25766_highborne_prison : public SpellScriptLoader
+{
+public:
+    spell_q25766_highborne_prison() : SpellScriptLoader("spell_q25766_highborne_prison") { }
+
+    class spell_q25766_highborne_prison_SpellScript : public SpellScript
+    {
+        PrepareSpellScript(spell_q25766_highborne_prison_SpellScript);
+
+        enum Ids
+        {
+            NPC_BOUND_HIGHBORNE_SPIRIT          = 41232,
+            SPELL_SUMMON_BOUND_HIGHBORNE_SPIRIT = 77305
+        };
+
+        void HandleScript(SpellEffIndex /*effIndex*/)
+        {
+            Player* player = GetOriginalCaster() ? GetOriginalCaster()->ToPlayer() : NULL;
+            Unit* target = GetHitUnit();
+            if (!player || !target)
+                return;
+
+            player->KilledMonsterCredit(NPC_BOUND_HIGHBORNE_SPIRIT);
+            target->CastSpell(target, SPELL_SUMMON_BOUND_HIGHBORNE_SPIRIT, true);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectHitTarget += SpellEffectFn(spell_q25766_highborne_prison_SpellScript::HandleScript, EFFECT_0, SPELL_EFFECT_SCRIPT_EFFECT);
+        }
+    };
+
+    SpellScript* GetSpellScript() const OVERRIDE
+    {
+        return new spell_q25766_highborne_prison_SpellScript();
+    }
+};
+
 void AddSC_quest_spell_scripts()
 {
     new spell_q55_sacred_cleansing();
@@ -2599,4 +2638,5 @@ void AddSC_quest_spell_scripts()
     new spell_q28813_set_health_random();
     new spell_q14005_vengeance_of_elune_starfall();
     new spell_q14005_cancel_vengeance_of_elune();
+    new spell_q25766_highborne_prison();
 }
