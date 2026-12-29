@@ -2123,7 +2123,10 @@ public:
 
         bool CheckProc(ProcEventInfo& eventInfo)
         {
-            if (eventInfo.GetHitMask() & PROC_EX_INTERNAL_TRIGGERED)
+            // The Arcane Missiles ticks carry an attribute that lets them past PROC_EX_INTERNAL_TRIGGERED, so
+            // check the cast itself: only spells the mage casts count, not what the channel triggers
+            Spell const* spell = eventInfo.TriggeredBySpell();
+            if (!spell || spell->IsTriggered())
                 return false;
 
             SpellInfo const* spellInfo = eventInfo.GetSpellInfo();
