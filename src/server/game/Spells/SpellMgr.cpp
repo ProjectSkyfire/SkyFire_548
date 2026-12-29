@@ -3599,11 +3599,23 @@ void SpellMgr::LoadSpellInfoCorrections()
             // Eviscerate / Rupture / Crimson Tempest gain the 35% finisher efficiency.
             case 84617:
                 spellInfo->Effects[EFFECT_2].ApplyAuraName = SPELL_AURA_MOD_DAMAGE_FROM_CASTER;
-                spellInfo->Effects[EFFECT_2].SpellClassMask = flag128(0x920000, 0, 0x2000, 0);
+                spellInfo->Effects[EFFECT_2].SpellClassMask = flag128(0x120000, 0x1, 0x2000, 0);
+                break;
+            // Cheating Death: the damage reduction is a dummy aura in the client data
+            case 45182:
+                spellInfo->Effects[EFFECT_0].ApplyAuraName = SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN;
+                break;
+            // Relentless Strikes: the class mask misses Envenom
+            case 58423:
+                spellInfo->Effects[EFFECT_0].SpellClassMask[1] |= 0x8;
                 break;
             // Sanguinary Vein: EFFECT_1 is a broken PROC_TRIGGER_SPELL; bleed scripts apply 124271.
             case 79147:
                 spellInfo->Effects[EFFECT_1].Effect = 0;
+                break;
+            // Blade Flurry (damage): the copied hit already carries the damage done bonuses
+            case 22482:
+                spellInfo->AttributesEx3 |= SPELL_ATTR3_NO_DONE_BONUS;
                 break;
             // Burst of Speed: usable in stealth; DBC only has DISPEL_AURAS_ON_IMMUNITY.
             case 108212:

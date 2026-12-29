@@ -4037,11 +4037,11 @@ void Spell::_handle_finish_phase()
             uint64 comboTarget = player->GetComboTarget();
             player->ClearComboPoints();
 
-            // Anticipation charges become combo points once the finisher has spent the old ones
+            // Anticipation charges become combo points once an offensive finisher has spent the old ones
             if (Aura* anticipation = player->GetAura(115189))
             {
                 Unit* target = ObjectAccessor::GetUnit(*player, comboTarget);
-                if (target && target->IsAlive())
+                if (target && target->IsAlive() && m_spellInfo->Id != 5171 && m_spellInfo->Id != 73651)
                 {
                     int8 charges = int8(anticipation->GetStackAmount());
                     anticipation->Remove();
