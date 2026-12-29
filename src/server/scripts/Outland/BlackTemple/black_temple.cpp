@@ -1,205 +1,286 @@
 /*
-* This file is part of Project SkyFire https://www.projectskyfire.org. 
-* See LICENSE.md file for Copyright information
-*/
-
-/*
-Name:     Black_Temple
-Complete: 100%
-Comment:  Spirit of Olum: Player Teleporter to Seer Kanai Teleport after defeating Naj'entus and Supremus.
-*/
+ * This file is part of the TrinityCore Project. See AUTHORS file for Copyright information
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
 
 #include "ScriptMgr.h"
-#include "ScriptedCreature.h"
-#include "ScriptedGossip.h"
 #include "black_temple.h"
-#include "Player.h"
+#include "ObjectAccessor.h"
+#include "ScriptedCreature.h"
+#include "SpellAuraEffects.h"
+#include "SpellScript.h"
+#include "TaskScheduler.h"
+#include <list>
 
-enum Spells
-{
-    // Spirit of Olum
-    SPELL_TELEPORT                   = 41566,
-    // Wrathbone Flayer
-    SPELL_CLEAVE                     = 15496,
-    SPELL_IGNORED                    = 39544,
-    SPELL_SUMMON_CHANNEL             = 40094
-};
-
-enum Creatures
-{
-    NPC_BLOOD_MAGE                   = 22945,
-    NPC_DEATHSHAPER                  = 22882
-};
-
-enum Events
+enum BlackTempleSpells
 {
     // Wrathbone Flayer
-    EVENT_GET_CHANNELERS             = 1,
-    EVENT_SET_CHANNELERS             = 2,
-    EVENT_CLEAVE                     = 3,
-    EVENT_IGNORED                    = 4,
+    SPELL_CLEAVE                = 15496,
+    SPELL_IGNORED               = 39544,
+    SPELL_SUMMON_CHANNEL        = 40094,
+
+    // Angered Soul Fragment
+    SPELL_GREATER_INVISIBILITY  = 41253,
+    SPELL_ANGER                 = 41986,
+
+    // Illidari Nightlord
+    SPELL_SHADOW_INFERNO_DAMAGE = 39646
 };
 
-// ########################################################
-// Spirit of Olum
-// ########################################################
-
-class npc_spirit_of_olum : public CreatureScript
+enum BlackTempleCreatures
 {
-public:
-    npc_spirit_of_olum() : CreatureScript("npc_spirit_of_olum") { }
+    NPC_BLOOD_MAGE               = 22945,
+    NPC_DEATHSHAPER              = 22882
+};
 
-    struct npc_spirit_of_olumAI : public ScriptedAI
+enum BlackTempleEvents
+{
+    // Wrathbone Flayer
+    EVENT_GET_CHANNELERS = 1,
+    EVENT_SET_CHANNELERS,
+    EVENT_CLEAVE,
+    EVENT_IGNORED
+};
+
+enum BlackTempleMisc
+{
+    GROUP_OUT_OF_COMBAT = 1
+};
+
+// 22953 - Wrathbone Flayer
+struct npc_wrathbone_flayer : public ScriptedAI
+{
+    npc_wrathbone_flayer(Creature* creature) : ScriptedAI(creature)
     {
-        npc_spirit_of_olumAI(Creature* creature) : ScriptedAI(creature) { }
-
-        void sGossipSelect(Player* player, uint32 /*sender*/, uint32 action) OVERRIDE
-        {
-            if (action == 1)
-            {
-                player->CLOSE_GOSSIP_MENU();
-                player->InterruptNonMeleeSpells(false);
-                player->CastSpell(player, SPELL_TELEPORT, false);
-            }
-        }
-    };
-
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
-    {
-        return new npc_spirit_of_olumAI(creature);
+        Initialize();
+        _instance = creature->GetInstanceScript();
     }
-};
 
-// ########################################################
-// Wrathbone Flayer
-// ########################################################
-
-class npc_wrathbone_flayer : public CreatureScript
-{
-public:
-    npc_wrathbone_flayer() : CreatureScript("npc_wrathbone_flayer") { }
-
-    struct npc_wrathbone_flayerAI : public ScriptedAI
+    void Initialize()
     {
-        npc_wrathbone_flayerAI(Creature* creature) : ScriptedAI(creature)
+        _enteredCombat = false;
+    }
+
+    void Reset() OVERRIDE
+    {
+        _events.ScheduleEvent(EVENT_GET_CHANNELERS, 3s);
+        Initialize();
+        _bloodmageList.clear();
+        _deathshaperList.clear();
+    }
+
+    void JustDied(Unit* /*killer*/) OVERRIDE { }
+
+    void EnterCombat(Unit* /*who*/) OVERRIDE
+    {
+        _events.ScheduleEvent(EVENT_CLEAVE, 5s);
+        _events.ScheduleEvent(EVENT_IGNORED, 7s);
+        _enteredCombat = true;
+    }
+
+    void UpdateAI(uint32 diff) OVERRIDE
+    {
+        if (!_enteredCombat)
         {
-            instance = creature->GetInstanceScript();
-        }
+            _events.Update(diff);
 
-        void Reset() OVERRIDE
-        {
-            events.ScheduleEvent(EVENT_GET_CHANNELERS, 3000);
-            enteredCombat = false;
-        }
-
-        void JustDied(Unit* /*killer*/) OVERRIDE { }
-
-        void EnterCombat(Unit* /*who*/) OVERRIDE
-        {
-            events.ScheduleEvent(EVENT_CLEAVE, 5000);
-            events.ScheduleEvent(EVENT_IGNORED, 7000);
-            enteredCombat = true;
-        }
-
-        void UpdateAI(uint32 diff) OVERRIDE
-        {
-            if (!enteredCombat)
-            {
-                events.Update(diff);
-
-                while (uint32 eventId = events.ExecuteEvent())
-                {
-                    switch (eventId)
-                    {
-                        case EVENT_GET_CHANNELERS:
-                        {
-                            std::list<Creature*> BloodMageList;
-                            me->GetCreatureListWithEntryInGrid(BloodMageList, NPC_BLOOD_MAGE, 15.0f);
-
-                            if (!BloodMageList.empty())
-                                for (std::list<Creature*>::const_iterator itr = BloodMageList.begin(); itr != BloodMageList.end(); ++itr)
-                                {
-                                    bloodmage.push_back((*itr)->GetGUID());
-                                    if ((*itr)->isDead())
-                                        (*itr)->Respawn();
-                                }
-
-                            std::list<Creature*> DeathShaperList;
-                            me->GetCreatureListWithEntryInGrid(DeathShaperList, NPC_DEATHSHAPER, 15.0f);
-
-                            if (!DeathShaperList.empty())
-                                for (std::list<Creature*>::const_iterator itr = DeathShaperList.begin(); itr != DeathShaperList.end(); ++itr)
-                                {
-                                    deathshaper.push_back((*itr)->GetGUID());
-                                    if ((*itr)->isDead())
-                                        (*itr)->Respawn();
-                                }
-
-                            events.ScheduleEvent(EVENT_SET_CHANNELERS, 3000);
-
-                            break;
-                        }
-                        case EVENT_SET_CHANNELERS:
-                        {
-                            for (std::list<uint64>::const_iterator itr = bloodmage.begin(); itr != bloodmage.end(); ++itr)
-                                if (Creature* bloodmage = (Unit::GetCreature(*me, *itr)))
-                                    bloodmage->AI()->DoCast(SPELL_SUMMON_CHANNEL);
-
-                            for (std::list<uint64>::const_iterator itr = deathshaper.begin(); itr != deathshaper.end(); ++itr)
-                                if (Creature* deathshaper = (Unit::GetCreature(*me, *itr)))
-                                    deathshaper->AI()->DoCast(SPELL_SUMMON_CHANNEL);
-
-                            events.ScheduleEvent(EVENT_SET_CHANNELERS, 12000);
-
-                            break;
-                        }
-                        default:
-                            break;
-                    }
-                }
-            }
-
-            if (!UpdateVictim())
-                return;
-
-            events.Update(diff);
-
-            while (uint32 eventId = events.ExecuteEvent())
+            while (uint32 eventId = _events.ExecuteEvent())
             {
                 switch (eventId)
                 {
-                    case EVENT_CLEAVE:
-                        DoCastVictim(SPELL_CLEAVE);
-                        events.ScheduleEvent(EVENT_CLEAVE, urand (1000, 2000));
+                    case EVENT_GET_CHANNELERS:
+                    {
+                        std::list<Creature*> BloodMageList;
+                        me->GetCreatureListWithEntryInGrid(BloodMageList, NPC_BLOOD_MAGE, 15.0f);
+
+                        if (!BloodMageList.empty())
+                            for (std::list<Creature*>::const_iterator itr = BloodMageList.begin(); itr != BloodMageList.end(); ++itr)
+                            {
+                                _bloodmageList.push_back((*itr)->GetGUID());
+                                if ((*itr)->isDead())
+                                    (*itr)->Respawn();
+                            }
+
+                        std::list<Creature*> DeathShaperList;
+                        me->GetCreatureListWithEntryInGrid(DeathShaperList, NPC_DEATHSHAPER, 15.0f);
+
+                        if (!DeathShaperList.empty())
+                            for (std::list<Creature*>::const_iterator itr = DeathShaperList.begin(); itr != DeathShaperList.end(); ++itr)
+                            {
+                                _deathshaperList.push_back((*itr)->GetGUID());
+                                if ((*itr)->isDead())
+                                    (*itr)->Respawn();
+                            }
+
+                        _events.ScheduleEvent(EVENT_SET_CHANNELERS, 3s);
+
                         break;
-                    case EVENT_IGNORED:
-                        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                            DoCast(target, SPELL_IGNORED);
-                        events.ScheduleEvent(EVENT_IGNORED, 10000);
+                    }
+                    case EVENT_SET_CHANNELERS:
+                    {
+                        for (uint64 guid : _bloodmageList)
+                            if (Creature* bloodmage = ObjectAccessor::GetCreature(*me, guid))
+                                bloodmage->CastSpell(nullptr, SPELL_SUMMON_CHANNEL);
+
+                        for (uint64 guid : _deathshaperList)
+                            if (Creature* deathshaper = ObjectAccessor::GetCreature(*me, guid))
+                                deathshaper->CastSpell(nullptr, SPELL_SUMMON_CHANNEL);
+
+                        _events.Repeat(12s);
+
                         break;
+                    }
                     default:
                         break;
                 }
             }
-            DoMeleeAttackIfReady();
         }
 
-        private:
-            InstanceScript* instance;
-            EventMap events;
-            std::list<uint64> bloodmage;
-            std::list<uint64> deathshaper;
-            bool enteredCombat;
-    };
+        if (!UpdateVictim())
+            return;
 
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
+        _events.Update(diff);
+
+        while (uint32 eventId = _events.ExecuteEvent())
+        {
+            switch (eventId)
+            {
+                case EVENT_CLEAVE:
+                    DoCastVictim(SPELL_CLEAVE);
+                    _events.Repeat(1s, 2s);
+                    break;
+                case EVENT_IGNORED:
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
+                        DoCast(target, SPELL_IGNORED);
+                    _events.Repeat(10s);
+                    break;
+                default:
+                    break;
+            }
+        }
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    InstanceScript* _instance;
+    EventMap _events;
+    std::list<uint64> _bloodmageList;
+    std::list<uint64> _deathshaperList;
+    bool _enteredCombat;
+};
+
+// 23398 - Angered Soul Fragment
+struct npc_angered_soul_fragment : public ScriptedAI
+{
+    npc_angered_soul_fragment(Creature* creature) : ScriptedAI(creature) { }
+
+    void Reset() OVERRIDE
     {
-        return new npc_wrathbone_flayerAI(creature);
+        _scheduler.CancelAll();
+
+        _scheduler.Schedule(1s, GROUP_OUT_OF_COMBAT, [this](TaskContext invi)
+        {
+            DoCastSelf(SPELL_GREATER_INVISIBILITY);
+
+            /* Workaround - On Retail creature appear and "vanish" again periodically, but i cant find packets
+            with UPDATE_AURA on sniffs about it */
+            _scheduler.Schedule(5s, 10s, GROUP_OUT_OF_COMBAT, [this](TaskContext /*context*/)
+            {
+                me->RemoveAurasDueToSpell(SPELL_GREATER_INVISIBILITY);
+            });
+
+            invi.Repeat(15s, 25s);
+        });
+    }
+
+    void EnterCombat(Unit* /*who*/) OVERRIDE
+    {
+        me->RemoveAurasDueToSpell(SPELL_GREATER_INVISIBILITY);
+
+        _scheduler.CancelGroup(GROUP_OUT_OF_COMBAT);
+        _scheduler.Schedule(1s, [this](TaskContext anger)
+        {
+            Unit* target = me->GetVictim();
+            if (target && me->IsWithinMeleeRange(target))
+                DoCastSelf(SPELL_ANGER);
+            else
+                anger.Repeat(1s);
+        });
+    }
+
+    void UpdateAI(uint32 diff) OVERRIDE
+    {
+        _scheduler.Update(diff);
+
+        if (!UpdateVictim())
+            return;
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        DoMeleeAttackIfReady();
+    }
+
+private:
+    TaskScheduler _scheduler;
+};
+
+// 41986 - Anger
+class spell_soul_fragment_anger : public SpellScript
+{
+    PrepareSpellScript(spell_soul_fragment_anger);
+
+    void HandleKill()
+    {
+        if (Creature* caster = GetCaster()->ToCreature())
+            caster->DespawnOrUnsummon(200);
+    }
+
+    void Register() OVERRIDE
+    {
+        AfterCast += SpellCastFn(spell_soul_fragment_anger::HandleKill);
+    }
+};
+
+// 39645 - Shadow Inferno
+class spell_illidari_nightlord_shadow_inferno : public AuraScript
+{
+    PrepareAuraScript(spell_illidari_nightlord_shadow_inferno);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+    {
+        return sSpellMgr->GetSpellInfo(SPELL_SHADOW_INFERNO_DAMAGE) != nullptr;
+    }
+
+    void OnPeriodic(AuraEffect const* aurEffect)
+    {
+        PreventDefaultAction();
+        int32 bp = aurEffect->GetTickNumber() * aurEffect->GetAmount();
+        GetUnitOwner()->CastSpell(GetUnitOwner(), SPELL_SHADOW_INFERNO_DAMAGE, CastSpellExtraArgs(TRIGGERED_FULL_MASK).AddSpellBP0(bp));
+    }
+
+    void Register() OVERRIDE
+    {
+        OnEffectPeriodic += AuraEffectPeriodicFn(spell_illidari_nightlord_shadow_inferno::OnPeriodic, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
     }
 };
 
 void AddSC_black_temple()
 {
-    new npc_spirit_of_olum();
-    new npc_wrathbone_flayer();
+    RegisterBlackTempleCreatureAI(npc_wrathbone_flayer);
+    RegisterBlackTempleCreatureAI(npc_angered_soul_fragment);
+    RegisterSpellScript(spell_soul_fragment_anger);
+    RegisterAuraScript(spell_illidari_nightlord_shadow_inferno);
 }

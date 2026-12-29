@@ -1,231 +1,263 @@
 /*
-* This file is part of Project SkyFire https://www.projectskyfire.org. 
-* See LICENSE.md file for Copyright information
-*/
-
-/* ScriptData
-SDName: Boss_Warlord_Najentus
-SD%Complete: 95
-SDComment:
-SDCategory: Black Temple
-EndScriptData */
+ * This file is part of the TrinityCore Project. See AUTHORS file for Copyright information
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
 
 #include "ScriptMgr.h"
-#include "ScriptedCreature.h"
 #include "black_temple.h"
+#include "GameObjectAI.h"
+#include "GridNotifiers.h"
+#include "InstanceScript.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
+#include "ScriptedCreature.h"
 #include "SpellInfo.h"
+#include "SpellMgr.h"
+#include "SpellScript.h"
 
-enum Yells
+enum NajentusTexts
 {
-    SAY_AGGRO                       = 0,
-    SAY_NEEDLE                      = 1,
-    SAY_SLAY                        = 2,
-    SAY_SPECIAL                     = 3,
-    SAY_ENRAGE                      = 4,
-    SAY_DEATH                       = 5
+    SAY_AGGRO   = 0,
+    SAY_NEEDLE  = 1,
+    SAY_SLAY    = 2,
+    SAY_SPECIAL = 3,
+    SAY_ENRAGE  = 4,
+    SAY_DEATH   = 5
 };
 
-enum Spells
+enum NajentusSpells
 {
-    SPELL_NEEDLE_SPINE              = 39992,
-    SPELL_TIDAL_BURST               = 39878,
-    SPELL_TIDAL_SHIELD              = 39872,
-    SPELL_IMPALING_SPINE            = 39837,
-    SPELL_CREATE_NAJENTUS_SPINE     = 39956,
-    SPELL_HURL_SPINE                = 39948,
-    SPELL_BERSERK                   = 26662
+    SPELL_NEEDLE_SPINE_TARGETING = 39992,
+    SPELL_TIDAL_BURST            = 39878,
+    SPELL_TIDAL_SHIELD           = 39872,
+    SPELL_IMPALING_SPINE         = 39837,
+    SPELL_CREATE_NAJENTUS_SPINE  = 39956,
+    SPELL_HURL_SPINE             = 39948,
+    SPELL_BERSERK                = 26662,
+
+    // Scripts
+    SPELL_NEEDLE_SPINE           = 39835,
+    SPELL_NEEDLE_SPINE_EXPLOSION = 39968
 };
 
-enum GameObjects
+enum NajentusEvents
 {
-    GOBJECT_SPINE                   = 185584
+    EVENT_BERSERK = 1,
+    EVENT_YELL    = 2,
+    EVENT_NEEDLE  = 3,
+    EVENT_SPINE   = 4,
+    EVENT_SHIELD  = 5
 };
 
-enum Events
+enum NajentusMisc
 {
-    EVENT_BERSERK                   = 1,
-    EVENT_YELL                      = 2,
-    EVENT_NEEDLE                    = 3,
-    EVENT_SPINE                     = 4,
-    EVENT_SHIELD                    = 5
+    DATA_REMOVE_IMPALING_SPINE   = 1,
+    ACTION_RESET_IMPALING_TARGET = 2
 };
 
-enum Misc
+// 22887 - High Warlord Naj'entus
+struct boss_najentus : public BossAI
 {
-    GCD_CAST                        = 1,
-    GCD_YELL                        = 2
-};
+    boss_najentus(Creature* creature) : BossAI(creature, DATA_HIGH_WARLORD_NAJENTUS), _spineTargetGUID(0) { }
 
-class boss_najentus : public CreatureScript
-{
-public:
-    boss_najentus() : CreatureScript("boss_najentus") { }
-
-    struct boss_najentusAI : public ScriptedAI
+    void Reset() OVERRIDE
     {
-        boss_najentusAI(Creature* creature) : ScriptedAI(creature)
-        {
-            instance = creature->GetInstanceScript();
-            SpineTargetGUID = 0;
-        }
+        _Reset();
+        _spineTargetGUID = 0;
+    }
 
-        void Reset() OVERRIDE
-        {
-            events.Reset();
+    void EnterEvadeMode() OVERRIDE
+    {
+        _EnterEvadeMode();
+        _DespawnAtEvade();
+    }
 
-            SpineTargetGUID = 0;
-
-            if (instance)
-                instance->SetBossState(DATA_HIGH_WARLORD_NAJENTUS, NOT_STARTED);
-        }
-
-        void KilledUnit(Unit* /*victim*/) OVERRIDE
-        {
+    void KilledUnit(Unit* victim) OVERRIDE
+    {
+        if (victim->GetTypeId() == TypeID::TYPEID_PLAYER)
             Talk(SAY_SLAY);
-            events.DelayEvents(5000, GCD_YELL);
-        }
+    }
 
-        void JustDied(Unit* /*killer*/) OVERRIDE
-        {
-            if (instance)
-                instance->SetBossState(DATA_HIGH_WARLORD_NAJENTUS, DONE);
-
-            Talk(SAY_DEATH);
-        }
-
-        void SpellHit(Unit* /*caster*/, const SpellInfo* spell) OVERRIDE
-        {
-            if (spell->Id == SPELL_HURL_SPINE && me->HasAura(SPELL_TIDAL_SHIELD))
-            {
-                me->RemoveAurasDueToSpell(SPELL_TIDAL_SHIELD);
-                DoCast(me, SPELL_TIDAL_BURST, true);
-                ResetTimer();
-            }
-        }
-
-        void EnterCombat(Unit* /*who*/) OVERRIDE
-        {
-            if (instance)
-                instance->SetBossState(DATA_HIGH_WARLORD_NAJENTUS, IN_PROGRESS);
-
-            Talk(SAY_AGGRO);
-            DoZoneInCombat();
-            events.ScheduleEvent(EVENT_BERSERK, 480000, GCD_CAST);
-            events.ScheduleEvent(EVENT_YELL, 45000 + (rand()%76)*1000, GCD_YELL);
-            ResetTimer();
-        }
-
-        bool RemoveImpalingSpine()
-        {
-            if (!SpineTargetGUID)
-                return false;
-
-            Unit* target = Unit::GetUnit(*me, SpineTargetGUID);
-            if (target && target->HasAura(SPELL_IMPALING_SPINE))
-                target->RemoveAurasDueToSpell(SPELL_IMPALING_SPINE);
-            SpineTargetGUID=0;
-            return true;
-        }
-
-        void ResetTimer(uint32 inc = 0)
-        {
-            events.RescheduleEvent(EVENT_NEEDLE, 10000 + inc, GCD_CAST);
-            events.RescheduleEvent(EVENT_SPINE, 20000 + inc, GCD_CAST);
-            events.RescheduleEvent(EVENT_SHIELD, 60000 + inc);
-        }
-
-        void UpdateAI(uint32 diff) OVERRIDE
-        {
-            if (!UpdateVictim())
-                return;
-
-            events.Update(diff);
-
-            while (uint32 eventId = events.ExecuteEvent())
-            {
-                switch (eventId)
-                {
-                    case EVENT_SHIELD:
-                        DoCast(me, SPELL_TIDAL_SHIELD, true);
-                        ResetTimer(45000);
-                        break;
-                    case EVENT_BERSERK:
-                        Talk(SAY_ENRAGE);
-                        DoCast(me, SPELL_BERSERK, true);
-                        events.DelayEvents(15000, GCD_YELL);
-                        break;
-                    case EVENT_SPINE:
-                    {
-                        Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1);
-                        if (!target) target = me->GetVictim();
-                        if (target)
-                        {
-                            DoCast(target, SPELL_IMPALING_SPINE, true);
-                            SpineTargetGUID = target->GetGUID();
-                            //must let target summon, otherwise you cannot click the spine
-                            target->SummonGameObject(GOBJECT_SPINE, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), me->GetOrientation(), 0, 0, 0, 0, 30);
-                            Talk(SAY_NEEDLE);
-                            events.DelayEvents(1500, GCD_CAST);
-                            events.DelayEvents(15000, GCD_YELL);
-                        }
-                        events.ScheduleEvent(EVENT_SPINE, 21000, GCD_CAST);
-                        return;
-                    }
-                    case EVENT_NEEDLE:
-                    {
-                        //DoCast(me, SPELL_NEEDLE_SPINE, true);
-                        std::list<Unit*> targets;
-                        SelectTargetList(targets, 3, SELECT_TARGET_RANDOM, 80, true);
-                        for (std::list<Unit*>::const_iterator i = targets.begin(); i != targets.end(); ++i)
-                            DoCast(*i, 39835, true);
-                        events.ScheduleEvent(EVENT_NEEDLE, urand(15000, 25000), GCD_CAST);
-                        events.DelayEvents(1500, GCD_CAST);
-                        return;
-                    }
-                    case EVENT_YELL:
-                        Talk(SAY_SPECIAL);
-                        events.ScheduleEvent(EVENT_YELL, urand(25000, 100000), GCD_YELL);
-                        events.DelayEvents(15000, GCD_YELL);
-                        break;
-                }
-            }
-
-            DoMeleeAttackIfReady();
-        }
-    private:
-        InstanceScript* instance;
-        EventMap events;
-
-        uint64 SpineTargetGUID;
-    };
-
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
+    void JustDied(Unit* /*killer*/) OVERRIDE
     {
-        return new boss_najentusAI(creature);
+        _JustDied();
+        Talk(SAY_DEATH);
+    }
+
+    void SpellHit(Unit* /*caster*/, SpellInfo const* spellInfo) OVERRIDE
+    {
+        if (spellInfo->Id == SPELL_HURL_SPINE && me->HasAura(SPELL_TIDAL_SHIELD))
+        {
+            me->RemoveAurasDueToSpell(SPELL_TIDAL_SHIELD);
+            DoCastSelf(SPELL_TIDAL_BURST, true);
+            events.RescheduleEvent(EVENT_SPINE, 2s);
+        }
+    }
+
+    void EnterCombat(Unit* /*who*/) OVERRIDE
+    {
+        _EnterCombat();
+        Talk(SAY_AGGRO);
+        events.ScheduleEvent(EVENT_NEEDLE, 2s);
+        events.ScheduleEvent(EVENT_SHIELD, 1min);
+        events.ScheduleEvent(EVENT_SPINE, 30s);
+        events.ScheduleEvent(EVENT_BERSERK, 480s);
+        events.ScheduleEvent(EVENT_YELL, 45s, 100s);
+    }
+
+    uint32 GetData(uint32 data) const OVERRIDE
+    {
+        if (data == DATA_REMOVE_IMPALING_SPINE)
+            return RemoveImpalingSpine() ? 1 : 0;
+        return 0;
+    }
+
+    void DoAction(int32 actionId) OVERRIDE
+    {
+        if (actionId == ACTION_RESET_IMPALING_TARGET)
+            _spineTargetGUID = 0;
+    }
+
+    bool RemoveImpalingSpine() const
+    {
+        if (!_spineTargetGUID)
+            return false;
+
+        Unit* target = ObjectAccessor::GetUnit(*me, _spineTargetGUID);
+        if (target && target->HasAura(SPELL_IMPALING_SPINE))
+            target->RemoveAurasDueToSpell(SPELL_IMPALING_SPINE);
+        return true;
+    }
+
+    void ExecuteEvent(uint32 eventId) OVERRIDE
+    {
+        switch (eventId)
+        {
+            case EVENT_SHIELD:
+                DoCastSelf(SPELL_TIDAL_SHIELD, true);
+                events.RescheduleEvent(EVENT_SPINE, 50s);
+                events.Repeat(55s, 60s);
+                break;
+            case EVENT_BERSERK:
+                Talk(SAY_ENRAGE);
+                DoCastSelf(SPELL_BERSERK, true);
+                break;
+            case EVENT_SPINE:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 200.0f, true))
+                {
+                    DoCast(target, SPELL_IMPALING_SPINE, true);
+                    _spineTargetGUID = target->GetGUID();
+                    //must let target summon, otherwise you cannot click the spine
+                    target->SummonGameObject(GO_NAJENTUS_SPINE, target->GetPositionX(), target->GetPositionY(),
+                        target->GetPositionZ(), target->GetOrientation(), 0.0f, 0.0f, 0.0f, 1.0f, 30);
+                    Talk(SAY_NEEDLE);
+                }
+                events.Repeat(20s, 25s);
+                break;
+            case EVENT_NEEDLE:
+                DoCastSelf(SPELL_NEEDLE_SPINE_TARGETING, true);
+                events.Repeat(2s);
+                break;
+            case EVENT_YELL:
+                Talk(SAY_SPECIAL);
+                events.Repeat(25s, 100s);
+                break;
+            default:
+                break;
+        }
+    }
+
+private:
+    uint64 _spineTargetGUID;
+};
+
+// 185584 - Naj'entus Spine
+struct go_najentus_spine : public GameObjectAI
+{
+    go_najentus_spine(GameObject* go) : GameObjectAI(go), _instance(go->GetInstanceScript()) { }
+
+    bool GossipHello(Player* player) OVERRIDE
+    {
+        if (!_instance)
+            return false;
+
+        if (Creature* najentus = _instance->GetCreature(DATA_HIGH_WARLORD_NAJENTUS))
+            if (najentus->AI()->GetData(DATA_REMOVE_IMPALING_SPINE))
+            {
+                najentus->AI()->DoAction(ACTION_RESET_IMPALING_TARGET);
+                go->CastSpell(player, SPELL_CREATE_NAJENTUS_SPINE);
+                go->Delete();
+            }
+        return true;
+    }
+private:
+    InstanceScript* _instance;
+};
+
+// 39992 - Needle Spine Targeting
+class spell_najentus_needle_spine : public SpellScript
+{
+    PrepareSpellScript(spell_najentus_needle_spine);
+
+    bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
+    {
+        return sSpellMgr->GetSpellInfo(SPELL_NEEDLE_SPINE) != nullptr;
+    }
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        targets.remove_if(Skyfire::UnitAuraCheck(true, SPELL_IMPALING_SPINE));
+    }
+
+    void HandleScript(SpellEffIndex /*effIndex*/)
+    {
+        GetCaster()->CastSpell(GetHitUnit(), SPELL_NEEDLE_SPINE, true);
+    }
+
+    void Register() OVERRIDE
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_najentus_needle_spine::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+        OnEffectHitTarget += SpellEffectFn(spell_najentus_needle_spine::HandleScript, EFFECT_0, SPELL_EFFECT_DUMMY);
     }
 };
 
-class go_najentus_spine : public GameObjectScript
+// 39835 - Needle Spine
+class spell_najentus_needle_spine_explosion : public SpellScript
 {
-public:
-    go_najentus_spine() : GameObjectScript("go_najentus_spine") { }
+    PrepareSpellScript(spell_najentus_needle_spine_explosion);
 
-    bool OnGossipHello(Player* player, GameObject* go) OVERRIDE
+    bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
     {
-        if (InstanceScript* instance = go->GetInstanceScript())
-            if (Creature* Najentus = ObjectAccessor::GetCreature(*go, instance->GetData64(DATA_HIGH_WARLORD_NAJENTUS)))
-                if (CAST_AI(boss_najentus::boss_najentusAI, Najentus->AI())->RemoveImpalingSpine())
-                {
-                    player->CastSpell(player, SPELL_CREATE_NAJENTUS_SPINE, true);
-                    go->Delete();
-                }
-        return true;
+        return sSpellMgr->GetSpellInfo(SPELL_NEEDLE_SPINE_EXPLOSION) != nullptr;
+    }
+
+    void HandleScript(SpellEffIndex /*effIndex*/)
+    {
+        GetHitUnit()->CastSpell(GetHitUnit(), SPELL_NEEDLE_SPINE_EXPLOSION, true);
+    }
+
+    void Register() OVERRIDE
+    {
+        OnEffectHitTarget += SpellEffectFn(spell_najentus_needle_spine_explosion::HandleScript, EFFECT_1, SPELL_EFFECT_SCRIPT_EFFECT);
     }
 };
 
 void AddSC_boss_najentus()
 {
-    new boss_najentus();
-    new go_najentus_spine();
+    RegisterBlackTempleCreatureAI(boss_najentus);
+    RegisterGameObjectAI(go_najentus_spine);
+    RegisterSpellScript(spell_najentus_needle_spine);
+    RegisterSpellScript(spell_najentus_needle_spine_explosion);
 }

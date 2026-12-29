@@ -165,6 +165,14 @@ void UnitAI::DoCast(Unit* victim, uint32 spellId, bool triggered)
     me->CastSpell(victim, spellId, triggered);
 }
 
+void UnitAI::DoCastSelf(uint32 spellId, CastSpellExtraArgs const& args)
+{
+    if (me->HasUnitState(UNIT_STATE_CASTING) && !(args.TriggerFlags & TRIGGERED_IGNORE_CAST_IN_PROGRESS))
+        return;
+
+    me->CastSpell(me, spellId, args);
+}
+
 void UnitAI::DoCastVictim(uint32 spellId, bool triggered)
 {
     if (!me->GetVictim() || (me->HasUnitState(UNIT_STATE_CASTING) && !triggered))

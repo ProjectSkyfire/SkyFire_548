@@ -9,8 +9,10 @@
 #include "Common.h"
 #include "CreatureAI.h"
 #include "Define.h"
+#include "Duration.h"
 #include "SpellMgr.h"
 #include "TemporarySummon.h"
+#include "Util.h"
 
 template<class T>
 inline
@@ -316,7 +318,7 @@ class EventMap
     typedef std::multimap<uint32, uint32> EventStore;
 
 public:
-    EventMap() : _time(0), _phase(0) { }
+    EventMap() : _time(0), _phase(0), _lastEvent(0) { }
 
     /**
     * @name Reset
@@ -327,6 +329,7 @@ public:
         _eventMap.clear();
         _time = 0;
         _phase = 0;
+        _lastEvent = 0;
     }
 
     /**
@@ -420,6 +423,16 @@ public:
         _eventMap.insert(EventStore::value_type(_time + time, eventId));
     }
 
+    void ScheduleEvent(uint32 eventId, Milliseconds time, uint32 group = 0, uint8 phase = 0)
+    {
+        ScheduleEvent(eventId, uint32(time.count()), group, phase);
+    }
+
+    void ScheduleEvent(uint32 eventId, Milliseconds minTime, Milliseconds maxTime, uint32 group = 0, uint8 phase = 0)
+    {
+        ScheduleEvent(eventId, randtime(minTime, maxTime), group, phase);
+    }
+
     /**
     * @name RescheduleEvent
     * @brief Cancels the given event and reschedules it.
@@ -432,6 +445,44 @@ public:
     {
         CancelEvent(eventId);
         ScheduleEvent(eventId, time, group, phase);
+    }
+
+    void RescheduleEvent(uint32 eventId, Milliseconds time, uint32 group = 0, uint8 phase = 0)
+    {
+        RescheduleEvent(eventId, uint32(time.count()), group, phase);
+    }
+
+    void RescheduleEvent(uint32 eventId, Milliseconds minTime, Milliseconds maxTime, uint32 group = 0, uint8 phase = 0)
+    {
+        RescheduleEvent(eventId, randtime(minTime, maxTime), group, phase);
+    }
+
+    /**
+    * @name Repeat
+    * @brief Schedules the last executed event again, with its group and phase.
+    * @param time Time until the event occurs.
+    */
+    void Repeat(Milliseconds time)
+    {
+        _eventMap.insert(EventStore::value_type(_time + uint32(time.count()), _lastEvent));
+    }
+
+    void Repeat(Milliseconds minTime, Milliseconds maxTime)
+    {
+        Repeat(randtime(minTime, maxTime));
+    }
+
+    /**
+    * @name GetTimeUntilEvent
+    * @brief Returns the time until the given event occurs, or Milliseconds::max() if it is not scheduled.
+    */
+    Milliseconds GetTimeUntilEvent(uint32 eventId) const
+    {
+        for (EventStore::const_iterator itr = _eventMap.begin(); itr != _eventMap.end(); ++itr)
+            if (eventId == (itr->second & 0x0000FFFF))
+                return Milliseconds(int64(itr->first) - int64(_time));
+
+        return Milliseconds::max();
     }
 
     /**
@@ -447,6 +498,11 @@ public:
         uint32 eventId = _eventMap.begin()->second;
         _eventMap.erase(_eventMap.begin());
         ScheduleEvent(eventId, time);
+    }
+
+    void RepeatEvent(Milliseconds time)
+    {
+        RepeatEvent(uint32(time.count()));
     }
 
     /**
@@ -477,6 +533,7 @@ public:
             else
             {
                 uint32 eventId = (itr->second & 0x0000FFFF);
+                _lastEvent = itr->second;
                 _eventMap.erase(itr);
                 return eventId;
             }
@@ -642,6 +699,12 @@ private:
     * AddPhase. RemovePhase deactives a phase.
     */
     uint8 _phase;
+
+    /**
+    * @name _lastEvent
+    * @brief Packed id, group and phase of the last executed event, for Repeat.
+    */
+    uint32 _lastEvent;
 
     /**
     * @name _eventMap

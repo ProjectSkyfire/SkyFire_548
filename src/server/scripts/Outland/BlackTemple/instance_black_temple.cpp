@@ -1,26 +1,93 @@
 /*
-* This file is part of Project SkyFire https://www.projectskyfire.org. 
-* See LICENSE.md file for Copyright information
-*/
+ * This file is part of the TrinityCore Project. See AUTHORS file for Copyright information
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
 
 #include "ScriptMgr.h"
-#include "InstanceScript.h"
+#include "AreaBoundary.h"
 #include "black_temple.h"
+#include "Creature.h"
+#include "CreatureAI.h"
+#include "GameObject.h"
+#include "InstanceScript.h"
+#include "Map.h"
+#include <sstream>
+#include <vector>
 
 DoorData const doorData[] =
 {
-    { GO_NAJENTUS_GATE,         DATA_HIGH_WARLORD_NAJENTUS, DOOR_TYPE_PASSAGE,  BOUNDARY_NONE },
-    { GO_NAJENTUS_GATE,         DATA_SUPREMUS,              DOOR_TYPE_ROOM,     BOUNDARY_NONE },
-    { GO_SUPREMUS_GATE,         DATA_SUPREMUS,              DOOR_TYPE_PASSAGE,  BOUNDARY_NONE },
-    { GO_SHADE_OF_AKAMA_DOOR,   DATA_SHADE_OF_AKAMA,        DOOR_TYPE_ROOM,     BOUNDARY_NONE },
-    { GO_TERON_DOOR_1,          DATA_TERON_GOREFIEND,       DOOR_TYPE_ROOM,     BOUNDARY_NONE },
-    { GO_TERON_DOOR_2,          DATA_TERON_GOREFIEND,       DOOR_TYPE_ROOM,     BOUNDARY_NONE },
-    { GO_GURTOGG_DOOR,          DATA_GURTOGG_BLOODBOIL,     DOOR_TYPE_PASSAGE,  BOUNDARY_NONE },
-    { GO_TEMPLE_DOOR,           DATA_RELIQUARY_OF_SOULS,    DOOR_TYPE_PASSAGE,  BOUNDARY_NONE },
-    { GO_MOTHER_SHAHRAZ_DOOR,   DATA_MOTHER_SHAHRAZ,        DOOR_TYPE_PASSAGE,  BOUNDARY_NONE },
-    { GO_COUNCIL_DOOR_1,        DATA_ILLIDARI_COUNCIL,      DOOR_TYPE_ROOM,     BOUNDARY_NONE },
-    { GO_COUNCIL_DOOR_2,        DATA_ILLIDARI_COUNCIL,      DOOR_TYPE_ROOM,     BOUNDARY_NONE },
-    { 0,                        0,                          DOOR_TYPE_ROOM,     BOUNDARY_NONE } // END
+    { GO_NAJENTUS_GATE,         DATA_HIGH_WARLORD_NAJENTUS, DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
+    { GO_NAJENTUS_GATE,         DATA_SUPREMUS,              DOOR_TYPE_ROOM,    BOUNDARY_NONE },
+    { GO_SUPREMUS_GATE,         DATA_SUPREMUS,              DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
+    { GO_SHADE_OF_AKAMA_DOOR,   DATA_SHADE_OF_AKAMA,        DOOR_TYPE_ROOM,    BOUNDARY_NONE },
+    { GO_TERON_DOOR_1,          DATA_TERON_GOREFIEND,       DOOR_TYPE_ROOM,    BOUNDARY_NONE },
+    { GO_TERON_DOOR_2,          DATA_TERON_GOREFIEND,       DOOR_TYPE_ROOM,    BOUNDARY_NONE },
+    { GO_GURTOGG_DOOR,          DATA_GURTOGG_BLOODBOIL,     DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
+    { GO_MOTHER_SHAHRAZ_DOOR,   DATA_MOTHER_SHAHRAZ,        DOOR_TYPE_PASSAGE, BOUNDARY_NONE },
+    { GO_COUNCIL_DOOR_1,        DATA_ILLIDARI_COUNCIL,      DOOR_TYPE_ROOM,    BOUNDARY_NONE },
+    { GO_COUNCIL_DOOR_2,        DATA_ILLIDARI_COUNCIL,      DOOR_TYPE_ROOM,    BOUNDARY_NONE },
+    { GO_ILLIDAN_DOOR_R,        DATA_ILLIDAN_STORMRAGE,     DOOR_TYPE_ROOM,    BOUNDARY_NONE },
+    { GO_ILLIDAN_DOOR_L,        DATA_ILLIDAN_STORMRAGE,     DOOR_TYPE_ROOM,    BOUNDARY_NONE },
+    { 0,                        0,                          DOOR_TYPE_ROOM,    BOUNDARY_NONE } // END
+};
+
+BossBoundaryData const boundaries =
+{
+    { DATA_HIGH_WARLORD_NAJENTUS, new RectangleBoundary(394.0f, 479.4f, 707.8f, 859.1f)      },
+    { DATA_SUPREMUS,              new RectangleBoundary(556.1f, 850.2f, 542.0f, 1001.0f)     },
+    { DATA_SHADE_OF_AKAMA,        new RectangleBoundary(406.8f, 564.0f, 327.9f, 473.5f)      },
+    { DATA_TERON_GOREFIEND,       new RectangleBoundary(512.5f, 613.3f, 373.2f, 432.0f)      },
+    { DATA_TERON_GOREFIEND,       new ZRangeBoundary(179.5f, 223.6f)                         },
+    { DATA_GURTOGG_BLOODBOIL,     new RectangleBoundary(720.5f, 864.5f, 159.3f, 316.0f)      },
+    { DATA_RELIQUARY_OF_SOULS,    new RectangleBoundary(435.9f, 660.3f, 21.2f, 229.6f)       },
+    { DATA_RELIQUARY_OF_SOULS,    new ZRangeBoundary(81.8f, 148.0f)                          },
+    { DATA_MOTHER_SHAHRAZ,        new RectangleBoundary(903.4f, 982.1f, 92.4f, 313.2f)       },
+    { DATA_ILLIDARI_COUNCIL,      new EllipseBoundary(Position{696.6f, 305.0f, 0.0f, 0.0f}, 70.0, 85.0) },
+    { DATA_ILLIDAN_STORMRAGE,     new EllipseBoundary(Position{694.8f, 309.0f, 0.0f, 0.0f}, 80.0, 95.0) }
+};
+
+ObjectData const creatureData[] =
+{
+    { NPC_HIGH_WARLORD_NAJENTUS,        DATA_HIGH_WARLORD_NAJENTUS      },
+    { NPC_SUPREMUS,                     DATA_SUPREMUS                   },
+    { NPC_SHADE_OF_AKAMA,               DATA_SHADE_OF_AKAMA             },
+    { NPC_TERON_GOREFIEND,              DATA_TERON_GOREFIEND            },
+    { NPC_GURTOGG_BLOODBOIL,            DATA_GURTOGG_BLOODBOIL          },
+    { NPC_RELIQUARY_OF_SOULS,           DATA_RELIQUARY_OF_SOULS         },
+    { NPC_MOTHER_SHAHRAZ,               DATA_MOTHER_SHAHRAZ             },
+    { NPC_ILLIDARI_COUNCIL,             DATA_ILLIDARI_COUNCIL           },
+    { NPC_ILLIDAN_STORMRAGE,            DATA_ILLIDAN_STORMRAGE          },
+    { NPC_AKAMA_SHADE,                  DATA_AKAMA_SHADE                },
+    { NPC_AKAMA,                        DATA_AKAMA                      },
+    { NPC_GATHIOS_THE_SHATTERER,        DATA_GATHIOS_THE_SHATTERER      },
+    { NPC_HIGH_NETHERMANCER_ZEREVOR,    DATA_HIGH_NETHERMANCER_ZEREVOR  },
+    { NPC_LADY_MALANDE,                 DATA_LADY_MALANDE               },
+    { NPC_VERAS_DARKSHADOW,             DATA_VERAS_DARKSHADOW           },
+    { NPC_BLOOD_ELF_COUNCIL_VOICE,      DATA_BLOOD_ELF_COUNCIL_VOICE    },
+    { NPC_BLACK_TEMPLE_TRIGGER,         DATA_BLACK_TEMPLE_TRIGGER       },
+    { NPC_MAIEV_SHADOWSONG,             DATA_MAIEV                      },
+    { NPC_RELIQUARY_COMBAT_TRIGGER,     DATA_RELIQUARY_COMBAT_TRIGGER   },
+    { 0,                                0                               } // END
+};
+
+ObjectData const gameObjectData[] =
+{
+    { GO_ILLIDAN_GATE,                DATA_GO_ILLIDAN_GATE          },
+    { GO_DEN_OF_MORTAL_DOOR,          DATA_GO_DEN_OF_MORTAL_DOOR    },
+    { GO_ILLIDAN_MUSIC_CONTROLLER,    DATA_ILLIDAN_MUSIC_CONTROLLER },
+    { 0,                              0                             } //END
 };
 
 class instance_black_temple : public InstanceMapScript
@@ -30,164 +97,127 @@ class instance_black_temple : public InstanceMapScript
 
         struct instance_black_temple_InstanceMapScript : public InstanceScript
         {
-            instance_black_temple_InstanceMapScript(Map* map) : InstanceScript(map)
+            instance_black_temple_InstanceMapScript(InstanceMap* map) : InstanceScript(map)
             {
                 SetBossNumber(EncounterCount);
                 LoadDoorData(doorData);
-
-                NajentusGUID                = 0;
-                SupremusGUID                = 0;
-                ShadeOfAkamaGUID            = 0;
-                AkamaShadeGUID              = 0;
-                AkamaGUID                   = 0;
-                GathiosTheShattererGUID     = 0;
-                HighNethermancerZerevorGUID = 0;
-                LadyMalandeGUID             = 0;
-                VerasDarkshadowGUID         = 0;
-                IllidariCouncilGUID         = 0;
-                BloodElfCouncilVoiceGUID    = 0;
-                IllidanStormrageGUID        = 0;
-
-                IllidanGateGUID             = 0;
-
-                memset(IllidanDoorGUIDs, 0, 2 * sizeof(uint64));
-            }
-
-            void OnCreatureCreate(Creature* creature) OVERRIDE
-            {
-                switch (creature->GetEntry())
-                {
-                    case NPC_HIGH_WARLORD_NAJENTUS:
-                        NajentusGUID = creature->GetGUID();
-                        break;
-                    case NPC_SUPREMUS:
-                        SupremusGUID = creature->GetGUID();
-                        break;
-                    case NPC_SHADE_OF_AKAMA:
-                        ShadeOfAkamaGUID = creature->GetGUID();
-                        break;
-                    case NPC_AKAMA_SHADE:
-                        AkamaShadeGUID = creature->GetGUID();
-                        break;
-                    case NPC_AKAMA:
-                        AkamaGUID = creature->GetGUID();
-                        break;
-                    case NPC_GATHIOS_THE_SHATTERER:
-                        GathiosTheShattererGUID = creature->GetGUID();
-                        break;
-                    case NPC_HIGH_NETHERMANCER_ZEREVOR:
-                        HighNethermancerZerevorGUID = creature->GetGUID();
-                        break;
-                    case NPC_LADY_MALANDE:
-                        LadyMalandeGUID = creature->GetGUID();
-                        break;
-                    case NPC_VERAS_DARKSHADOW:
-                        VerasDarkshadowGUID = creature->GetGUID();
-                        break;
-                    case NPC_ILLIDARI_COUNCIL:
-                        IllidariCouncilGUID = creature->GetGUID();
-                        break;
-                    case NPC_BLOOD_ELF_COUNCIL_VOICE:
-                        BloodElfCouncilVoiceGUID = creature->GetGUID();
-                        break;
-                    case NPC_ILLIDAN_STORMRAGE:
-                        IllidanStormrageGUID = creature->GetGUID();
-                        break;
-                    default:
-                        break;
-                }
+                LoadObjectData(creatureData, gameObjectData);
+                LoadBossBoundaries(boundaries);
+                AkamaState = AKAMA_INTRO;
+                AkamaIllidanIntro = 1;
             }
 
             void OnGameObjectCreate(GameObject* go) OVERRIDE
             {
-                switch (go->GetEntry())
-                {
-                    case GO_NAJENTUS_GATE:
-                    case GO_SUPREMUS_GATE:
-                    case GO_SHADE_OF_AKAMA_DOOR:
-                    case GO_TERON_DOOR_1:
-                    case GO_TERON_DOOR_2:
-                    case GO_GURTOGG_DOOR:
-                    case GO_TEMPLE_DOOR:
-                    case GO_MOTHER_SHAHRAZ_DOOR:
-                    case GO_COUNCIL_DOOR_1:
-                    case GO_COUNCIL_DOOR_2:
-                        AddDoor(go, true);
-                        break;
-                    case GO_ILLIDAN_GATE:
-                        IllidanGateGUID = go->GetGUID();
-                        break;
-                    case GO_ILLIDAN_DOOR_R:
-                        IllidanDoorGUIDs[0] = go->GetGUID();
-                        break;
-                    case GO_ILLIDAN_DOOR_L:
-                        IllidanDoorGUIDs[1] = go->GetGUID();
-                        break;
-                    default:
-                        break;
-                }
+                InstanceScript::OnGameObjectCreate(go);
+
+                if (go->GetEntry() == GO_DEN_OF_MORTAL_DOOR)
+                    if (CheckDenOfMortalDoor())
+                        HandleGameObject(0, true, go);
             }
 
-            void OnGameObjectRemove(GameObject* go) OVERRIDE
+            void OnCreatureCreate(Creature* creature) OVERRIDE
             {
-                switch (go->GetEntry())
+                InstanceScript::OnCreatureCreate(creature);
+
+                switch (creature->GetEntry())
                 {
-                    case GO_NAJENTUS_GATE:
-                    case GO_SUPREMUS_GATE:
-                    case GO_SHADE_OF_AKAMA_DOOR:
-                    case GO_TERON_DOOR_1:
-                    case GO_TERON_DOOR_2:
-                    case GO_GURTOGG_DOOR:
-                    case GO_TEMPLE_DOOR:
-                    case GO_MOTHER_SHAHRAZ_DOOR:
-                    case GO_COUNCIL_DOOR_1:
-                    case GO_COUNCIL_DOOR_2:
-                        AddDoor(go, false);
+                    case NPC_ASHTONGUE_STALKER:
+                    case NPC_ASHTONGUE_BATTLELORD:
+                    case NPC_ASHTONGUE_MYSTIC:
+                    case NPC_ASHTONGUE_PRIMALIST:
+                    case NPC_ASHTONGUE_STORMCALLER:
+                    case NPC_ASHTONGUE_FERAL_SPIRIT:
+                    case NPC_STORM_FURY:
+                        AshtongueGUIDs.push_back(creature->GetGUID());
+                        if (GetBossState(DATA_SHADE_OF_AKAMA) == DONE)
+                            creature->setFaction(1820);
                         break;
                     default:
                         break;
                 }
             }
 
-            uint64 GetData64(uint32 type) const OVERRIDE
+            uint32 GetData(uint32 type) const OVERRIDE
             {
                 switch (type)
                 {
-                    case DATA_HIGH_WARLORD_NAJENTUS:
-                        return NajentusGUID;
-                    case DATA_SUPREMUS:
-                        return SupremusGUID;
-                    case DATA_SHADE_OF_AKAMA:
-                        return ShadeOfAkamaGUID;
-                    case DATA_AKAMA_SHADE:
-                        return AkamaShadeGUID;
                     case DATA_AKAMA:
-                        return AkamaGUID;
-                    case DATA_GATHIOS_THE_SHATTERER:
-                        return GathiosTheShattererGUID;
-                    case DATA_HIGH_NETHERMANCER_ZEREVOR:
-                        return HighNethermancerZerevorGUID;
-                    case DATA_LADY_MALANDE:
-                        return LadyMalandeGUID;
-                    case DATA_VERAS_DARKSHADOW:
-                        return VerasDarkshadowGUID;
+                        return AkamaState;
+                    case DATA_AKAMA_ILLIDAN_INTRO:
+                        return AkamaIllidanIntro;
+                    default:
+                        return 0;
+                }
+            }
+
+            void SetData(uint32 type, uint32 data) OVERRIDE
+            {
+                switch (type)
+                {
+                    case DATA_AKAMA:
+                        AkamaState = data;
+                        break;
+                    case ACTION_OPEN_DOOR:
+                        if (GameObject* illidanGate = GetGameObject(DATA_GO_ILLIDAN_GATE))
+                            HandleGameObject(0, true, illidanGate);
+                        break;
+                    case DATA_AKAMA_ILLIDAN_INTRO:
+                        AkamaIllidanIntro = data;
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            bool SetBossState(uint32 type, EncounterState state) OVERRIDE
+            {
+                if (!InstanceScript::SetBossState(type, state))
+                    return false;
+
+                switch (type)
+                {
+                    case DATA_HIGH_WARLORD_NAJENTUS:
+                        if (state == DONE)
+                            if (Creature* trigger = GetCreature(DATA_BLACK_TEMPLE_TRIGGER))
+                                trigger->AI()->Talk(EMOTE_HIGH_WARLORD_NAJENTUS_DIED);
+                        break;
+                    case DATA_SHADE_OF_AKAMA:
+                        if (state == DONE)
+                            for (uint64 ashtongueGuid : AshtongueGUIDs)
+                                if (Creature* ashtongue = instance->GetCreature(ashtongueGuid))
+                                    ashtongue->setFaction(1820);
+                        [[fallthrough]];
+                    case DATA_TERON_GOREFIEND:
+                    case DATA_GURTOGG_BLOODBOIL:
+                    case DATA_RELIQUARY_OF_SOULS:
+                        if (state == DONE && CheckDenOfMortalDoor())
+                        {
+                            if (Creature* trigger = GetCreature(DATA_BLACK_TEMPLE_TRIGGER))
+                                trigger->AI()->Talk(EMOTE_DEN_OF_MORTAL_DOOR_OPEN);
+
+                            if (GameObject* door = GetGameObject(DATA_GO_DEN_OF_MORTAL_DOOR))
+                                HandleGameObject(0, true, door);
+                        }
+                        break;
                     case DATA_ILLIDARI_COUNCIL:
-                        return IllidariCouncilGUID;
-                    case DATA_BLOOD_ELF_COUNCIL_VOICE:
-                        return BloodElfCouncilVoiceGUID;
-                    case DATA_ILLIDAN_STORMRAGE:
-                        return IllidanStormrageGUID;
-                    case DATA_GO_ILLIDAN_GATE:
-                        return IllidanGateGUID;
-                    case DATA_GO_ILLIDAN_DOOR_R:
-                        return IllidanDoorGUIDs[0];
-                    case DATA_GO_ILLIDAN_DOOR_L:
-                        return IllidanDoorGUIDs[1];
+                        if (state == DONE)
+                            if (Creature* akama = GetCreature(DATA_AKAMA))
+                                akama->AI()->DoAction(ACTION_ACTIVE_AKAMA_INTRO);
+                        break;
                     default:
                         break;
                 }
 
-                return 0;
+                return true;
+            }
+
+            bool CheckDenOfMortalDoor()
+            {
+                for (BTDataTypes boss : {DATA_SHADE_OF_AKAMA, DATA_TERON_GOREFIEND, DATA_RELIQUARY_OF_SOULS, DATA_GURTOGG_BLOODBOIL})
+                    if (GetBossState(boss) != DONE)
+                        return false;
+                return true;
             }
 
             std::string GetSaveData() OVERRIDE
@@ -211,8 +241,8 @@ class instance_black_temple : public InstanceMapScript
 
                 OUT_LOAD_INST_DATA(str);
 
-                char dataHead1, dataHead2;
-
+                char dataHead1 = 0;
+                char dataHead2 = 0;
                 std::istringstream loadStream(str);
                 loadStream >> dataHead1 >> dataHead2;
 
@@ -220,7 +250,7 @@ class instance_black_temple : public InstanceMapScript
                 {
                     for (uint32 i = 0; i < EncounterCount; ++i)
                     {
-                        uint32 tmpState;
+                        uint32 tmpState = NOT_STARTED;
                         loadStream >> tmpState;
                         if (tmpState == IN_PROGRESS || tmpState > SPECIAL)
                             tmpState = NOT_STARTED;
@@ -234,24 +264,9 @@ class instance_black_temple : public InstanceMapScript
             }
 
         protected:
-            uint64 NajentusGUID;
-            uint64 SupremusGUID;
-            uint64 ShadeOfAkamaGUID;
-            uint64 AkamaShadeGUID;
-            uint64 AkamaGUID;
-
-            uint64 GathiosTheShattererGUID;
-            uint64 HighNethermancerZerevorGUID;
-            uint64 LadyMalandeGUID;
-            uint64 VerasDarkshadowGUID;
-
-            uint64 IllidariCouncilGUID;
-            uint64 BloodElfCouncilVoiceGUID;
-
-            uint64 IllidanStormrageGUID;
-
-            uint64 IllidanGateGUID;
-            uint64 IllidanDoorGUIDs[2];
+            std::vector<uint64> AshtongueGUIDs;
+            uint8 AkamaState;
+            uint8 AkamaIllidanIntro;
         };
 
         InstanceScript* GetInstanceScript(InstanceMap* map) const OVERRIDE

@@ -1,300 +1,232 @@
 /*
-* This file is part of Project SkyFire https://www.projectskyfire.org. 
-* See LICENSE.md file for Copyright information
-*/
-
-/* ScriptData
-SDName: Boss_Supremus
-SD%Complete: 95
-SDComment: Need to implement molten punch
-SDCategory: Black Temple
-EndScriptData */
+ * This file is part of the TrinityCore Project. See AUTHORS file for Copyright information
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
 
 #include "ScriptMgr.h"
-#include "ScriptedCreature.h"
-#include "PassiveAI.h"
 #include "black_temple.h"
+#include "MotionMaster.h"
+#include "ObjectAccessor.h"
+#include "PassiveAI.h"
+#include "ScriptedCreature.h"
+#include "TaskScheduler.h"
 
-enum Supremus
+enum SupremusTexts
 {
-    EMOTE_NEW_TARGET            = 0,
-    EMOTE_PUNCH_GROUND          = 1,
-    EMOTE_GROUND_CRACK          = 2,
-
-    //Spells
-    SPELL_MOLTEN_PUNCH          = 40126,
-    SPELL_HATEFUL_STRIKE        = 41926,
-    SPELL_MOLTEN_FLAME          = 40980,
-    SPELL_VOLCANIC_ERUPTION     = 40117,
-    SPELL_VOLCANIC_SUMMON       = 40276,
-    SPELL_BERSERK               = 45078,
-
-    CREATURE_VOLCANO            = 23085,
-    CREATURE_STALKER            = 23095,
-
-    PHASE_STRIKE                = 1,
-    PHASE_CHASE                 = 2,
-
-    EVENT_BERSERK               = 1,
-    EVENT_SWITCH_PHASE          = 2,
-    EVENT_FLAME                 = 3,
-    EVENT_VOLCANO               = 4,
-    EVENT_SWITCH_TARGET         = 5,
-    EVENT_HATEFUL_STRIKE        = 6,
-
-    GCD_CAST                    = 1
+    EMOTE_NEW_TARGET          = 0,
+    EMOTE_PUNCH_GROUND        = 1,
+    EMOTE_GROUND_CRACK        = 2
 };
 
-class molten_flame : public CreatureScript
+enum SupremusSpells
 {
-public:
-    molten_flame() : CreatureScript("molten_flame") { }
-
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
-    {
-        return new molten_flameAI(creature);
-    }
-
-    struct molten_flameAI : public NullCreatureAI
-    {
-        molten_flameAI(Creature* creature) : NullCreatureAI(creature) { }
-
-        void InitializeAI() OVERRIDE
-        {
-            float x, y, z;
-            me->GetNearPoint(me, x, y, z, 1, 100, float(M_PI*2*rand_norm()));
-            me->GetMotionMaster()->MovePoint(0, x, y, z);
-            me->SetVisible(false);
-            me->CastSpell(me, SPELL_MOLTEN_FLAME, true);
-        }
-    };
+    SPELL_MOLTEN_PUNCH        = 40126,
+    SPELL_HATEFUL_STRIKE      = 41926,
+    SPELL_MOLTEN_FLAME        = 40980,
+    SPELL_VOLCANIC_ERUPTION   = 40117,
+    SPELL_VOLCANIC_SUMMON     = 40276,
+    SPELL_VOLCANIC_GEYSER     = 42055,
+    SPELL_BERSERK             = 45078,
+    SPELL_SNARE_SELF          = 41922,
+    SPELL_CHARGE              = 41581
 };
 
-class boss_supremus : public CreatureScript
+enum SupremusEvents
 {
-public:
-    boss_supremus() : CreatureScript("boss_supremus") { }
+    EVENT_BERSERK = 1,
+    EVENT_SWITCH_PHASE,
+    EVENT_FLAME,
+    EVENT_VOLCANO,
+    EVENT_SWITCH_TARGET,
+    EVENT_HATEFUL_STRIKE
+};
 
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
+enum SupremusPhases
+{
+    PHASE_INITIAL =  1,
+    PHASE_STRIKE  =  2,
+    PHASE_CHASE   =  3
+};
+
+enum SupremusActions
+{
+    ACTION_DISABLE_VULCANO = 1
+};
+
+// 22898 - Supremus
+struct boss_supremus : public BossAI
+{
+    boss_supremus(Creature* creature) : BossAI(creature, DATA_SUPREMUS) { }
+
+    void Reset() OVERRIDE
     {
-        return new boss_supremusAI(creature);
+        _Reset();
+        events.SetPhase(PHASE_INITIAL);
+        me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, false);
+        me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, false);
     }
 
-    struct boss_supremusAI : public ScriptedAI
+    void EnterEvadeMode() OVERRIDE
     {
-        boss_supremusAI(Creature* creature) : ScriptedAI(creature), summons(me)
+        summons.DespawnAll();
+        _DespawnAtEvade();
+    }
+
+    void EnterCombat(Unit* /*who*/) OVERRIDE
+    {
+        _EnterCombat();
+        ChangePhase();
+        events.ScheduleEvent(EVENT_BERSERK, 15min);
+        events.ScheduleEvent(EVENT_FLAME, 20s);
+    }
+
+    void ChangePhase()
+    {
+        if (events.IsInPhase(PHASE_INITIAL) || events.IsInPhase(PHASE_CHASE))
         {
-            instance = creature->GetInstanceScript();
+            events.SetPhase(PHASE_STRIKE);
+            DummyEntryCheckPredicate pred;
+            summons.DoAction(ACTION_DISABLE_VULCANO, pred);
+            events.ScheduleEvent(EVENT_HATEFUL_STRIKE, 2s, 0, PHASE_STRIKE);
+            me->RemoveAurasDueToSpell(SPELL_SNARE_SELF);
+            me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, false);
+            me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, false);
         }
-
-        InstanceScript* instance;
-        EventMap events;
-        SummonList summons;
-        uint32 phase;
-
-        void Reset() OVERRIDE
+        else
         {
-            if (instance)
+            events.SetPhase(PHASE_CHASE);
+            events.ScheduleEvent(EVENT_VOLCANO, 5s, 0, PHASE_CHASE);
+            events.ScheduleEvent(EVENT_SWITCH_TARGET, 10s, 0, PHASE_CHASE);
+            me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, true);
+            me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, true);
+            DoCast(SPELL_SNARE_SELF);
+        }
+        DoResetThreat();
+        DoZoneInCombat();
+        events.ScheduleEvent(EVENT_SWITCH_PHASE, 1min);
+    }
+
+    Unit* CalculateHatefulStrikeTarget()
+    {
+        uint32 health = 0;
+        Unit* target = nullptr;
+
+        for (auto* ref : me->getThreatManager().getThreatList())
+        {
+            Unit* unit = ref->getTarget();
+            if (unit && me->IsWithinMeleeRange(unit))
             {
-                if (me->IsAlive())
-                    instance->SetBossState(DATA_SUPREMUS, NOT_STARTED);
-            }
-
-            phase = 0;
-
-            events.Reset();
-            summons.DespawnAll();
-        }
-
-        void EnterCombat(Unit* /*who*/) OVERRIDE
-        {
-            if (instance)
-                instance->SetBossState(DATA_SUPREMUS, IN_PROGRESS);
-
-            ChangePhase();
-            events.ScheduleEvent(EVENT_BERSERK, 900000, GCD_CAST);
-            events.ScheduleEvent(EVENT_FLAME, 20000, GCD_CAST);
-        }
-
-        void ChangePhase()
-        {
-            if (!phase || phase == PHASE_CHASE)
-            {
-                phase = PHASE_STRIKE;
-                DummyEntryCheckPredicate pred;
-                summons.DoAction(EVENT_VOLCANO, pred);
-                events.ScheduleEvent(EVENT_HATEFUL_STRIKE, 5000, GCD_CAST, PHASE_STRIKE);
-                me->SetSpeed(MOVE_RUN, 1.2f);
-                me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, false);
-                me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, false);
-            }
-            else
-            {
-                phase = PHASE_CHASE;
-                events.ScheduleEvent(EVENT_VOLCANO, 5000, GCD_CAST, PHASE_CHASE);
-                events.ScheduleEvent(EVENT_SWITCH_TARGET, 10000, 0, PHASE_CHASE);
-                me->SetSpeed(MOVE_RUN, 0.9f);
-                me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, true);
-                me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, true);
-            }
-            DoResetThreat();
-            DoZoneInCombat();
-            events.SetPhase(phase);
-            events.ScheduleEvent(EVENT_SWITCH_PHASE, 60000, GCD_CAST);
-        }
-
-        void JustDied(Unit* /*killer*/) OVERRIDE
-        {
-            if (instance)
-                instance->SetBossState(DATA_SUPREMUS, DONE);
-
-            summons.DespawnAll();
-        }
-
-        void JustSummoned(Creature* summon) OVERRIDE
-        {
-            summons.Summon(summon);
-        }
-
-        void SummonedCreatureDespawn(Creature* summon) OVERRIDE
-        {
-            summons.Despawn(summon);
-        }
-
-        Unit* CalculateHatefulStrikeTarget()
-        {
-            uint32 health = 0;
-            Unit* target = NULL;
-
-            ThreatContainer::StorageType const &threatlist = me->getThreatManager().getThreatList();
-            ThreatContainer::StorageType::const_iterator i = threatlist.begin();
-            for (i = threatlist.begin(); i != threatlist.end(); ++i)
-            {
-                Unit* unit = Unit::GetUnit(*me, (*i)->getUnitGuid());
-                if (unit && me->IsWithinMeleeRange(unit))
+                if (unit->GetHealth() > health)
                 {
-                    if (unit->GetHealth() > health)
-                    {
-                        health = unit->GetHealth();
-                        target = unit;
-                    }
+                    health = unit->GetHealth();
+                    target = unit;
                 }
             }
-
-            return target;
         }
 
-        void UpdateAI(uint32 diff) OVERRIDE
-        {
-            if (!UpdateVictim())
-                return;
-
-            events.Update(diff);
-
-            while (uint32 eventId = events.ExecuteEvent())
-            {
-                switch (eventId)
-                {
-                    case EVENT_BERSERK:
-                        DoCast(me, SPELL_BERSERK, true);
-                        break;
-                    case EVENT_FLAME:
-                        DoCast(me, SPELL_MOLTEN_PUNCH);
-                        events.DelayEvents(1500, GCD_CAST);
-                        events.ScheduleEvent(EVENT_FLAME, 20000, GCD_CAST);
-                        break;
-                    case EVENT_HATEFUL_STRIKE:
-                        if (Unit* target = CalculateHatefulStrikeTarget())
-                            DoCast(target, SPELL_HATEFUL_STRIKE);
-                        events.DelayEvents(1000, GCD_CAST);
-                        events.ScheduleEvent(EVENT_HATEFUL_STRIKE, 5000, GCD_CAST, PHASE_STRIKE);
-                        break;
-                    case EVENT_SWITCH_TARGET:
-                        if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 100, true))
-                        {
-                            DoResetThreat();
-                            me->AddThreat(target, 5000000.0f);
-                            Talk(EMOTE_NEW_TARGET);
-                        }
-                        events.ScheduleEvent(EVENT_SWITCH_TARGET, 10000, 0, PHASE_CHASE);
-                        break;
-                    case EVENT_VOLCANO:
-                    {
-                        Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, 999, true);
-                        if (!target) target = me->GetVictim();
-                        if (target)
-                        {
-                            //DoCast(target, SPELL_VOLCANIC_SUMMON);//movement bugged
-                            me->SummonCreature(CREATURE_VOLCANO, target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), 0, TempSummonType::TEMPSUMMON_TIMED_DESPAWN, 30000);
-                            Talk(EMOTE_GROUND_CRACK);
-                            events.DelayEvents(1500, GCD_CAST);
-                        }
-                        events.ScheduleEvent(EVENT_VOLCANO, 10000, GCD_CAST, PHASE_CHASE);
-                        return;
-                    }
-                    case EVENT_SWITCH_PHASE:
-                        ChangePhase();
-                        break;
-                }
-            }
-
-            DoMeleeAttackIfReady();
-        }
-    };
-};
-
-class npc_volcano : public CreatureScript
-{
-public:
-    npc_volcano() : CreatureScript("npc_volcano") { }
-
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
-    {
-        return new npc_volcanoAI(creature);
+        return target;
     }
 
-    struct npc_volcanoAI : public ScriptedAI
+    void ExecuteEvent(uint32 eventId) OVERRIDE
     {
-        npc_volcanoAI(Creature* creature) : ScriptedAI(creature)
+        switch (eventId)
         {
-            SetCombatMovement(false);
+            case EVENT_BERSERK:
+                DoCastSelf(SPELL_BERSERK, true);
+                break;
+            case EVENT_FLAME:
+                DoCast(SPELL_MOLTEN_PUNCH);
+                events.Repeat(15s, 20s);
+                break;
+            case EVENT_HATEFUL_STRIKE:
+                if (Unit* target = CalculateHatefulStrikeTarget())
+                    DoCast(target, SPELL_HATEFUL_STRIKE);
+                events.Repeat(5s);
+                break;
+            case EVENT_SWITCH_TARGET:
+                if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1, 100.0f, true))
+                {
+                    DoResetThreat();
+                    me->AddThreat(target, 1000000.0f);
+                    DoCast(target, SPELL_CHARGE);
+                    Talk(EMOTE_NEW_TARGET);
+                }
+                events.Repeat(10s);
+                break;
+            case EVENT_VOLCANO:
+                DoCastAOE(SPELL_VOLCANIC_SUMMON, true);
+                Talk(EMOTE_GROUND_CRACK);
+                events.Repeat(10s);
+                break;
+            case EVENT_SWITCH_PHASE:
+                ChangePhase();
+                break;
+            default:
+                break;
         }
+    }
+};
 
-        void Reset() OVERRIDE
+// 23095 - Supremus Punch Invis Stalker
+struct npc_molten_flame : public NullCreatureAI
+{
+    npc_molten_flame(Creature* creature) : NullCreatureAI(creature) { }
+
+    void InitializeAI() OVERRIDE
+    {
+        float x, y, z;
+        me->GetNearPoint(me, x, y, z, me->GetObjectSize(), 100.0f, frand(0.f, 2.f * float(M_PI)));
+        me->GetMotionMaster()->MovePoint(0, x, y, z);
+        DoCastSelf(SPELL_MOLTEN_FLAME, true);
+    }
+};
+
+// 23085 - Supremus Volcano
+struct npc_volcano : public NullCreatureAI
+{
+    npc_volcano(Creature* creature) : NullCreatureAI(creature) { }
+
+    void Reset() OVERRIDE
+    {
+        _scheduler.Schedule(3s, [this](TaskContext /*context*/)
         {
-            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE);
-            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE);
-            //DoCast(me, SPELL_VOLCANIC_ERUPTION);
-            me->SetReactState(REACT_PASSIVE);
-            wait = 3000;
-        }
-        uint32 wait;
+            DoCastSelf(SPELL_VOLCANIC_ERUPTION);
+        });
+    }
 
-        void EnterCombat(Unit* /*who*/) OVERRIDE { }
-
-        void MoveInLineOfSight(Unit* /*who*/) OVERRIDE { }
-
-
-        void DoAction(int32 /*info*/) OVERRIDE
+    void DoAction(int32 action) OVERRIDE
+    {
+        if (action == ACTION_DISABLE_VULCANO)
         {
-            me->RemoveAura(SPELL_VOLCANIC_ERUPTION);
+            me->RemoveAurasDueToSpell(SPELL_VOLCANIC_ERUPTION);
+            me->RemoveAurasDueToSpell(SPELL_VOLCANIC_GEYSER);
         }
+    }
 
-        void UpdateAI(uint32 diff) OVERRIDE
-        {
-            if (wait <= diff)//wait 3secs before casting
-            {
-                DoCast(me, SPELL_VOLCANIC_ERUPTION);
-                wait = 60000;
-            }
-            else wait -= diff;
-        }
-    };
+    void UpdateAI(uint32 diff) OVERRIDE
+    {
+        _scheduler.Update(diff);
+    }
+
+private:
+    TaskScheduler _scheduler;
 };
 
 void AddSC_boss_supremus()
 {
-    new boss_supremus();
-    new molten_flame();
-    new npc_volcano();
+    RegisterBlackTempleCreatureAI(boss_supremus);
+    RegisterBlackTempleCreatureAI(npc_molten_flame);
+    RegisterBlackTempleCreatureAI(npc_volcano);
 }

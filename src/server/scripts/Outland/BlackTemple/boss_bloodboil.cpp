@@ -1,322 +1,369 @@
 /*
-* This file is part of Project SkyFire https://www.projectskyfire.org. 
-* See LICENSE.md file for Copyright information
-*/
-
-/* ScriptData
-SDName: Boss_Bloodboil
-SD%Complete: 80
-SDComment: Bloodboil not working correctly, missing enrage
-SDCategory: Black Temple
-EndScriptData */
+ * This file is part of the TrinityCore Project. See AUTHORS file for Copyright information
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
 
 #include "ScriptMgr.h"
-#include "ScriptedCreature.h"
 #include "black_temple.h"
+#include "GridNotifiers.h"
+#include "ObjectAccessor.h"
+#include "PassiveAI.h"
+#include "ScriptedCreature.h"
+#include "SpellMgr.h"
+#include "SpellScript.h"
 
-enum Bloodboil
+enum GurtoggTexts
 {
-    //Speech'n'Sound
     SAY_AGGRO                   = 0,
     SAY_SLAY                    = 1,
     SAY_SPECIAL                 = 2,
-    SAY_ENRAGE                  = 3,
-    SAY_DEATH                   = 4,
+    SAY_ENRAGE                  = 3
+};
 
-    //Spells
-    SPELL_ACID_GEYSER           = 40630,
-    SPELL_ACIDIC_WOUND          = 40481,
-    SPELL_ARCING_SMASH          = 40599,
-    SPELL_BLOODBOIL             = 42005,                      // This spell is AoE whereas it shouldn't be
-    SPELL_FEL_ACID              = 40508,
+enum GurtoggSpells
+{
+    //Gurtogg
+    SPELL_BLOODBOIL             = 42005,
+    SPELL_ARCING_SMASH          = 40457,
+    SPELL_FEL_ACID_BREATH       = 40508,
+    SPELL_EJECT                 = 40486,
+    SPELL_BEWILDERING_STRIKE    = 40491,
     SPELL_FEL_RAGE_SELF         = 40594,
+    SPELL_INSIGNIFIGANCE        = 40618,
     SPELL_FEL_RAGE_TARGET       = 40604,
     SPELL_FEL_RAGE_2            = 40616,
     SPELL_FEL_RAGE_3            = 41625,
-    SPELL_BEWILDERING_STRIKE    = 40491,
-    SPELL_EJECT1                = 40486,                      // 1000 Physical damage + knockback + script effect (should handle threat reduction I think)
-    SPELL_EJECT2                = 40597,                      // 1000 Physical damage + Stun (used in phase 2?)
+    SPELL_FEL_RAGE_TARGET_2     = 46787,
+    SPELL_FEL_GEYSER            = 40569,
+    SPELL_CHARGE                = 40602,
+    SPELL_EJECT_2               = 40597,
+    SPELL_FEL_ACID_BREATH_2     = 40595,
+    SPELL_ARCING_SMASH_2        = 40599,
+    SPELL_BERSERK               = 45078,
+    //Player
     SPELL_TAUNT_GURTOGG         = 40603,
-    SPELL_INSIGNIFIGANCE        = 40618,
-    SPELL_BERSERK               = 45078
+    SPELL_FEL_RAGE_P            = 40617,
+    //Fel Geyser
+    SPELL_FEL_GEYSER_2          = 40593,
+    SPELL_BIRTH                 = 40031
 };
 
-
-//This is used to sort the players by distance in preparation for the Bloodboil cast.
-
-class boss_gurtogg_bloodboil : public CreatureScript
+enum GurtoggPhases
 {
-public:
-    boss_gurtogg_bloodboil() : CreatureScript("boss_gurtogg_bloodboil") { }
+    PHASE_1                     = 1,
+    PHASE_2                     = 2,
+    GROUP_PHASE_1               = 1,
+    GROUP_PHASE_2               = 2
+};
 
-    CreatureAI* GetAI(Creature* creature) const OVERRIDE
+enum GurtoggSounds
+{
+    SOUND_ID_DEATH              = 11439,
+    SOUND_ID_ENRAGE             = 11437
+};
+
+enum GurtoggEvents
+{
+    EVENT_BERSERK               = 1,
+    EVENT_BLOODBOIL,
+    EVENT_ARCING_SMASH,
+    EVENT_FEL_ACID_BREATH,
+    EVENT_EJECT,
+    EVENT_BEWILDERING_STRIKE,
+    EVENT_CHANGE_PHASE,
+    EVENT_START_PHASE_2,
+    EVENT_EJECT_2,
+    EVENT_FEL_ACID_BREATH_2,
+    EVENT_ARCING_SMASH_2,
+    EVENT_CHARGE_PLAYER
+};
+
+// 22948 - Gurtogg Bloodboil
+struct boss_gurtogg_bloodboil : public BossAI
+{
+    boss_gurtogg_bloodboil(Creature* creature) : BossAI(creature, DATA_GURTOGG_BLOODBOIL)
     {
-        return new boss_gurtogg_bloodboilAI(creature);
+        Initialize();
     }
 
-    struct boss_gurtogg_bloodboilAI : public ScriptedAI
+    void Reset() OVERRIDE
     {
-        boss_gurtogg_bloodboilAI(Creature* creature) : ScriptedAI(creature)
+        _Reset();
+        Initialize();
+        events.SetPhase(PHASE_1);
+        me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, false);
+        me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, false);
+    }
+
+    void Initialize()
+    {
+        _oldThreat = 0.0f;
+        _oldTargetGUID = 0;
+        _targetGUID = 0;
+    }
+
+    bool CanAIAttack(Unit const* who) const OVERRIDE
+    {
+        return BossAI::CanAIAttack(who) && !who->HasAura(SPELL_BEWILDERING_STRIKE);
+    }
+
+    void AttackStart(Unit* who) OVERRIDE
+    {
+        if (!CanAIAttack(who))
+            return;
+
+        BossAI::AttackStart(who);
+    }
+
+    void EnterCombat(Unit* /*who*/) OVERRIDE
+    {
+        Talk(SAY_AGGRO);
+        _EnterCombat();
+        events.ScheduleEvent(EVENT_BERSERK, 10min);
+        events.ScheduleEvent(EVENT_CHANGE_PHASE, 1min);
+        ScheduleEvents();
+    }
+
+    void EnterEvadeMode() OVERRIDE
+    {
+        _DespawnAtEvade();
+    }
+
+    void ScheduleEvents()
+    {
+        if (events.IsInPhase(PHASE_1))
         {
-            instance = creature->GetInstanceScript();
+            events.ScheduleEvent(EVENT_BLOODBOIL, 10s, GROUP_PHASE_1, PHASE_1);
+            events.ScheduleEvent(EVENT_ARCING_SMASH, 10s, GROUP_PHASE_1, PHASE_1);
+            events.ScheduleEvent(EVENT_FEL_ACID_BREATH, 25s, GROUP_PHASE_1, PHASE_1);
+            events.ScheduleEvent(EVENT_EJECT, 35s, GROUP_PHASE_1, PHASE_1);
+            events.ScheduleEvent(EVENT_BEWILDERING_STRIKE, 47s, GROUP_PHASE_1, PHASE_1);
         }
-
-        InstanceScript* instance;
-
-        uint64 TargetGUID;
-
-        float TargetThreat;
-
-        uint32 BloodboilTimer;
-        uint32 BloodboilCount;
-        uint32 AcidGeyserTimer;
-        uint32 AcidicWoundTimer;
-        uint32 ArcingSmashTimer;
-        uint32 EnrageTimer;
-        uint32 FelAcidTimer;
-        uint32 EjectTimer;
-        uint32 BewilderingStrikeTimer;
-        uint32 PhaseChangeTimer;
-
-        bool Phase1;
-
-        void Reset() OVERRIDE
+        else if (events.IsInPhase(PHASE_2))
         {
-            if (instance)
-                instance->SetBossState(DATA_GURTOGG_BLOODBOIL, NOT_STARTED);
-
-            TargetGUID = 0;
-
-            TargetThreat = 0;
-
-            BloodboilTimer = 10000;
-            BloodboilCount = 0;
-            AcidGeyserTimer = 1000;
-            AcidicWoundTimer = 6000;
-            ArcingSmashTimer = 19000;
-            EnrageTimer = 600000;
-            FelAcidTimer = 25000;
-            EjectTimer = 10000;
-            BewilderingStrikeTimer = 15000;
-            PhaseChangeTimer = 60000;
-
-            Phase1 = true;
-
-            me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, false);
-            me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, false);
+            events.ScheduleEvent(EVENT_START_PHASE_2, 100ms, GROUP_PHASE_2, PHASE_2);
+            events.ScheduleEvent(EVENT_EJECT_2, 14s, GROUP_PHASE_2, PHASE_2);
+            events.ScheduleEvent(EVENT_FEL_ACID_BREATH_2, 16s, GROUP_PHASE_2, PHASE_2);
+            events.ScheduleEvent(EVENT_ARCING_SMASH_2, 8s, GROUP_PHASE_2, PHASE_2);
         }
+    }
 
-        void EnterCombat(Unit* /*who*/) OVERRIDE
-        {
-            DoZoneInCombat();
-            Talk(SAY_AGGRO);
-            if (instance)
-                instance->SetBossState(DATA_GURTOGG_BLOODBOIL, IN_PROGRESS);
-        }
-
-        void KilledUnit(Unit* /*victim*/) OVERRIDE
-        {
+    void KilledUnit(Unit* victim) OVERRIDE
+    {
+        if (victim->GetTypeId() == TypeID::TYPEID_PLAYER)
             Talk(SAY_SLAY);
-        }
+    }
 
-        void JustDied(Unit* /*killer*/) OVERRIDE
+    void JustDied(Unit* /*killer*/) OVERRIDE
+    {
+        _JustDied();
+        DoPlaySoundToSet(me, SOUND_ID_DEATH);
+    }
+
+    void UpdateAI(uint32 diff) OVERRIDE
+    {
+        if (!UpdateVictim())
+            return;
+
+        events.Update(diff);
+
+        if (me->HasUnitState(UNIT_STATE_CASTING))
+            return;
+
+        while (uint32 eventId = events.ExecuteEvent())
         {
-            if (instance)
-                instance->SetBossState(DATA_GURTOGG_BLOODBOIL, DONE);
-
-            Talk(SAY_DEATH);
-        }
-
-        // Note: This seems like a very complicated fix. The fix needs to be handled by the core, as implementation of limited-target AoE spells are still not limited.
-        void CastBloodboil()
-        {
-            // Get the Threat List
-            std::list<HostileReference*> m_threatlist = me->getThreatManager().getThreatList();
-
-            if (m_threatlist.empty()) // He doesn't have anyone in his threatlist, useless to continue
-                return;
-
-            std::list<Unit*> targets;
-            std::list<HostileReference*>::const_iterator itr = m_threatlist.begin();
-            for (; itr!= m_threatlist.end(); ++itr)             //store the threat list in a different container
+            switch (eventId)
             {
-                Unit* target = Unit::GetUnit(*me, (*itr)->getUnitGuid());
-                                                                //only on alive players
-                if (target && target->IsAlive() && target->GetTypeId() == TypeID::TYPEID_PLAYER)
-                    targets.push_back(target);
-            }
-
-            //Sort the list of players
-            targets.sort(Skyfire::ObjectDistanceOrderPred(me, false));
-            //Resize so we only get top 5
-            targets.resize(5);
-
-            //Aura each player in the targets list with Bloodboil. Aura code copied+pasted from Aura command in Level3.cpp
-            /*SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(SPELL_BLOODBOIL);
-            if (spellInfo)
-            {
-                for (std::list<Unit*>::const_iterator itr = targets.begin(); itr != targets.end(); ++itr)
-                {
-                    Unit* target = *itr;
-                    if (!target) return;
-                    for (uint32 i = 0; i<3; ++i)
-                    {
-                        uint8 eff = spellInfo->Effect[i];
-                        if (eff >= TOTAL_SPELL_EFFECTS)
-                            continue;
-
-                        Aura* Aur = new Aura(spellInfo, i, target, target, target);
-                        target->AddAura(Aur);
-                    }
-                }
-            }*/
-        }
-
-        void RevertThreatOnTarget(uint64 guid)
-        {
-            if (Unit* unit = Unit::GetUnit(*me, guid))
-            {
-                if (DoGetThreat(unit))
-                    DoModifyThreatPercent(unit, -100);
-                if (TargetThreat)
-                    me->AddThreat(unit, TargetThreat);
-            }
-        }
-
-        void UpdateAI(uint32 diff) OVERRIDE
-        {
-            if (!UpdateVictim())
-                return;
-
-            if (ArcingSmashTimer <= diff)
-            {
-                DoCastVictim(SPELL_ARCING_SMASH);
-                ArcingSmashTimer = 10000;
-            } else ArcingSmashTimer -= diff;
-
-            if (FelAcidTimer <= diff)
-            {
-                DoCastVictim(SPELL_FEL_ACID);
-                FelAcidTimer = 25000;
-            } else FelAcidTimer -= diff;
-
-            if (!me->HasAura(SPELL_BERSERK))
-            {
-                if (EnrageTimer <= diff)
-                {
-                    DoCast(me, SPELL_BERSERK);
-                    Talk(SAY_ENRAGE);
-                } else EnrageTimer -= diff;
-            }
-
-            if (Phase1)
-            {
-                if (BewilderingStrikeTimer <= diff)
-                {
+                case EVENT_BLOODBOIL:
+                    DoCast(SPELL_BLOODBOIL);
+                    events.Repeat(10s);
+                    break;
+                case EVENT_ARCING_SMASH:
+                    DoCastVictim(SPELL_ARCING_SMASH);
+                    events.Repeat(10s);
+                    break;
+                case EVENT_FEL_ACID_BREATH:
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0, me->GetCombatReach()))
+                        DoCast(target, SPELL_FEL_ACID_BREATH);
+                    events.Repeat(25s, 30s);
+                    break;
+                case EVENT_EJECT:
+                    Talk(SAY_SPECIAL);
+                    DoCastVictim(SPELL_EJECT);
+                    break;
+                case EVENT_BEWILDERING_STRIKE:
                     DoCastVictim(SPELL_BEWILDERING_STRIKE);
-                    float mt_threat = DoGetThreat(me->GetVictim());
-                    if (Unit* target = SelectTarget(SELECT_TARGET_TOPAGGRO, 1))
-                        me->AddThreat(target, mt_threat);
-                    BewilderingStrikeTimer = 20000;
-                } else BewilderingStrikeTimer -= diff;
-
-                if (EjectTimer <= diff)
-                {
-                    DoCastVictim(SPELL_EJECT1);
-                    DoModifyThreatPercent(me->GetVictim(), -40);
-                    EjectTimer = 15000;
-                } else EjectTimer -= diff;
-
-                if (AcidicWoundTimer <= diff)
-                {
-                    DoCastVictim(SPELL_ACIDIC_WOUND);
-                    AcidicWoundTimer = 10000;
-                } else AcidicWoundTimer -= diff;
-
-                if (BloodboilTimer <= diff)
-                {
-                    if (BloodboilCount < 5)                      // Only cast it five times.
+                    break;
+                case EVENT_CHANGE_PHASE:
+                    ChangePhase();
+                    break;
+                case EVENT_START_PHASE_2:
+                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 1))
                     {
-                        //CastBloodboil(); // Causes issues on windows, so is commented out.
-                        DoCastVictim(SPELL_BLOODBOIL);
-                        ++BloodboilCount;
-                        BloodboilTimer = 10000*BloodboilCount;
-                    }
-                } else BloodboilTimer -= diff;
-            }
-
-            if (!Phase1)
-            {
-                if (AcidGeyserTimer <= diff)
-                {
-                    DoCastVictim(SPELL_ACID_GEYSER);
-                    AcidGeyserTimer = 30000;
-                } else AcidGeyserTimer -= diff;
-
-                if (EjectTimer <= diff)
-                {
-                    DoCastVictim(SPELL_EJECT2);
-                    EjectTimer = 15000;
-                } else EjectTimer -= diff;
-            }
-
-            if (PhaseChangeTimer <= diff)
-            {
-                if (Phase1)
-                {
-                    if (Unit* target = SelectTarget(SELECT_TARGET_RANDOM, 0))
-                    {
-                        Phase1 = false;
-
-                        TargetThreat = DoGetThreat(target);
-                        TargetGUID = target->GetGUID();
-                        target->CastSpell(me, SPELL_TAUNT_GURTOGG, true);
-                        if (DoGetThreat(target))
-                            DoModifyThreatPercent(target, -100);
-                        me->AddThreat(target, 50000000.0f);
-                        me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, true);
-                        me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, true);
-                                                                // If VMaps are disabled, this spell can call the whole instance
-                        DoCast(me, SPELL_INSIGNIFIGANCE, true);
+                        if (Unit* oldTarget = me->GetVictim())
+                        {
+                            _oldTargetGUID = oldTarget->GetGUID();
+                            _oldThreat = DoGetThreat(oldTarget);
+                        }
+                        _targetGUID = target->GetGUID();
+                        DoCastSelf(SPELL_FEL_RAGE_SELF, true);
                         DoCast(target, SPELL_FEL_RAGE_TARGET, true);
                         DoCast(target, SPELL_FEL_RAGE_2, true);
-                        /* These spells do not work, comment them out for now.
-                        DoCast(target, SPELL_FEL_RAGE_2, true);
-                        DoCast(target, SPELL_FEL_RAGE_3, true);*/
+                        DoCast(target, SPELL_FEL_RAGE_3, true);
+                        DoCast(target, SPELL_FEL_GEYSER, true);
+                        DoCast(target, SPELL_FEL_RAGE_TARGET_2, true);
+                        target->CastSpell(target, SPELL_FEL_RAGE_P, true);
+                        target->CastSpell(target, SPELL_TAUNT_GURTOGG, true);
+                        DoCastAOE(SPELL_INSIGNIFIGANCE, true);
 
-                        //Cast this without triggered so that it appears in combat logs and shows visual.
-                        DoCast(me, SPELL_FEL_RAGE_SELF);
+                        events.ScheduleEvent(EVENT_CHARGE_PLAYER, 2s, GROUP_PHASE_2, PHASE_2);
 
-                        Talk(SAY_SPECIAL);
-
-                        AcidGeyserTimer = 1000;
-                        PhaseChangeTimer = 30000;
+                        me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, true);
+                        me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, true);
                     }
-                }
-                else                                           // Encounter is a loop pretty much. Phase 1 -> Phase 2 -> Phase 1 -> Phase 2 till death or enrage
-                {
-                    if (TargetGUID)
-                        RevertThreatOnTarget(TargetGUID);
-                    TargetGUID = 0;
-                    Phase1 = true;
-                    BloodboilTimer = 10000;
-                    BloodboilCount = 0;
-                    AcidicWoundTimer += 2000;
-                    ArcingSmashTimer += 2000;
-                    FelAcidTimer += 2000;
-                    EjectTimer += 2000;
-                    PhaseChangeTimer = 60000;
-                    me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, false);
-                    me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, false);
-                }
-            } else PhaseChangeTimer -= diff;
-
-            DoMeleeAttackIfReady();
+                    else // If no other targets are found, reset phase 1
+                    {
+                        events.SetPhase(PHASE_1);
+                        events.CancelEventGroup(GROUP_PHASE_2);
+                        ScheduleEvents();
+                        events.RescheduleEvent(EVENT_CHANGE_PHASE, 60s);
+                    }
+                    break;
+                case EVENT_CHARGE_PLAYER:
+                    if (Unit* target = ObjectAccessor::GetUnit(*me, _targetGUID))
+                        DoCast(target, SPELL_CHARGE);
+                    break;
+                case EVENT_EJECT_2:
+                    DoCastVictim(SPELL_EJECT_2);
+                    break;
+                case EVENT_FEL_ACID_BREATH_2:
+                    DoCastVictim(SPELL_FEL_ACID_BREATH_2);
+                    break;
+                case EVENT_ARCING_SMASH_2:
+                    DoCastVictim(SPELL_ARCING_SMASH_2);
+                    events.Repeat(13s);
+                    break;
+                case EVENT_BERSERK:
+                    DoCast(SPELL_BERSERK);
+                    roll_chance_i(50) ? Talk(SAY_ENRAGE) : DoPlaySoundToSet(me, SOUND_ID_ENRAGE);
+                    break;
+                default:
+                    break;
+            }
+            if (me->HasUnitState(UNIT_STATE_CASTING))
+                return;
         }
-    };
+
+        DoMeleeAttackIfReady();
+    }
+
+    void ChangePhase()
+    {
+        if (events.IsInPhase(PHASE_1))
+        {
+            events.SetPhase(PHASE_2);
+            events.CancelEventGroup(GROUP_PHASE_1);
+            events.ScheduleEvent(EVENT_CHANGE_PHASE, 30s);
+            ScheduleEvents();
+        }
+        else if (events.IsInPhase(PHASE_2))
+        {
+            events.SetPhase(PHASE_1);
+            events.CancelEventGroup(GROUP_PHASE_2);
+            events.ScheduleEvent(EVENT_CHANGE_PHASE, 1min);
+            me->ApplySpellImmune(0, IMMUNITY_STATE, SPELL_AURA_MOD_TAUNT, false);
+            me->ApplySpellImmune(0, IMMUNITY_EFFECT, SPELL_EFFECT_ATTACK_ME, false);
+            ScheduleEvents();
+
+            // Attack the stored target
+            if (Unit* oldTarget = ObjectAccessor::GetUnit(*me, _oldTargetGUID))
+                if (Unit* currentTarget = ObjectAccessor::GetUnit(*me, _targetGUID))
+                {
+                    DoModifyThreatPercent(currentTarget, -100);
+                    AttackStart(oldTarget);
+                    me->AddThreat(oldTarget, _oldThreat);
+                    Initialize();
+                }
+        }
+    }
+
+private:
+    uint64 _targetGUID;
+    uint64 _oldTargetGUID;
+    float _oldThreat;
+};
+
+// 23254 - Fel Geyser
+struct npc_fel_geyser : public PassiveAI
+{
+    npc_fel_geyser(Creature* creature) : PassiveAI(creature) { }
+
+    void Reset() OVERRIDE
+    {
+        DoCastSelf(SPELL_FEL_GEYSER_2, true);
+        DoCastSelf(SPELL_BIRTH, true);
+    }
+};
+
+// 42005 - Bloodboil
+class spell_gurtogg_bloodboil_bloodboil : public SpellScript
+{
+    PrepareSpellScript(spell_gurtogg_bloodboil_bloodboil);
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        if (targets.size() <= 5)
+            return;
+
+        // Sort the list of players
+        targets.sort(Skyfire::ObjectDistanceOrderPred(GetCaster(), false));
+        // Resize so we only get top 5
+        targets.resize(5);
+    }
+
+    void Register() OVERRIDE
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_gurtogg_bloodboil_bloodboil::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+    }
+};
+
+// 40618 - Insignificance
+class spell_gurtogg_bloodboil_insignificance : public SpellScript
+{
+    PrepareSpellScript(spell_gurtogg_bloodboil_insignificance);
+
+    bool Validate(SpellInfo const* /*spell*/) OVERRIDE
+    {
+        return sSpellMgr->GetSpellInfo(SPELL_FEL_RAGE_TARGET) != nullptr;
+    }
+
+    void FilterTargets(std::list<WorldObject*>& targets)
+    {
+        targets.remove_if(Skyfire::UnitAuraCheck(true, SPELL_FEL_RAGE_TARGET));
+    }
+
+    void Register() OVERRIDE
+    {
+        OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_gurtogg_bloodboil_insignificance::FilterTargets, EFFECT_0, TARGET_UNIT_SRC_AREA_ENEMY);
+    }
 };
 
 void AddSC_boss_gurtogg_bloodboil()
 {
-    new boss_gurtogg_bloodboil();
+    RegisterBlackTempleCreatureAI(boss_gurtogg_bloodboil);
+    RegisterBlackTempleCreatureAI(npc_fel_geyser);
+    RegisterSpellScript(spell_gurtogg_bloodboil_bloodboil);
+    RegisterSpellScript(spell_gurtogg_bloodboil_insignificance);
 }
