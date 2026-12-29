@@ -43,9 +43,11 @@ enum DeathKnightSpells
     SPELL_DK_DANCING_RUNE_WEAPON_VISUAL = 53160,
     SPELL_DK_DARK_SIMULACRUM_OVERRIDE = 77616,
     SPELL_DK_DARK_SIMULACRUM_SPELL_POWER = 94984,
+    SPELL_DK_DARK_SUCCOR = 101568,
     SPELL_DK_DARK_TRANSFORMATION = 63560,
     SPELL_DK_DARK_TRANSFORMATION_ENABLER = 93426,
     SPELL_DK_DEATH_AND_DECAY_SLOW = 143375,
+    SPELL_DK_DEATH_BARRIER = 115635,
     SPELL_DK_DEATH_COIL = 47541,
     SPELL_DK_DEATH_COIL_DAMAGE = 47632,
     SPELL_DK_DEATH_COIL_HEAL = 47633,
@@ -66,17 +68,20 @@ enum DeathKnightSpells
     SPELL_DK_GHOUL_AS_PET = 52150,
     SPELL_DK_GLYPH_OF_DANCING_RUNE_WEAPON = 63330,
     SPELL_DK_GLYPH_OF_DEATH_AND_DECAY = 58629,
+    SPELL_DK_GLYPH_OF_DEATH_COIL = 63333,
     SPELL_DK_GLYPH_OF_DEATHS_EMBRACE = 58677,
     SPELL_DK_GLYPH_OF_HORN_OF_WINTER = 58680,
     SPELL_DK_GLYPH_OF_HORN_OF_WINTER_EFFECT = 121920,
     SPELL_DK_GLYPH_OF_ICEBOUND_FORTITUDE = 58625,
     SPELL_DK_GLYPH_OF_PILLAR_OF_FROST = 58635,
+    SPELL_DK_GLYPH_OF_REGENERATIVE_MAGIC = 146648,
     SPELL_DK_GLYPH_OF_SHIFTING_PRESENCES = 58647,
     SPELL_DK_GLYPH_OF_STRANGULATE = 58618,
     SPELL_DK_GLYPH_OF_SWIFT_DEATH = 146645,
     SPELL_DK_GLYPH_OF_THE_GEIST = 58640,
     SPELL_DK_GLYPH_OF_THE_LOUD_HORN = 146646,
     SPELL_DK_GLYPH_OF_THE_LOUD_HORN_ENERGIZE = 147078,
+    SPELL_DK_GLYPH_OF_THE_SKELETON = 146652,
     SPELL_DK_GLYPH_OF_UNHOLY_FRENZY = 58616,
     SPELL_DK_GOREFIENDS_GRASP_GRIP_VISUAL = 114869,
     SPELL_DK_IMPROVED_DEATH_STRIKE = 62905,
@@ -130,6 +135,8 @@ enum DeathKnightSpellValues
     SCENT_OF_BLOOD_DEATH_STRIKE_BONUS_PCT = 20,
     BLOOD_TAP_CHARGE_COST = 5,
 };
+
+float const DEATH_BARRIER_ATTACK_POWER_COEFFICIENT = 0.514f;
 
 // Client values missing from SpellCustomErrors
 enum DeathKnightCustomErrors
@@ -332,12 +339,18 @@ public:
                 else
                     _player->CastSpell(_player, SPELL_DK_GHOUL_AS_GUARDIAN, true);
 
+                uint32 transformSpell = 0;
                 if (_player->HasAura(SPELL_DK_GLYPH_OF_THE_GEIST))
+                    transformSpell = SPELL_DK_GEIST_TRANSFORM;
+                else if (_player->HasAura(SPELL_DK_GLYPH_OF_THE_SKELETON))
+                    transformSpell = SPELL_DK_SKELETON_TRANSFORM;
+
+                if (transformSpell)
                 {
                     std::list<Creature*> ghouls;
                     _player->GetAllMinionsByEntry(ghouls, NPC_DK_RISEN_GHOUL);
                     for (Creature* ghoul : ghouls)
-                        ghoul->CastSpell(ghoul, SPELL_DK_GEIST_TRANSFORM, true);
+                        ghoul->CastSpell(ghoul, transformSpell, true);
                 }
             }
         }
@@ -431,6 +444,27 @@ public:
             absorbAmount = std::min(CalculatePct(dmgInfo.GetDamage(), absorbPct), GetTarget()->CountPctFromMaxHealth(hpPct));
         }
 
+        void HandleApply(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
+        {
+            maxAbsorb = aurEff->GetAmount();
+        }
+
+        void HandleRemove(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
+        {
+            if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_EXPIRE || maxAbsorb <= 0)
+                return;
+
+            Player* player = GetTarget()->ToPlayer();
+            AuraEffect const* glyph = GetTarget()->GetAuraEffect(SPELL_DK_GLYPH_OF_REGENERATIVE_MAGIC, EFFECT_0);
+            if (!player || !glyph)
+                return;
+
+            // The unused share of the shell shortens what is left of the cooldown
+            float const reductionPct = float(aurEff->GetAmount()) / maxAbsorb * glyph->GetAmount();
+            int32 const reduction = int32(CalculatePct(player->GetSpellCooldownDelay(GetId()), reductionPct));
+            player->ModifySpellCooldown(GetId(), -reduction * IN_MILLISECONDS);
+        }
+
         void Trigger(AuraEffect* aurEff, DamageInfo& /*dmgInfo*/, uint32& absorbAmount)
         {
             Unit* target = GetTarget();
@@ -444,12 +478,15 @@ public:
         {
             DoEffectCalcAmount += AuraEffectCalcAmountFn(spell_dk_anti_magic_shell_self_AuraScript::CalculateAmount, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB);
             OnEffectAbsorb += AuraEffectAbsorbFn(spell_dk_anti_magic_shell_self_AuraScript::Absorb, EFFECT_0);
+            OnEffectApply += AuraEffectApplyFn(spell_dk_anti_magic_shell_self_AuraScript::HandleApply, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB, AURA_EFFECT_HANDLE_REAL);
+            OnEffectRemove += AuraEffectRemoveFn(spell_dk_anti_magic_shell_self_AuraScript::HandleRemove, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB, AURA_EFFECT_HANDLE_REAL);
             if (m_scriptSpellId == 48707)
                 AfterEffectAbsorb += AuraEffectAbsorbFn(spell_dk_anti_magic_shell_self_AuraScript::Trigger, EFFECT_0);
         }
     private:
         uint32 absorbPct = 0;
         uint32 hpPct = 0;
+        int32 maxAbsorb = 0;
     };
 
     AuraScript* GetAuraScript() const OVERRIDE
@@ -620,8 +657,18 @@ public:
             {
                 if (caster->IsFriendlyTo(target))
                 {
-                    int32 bp = int32(damage * 1.5f);
-                    caster->CastCustomSpell(target, SPELL_DK_DEATH_COIL_HEAL, &bp, NULL, NULL, true);
+                    if (target->GetCreatureType() != CREATURE_TYPE_UNDEAD && caster->HasAura(SPELL_DK_GLYPH_OF_DEATH_COIL))
+                    {
+                        int32 absorb = damage + int32(caster->GetTotalAttackPowerValue(WeaponAttackType::BASE_ATTACK) * DEATH_BARRIER_ATTACK_POWER_COEFFICIENT);
+                        if (AuraEffect const* mastery = caster->GetAuraEffect(SPELL_DK_MASTERY_DREADBLADE, EFFECT_0))
+                            AddPct(absorb, mastery->GetAmount());
+                        caster->CastCustomSpell(target, SPELL_DK_DEATH_BARRIER, &absorb, NULL, NULL, true);
+                    }
+                    else
+                    {
+                        int32 bp = int32(damage * 1.5f);
+                        caster->CastCustomSpell(target, SPELL_DK_DEATH_COIL_HEAL, &bp, NULL, NULL, true);
+                    }
                 }
                 else
                     caster->CastCustomSpell(target, SPELL_DK_DEATH_COIL_DAMAGE, &damage, NULL, NULL, true);
@@ -636,7 +683,7 @@ public:
                 if (!caster->IsFriendlyTo(target) && !caster->isInFront(target))
                     return SpellCastResult::SPELL_FAILED_UNIT_NOT_INFRONT;
 
-                if (target->IsFriendlyTo(caster) && target->GetCreatureType() != CREATURE_TYPE_UNDEAD)
+                if (target->IsFriendlyTo(caster) && target->GetCreatureType() != CREATURE_TYPE_UNDEAD && !caster->HasAura(SPELL_DK_GLYPH_OF_DEATH_COIL))
                     return SpellCastResult::SPELL_FAILED_BAD_TARGETS;
             }
             else
@@ -818,7 +865,13 @@ public:
                 if (AuraEffect const* aurEff = GetCaster()->GetAuraEffectOfRankedSpell(SPELL_DK_IMPROVED_DEATH_STRIKE, EFFECT_2))
                     heal = AddPct(heal, aurEff->GetAmount());
 
-                int32 minimumHeal = int32(GetCaster()->CountPctFromMaxHealth(GetEffectValue()));
+                int32 minimumHealPct = GetEffectValue();
+                // Glyph of Dark Succor
+                if (AuraEffect const* darkSuccor = GetCaster()->GetAuraEffect(SPELL_DK_DARK_SUCCOR, EFFECT_0))
+                    if (GetCaster()->HasAura(SPELL_DK_FROST_PRESENCE) || GetCaster()->HasAura(SPELL_DK_UNHOLY_PRESENCE))
+                        minimumHealPct = darkSuccor->GetAmount();
+
+                int32 minimumHeal = int32(GetCaster()->CountPctFromMaxHealth(minimumHealPct));
 
                 if (Aura* scentOfBlood = GetCaster()->GetAura(SPELL_DK_SCENT_OF_BLOOD))
                 {
@@ -2697,6 +2750,42 @@ public:
     }
 };
 
+// 59336 - Glyph of Corpse Explosion
+class spell_dk_glyph_of_corpse_explosion : public SpellScriptLoader
+{
+public:
+    spell_dk_glyph_of_corpse_explosion() : SpellScriptLoader("spell_dk_glyph_of_corpse_explosion") { }
+
+    class spell_dk_glyph_of_corpse_explosion_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_dk_glyph_of_corpse_explosion_AuraScript);
+
+        void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            if (Player* player = GetTarget()->ToPlayer())
+                player->learnSpell(127344, false);
+        }
+
+        void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            if (Player* player = GetTarget()->ToPlayer())
+                if (player->HasSpell(127344))
+                    player->removeSpell(127344, false, false);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectApply += AuraEffectApplyFn(spell_dk_glyph_of_corpse_explosion_AuraScript::HandleApply, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+            OnEffectRemove += AuraEffectRemoveFn(spell_dk_glyph_of_corpse_explosion_AuraScript::HandleRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_dk_glyph_of_corpse_explosion_AuraScript();
+    }
+};
+
 // 81164 - Will of the Necropolis
 class spell_dk_will_of_the_necropolis : public SpellScriptLoader
 {
@@ -3567,6 +3656,7 @@ void AddSC_deathknight_spell_scripts()
     new spell_dk_asphyxiate();
     new spell_dk_glyph_of_the_skeleton();
     new spell_dk_glyph_of_the_geist();
+    new spell_dk_glyph_of_corpse_explosion();
     new spell_dk_will_of_the_necropolis();
     new spell_dk_will_of_the_necropolis_rune_tap();
     new spell_dk_crimson_scourge();
