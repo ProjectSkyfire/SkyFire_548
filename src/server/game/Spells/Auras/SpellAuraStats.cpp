@@ -676,11 +676,12 @@ void AuraEffect::HandleAuraModIncreaseHealthPercent(AuraApplication const* aurAp
 
     Unit* target = aurApp->GetTarget();
 
-    // Unit will keep hp% after MaxHealth being modified if unit is alive.
+    // Unit will keep hp% after MaxHealth being modified if unit is alive. The percentage stays a float: cut to a whole
+    // number, a unit below 1 percent health (Purgatory leaves 1 health) was set to zero health while still alive.
     float percent = target->GetHealthPct();
     target->HandleStatModifier(UNIT_MOD_HEALTH, TOTAL_PCT, float(GetAmount()), apply);
     if (target->IsAlive())
-        target->SetHealth(target->CountPctFromMaxHealth(int32(percent)));
+        target->SetHealth(std::max<uint32>(1, uint32(target->GetMaxHealth() * percent / 100.0f)));
 }
 
 void AuraEffect::HandleAuraIncreaseBaseHealthPercent(AuraApplication const* aurApp, uint8 mode, bool apply) const

@@ -6652,9 +6652,15 @@ void Unit::PlayOneShotAnimKit(uint32 id)
 
 void Unit::Kill(Unit* victim, bool durabilityLoss)
 {
-    // Prevent killing unit twice (and giving reward from kill twice)
+    // Prevent killing unit twice (and giving reward from kill twice). Scripts fake a creature's death with zero
+    // health, but a living player at zero health got there by mistake and could never die again.
     if (!victim->GetHealth())
-        return;
+    {
+        if (victim->GetTypeId() != TypeID::TYPEID_PLAYER || !victim->IsAlive())
+            return;
+
+        SF_LOG_ERROR("entities.unit", "Unit::Kill: player %s was alive at zero health, killed now.", victim->GetName().c_str());
+    }
 
     // find player: owner of controlled `this` or `this` itself maybe
     Player* player = GetCharmerOrOwnerPlayerOrPlayerItself();

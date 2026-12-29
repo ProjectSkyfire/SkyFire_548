@@ -1819,7 +1819,14 @@ void Spell::SelectImplicitCasterObjectTargets(SpellEffIndex effIndex, SpellImpli
 
 void Spell::SelectImplicitTargetObjectTargets(SpellEffIndex effIndex, SpellImplicitTargetInfo const& targetType)
 {
-    ASSERT((m_targets.GetObjectTarget() || m_targets.GetItemTarget()) && "Spell::SelectImplicitTargetObjectTargets - no explicit object or item target available!");
+    // Triggered casts skip the target checks, so a proc without a victim (a trap or area spell that hit nothing) can
+    // reach this point with no target left after InitExplicitTargets. The effect has nothing to hit.
+    if (!m_targets.GetObjectTarget() && !m_targets.GetItemTarget())
+    {
+        SF_LOG_ERROR("spells", "Spell::SelectImplicitTargetObjectTargets: spell %u effect %u cast by %s has no explicit object or item target, effect skipped.",
+            m_spellInfo->Id, uint32(effIndex), m_caster->GetName().c_str());
+        return;
+    }
 
     WorldObject* target = m_targets.GetObjectTarget();
 

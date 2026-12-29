@@ -844,6 +844,9 @@ class spell_anubarak_leeching_swarm : public SpellScriptLoader
             void HandleEffectPeriodic(AuraEffect const* aurEff)
             {
                 Unit* caster = GetCaster();
+                if (!caster)
+                    return;
+
                 if (Unit* target = GetTarget())
                 {
                     int32 lifeLeeched = target->CountPctFromCurHealth(aurEff->GetAmount());
