@@ -17,6 +17,7 @@ GroupMgr::~GroupMgr()
 
 uint32 GroupMgr::GenerateNewGroupDbStoreId()
 {
+    std::lock_guard<std::mutex> guard(_lock);
     uint32 newStorageId = NextGroupDbStoreId;
 
     for (uint32 i = ++NextGroupDbStoreId; i < 0xFFFFFFFF; ++i)
@@ -39,6 +40,7 @@ uint32 GroupMgr::GenerateNewGroupDbStoreId()
 
 void GroupMgr::RegisterGroupDbStoreId(uint32 storageId, Group* group)
 {
+    std::lock_guard<std::mutex> guard(_lock);
     // Allocate space if necessary.
     if (storageId >= uint32(GroupDbStore.size()))
         GroupDbStore.resize(storageId + 1);
@@ -48,6 +50,7 @@ void GroupMgr::RegisterGroupDbStoreId(uint32 storageId, Group* group)
 
 void GroupMgr::FreeGroupDbStoreId(Group* group)
 {
+    std::lock_guard<std::mutex> guard(_lock);
     uint32 storageId = group->GetDbStoreId();
 
     if (storageId < NextGroupDbStoreId)
@@ -58,6 +61,7 @@ void GroupMgr::FreeGroupDbStoreId(Group* group)
 
 Group* GroupMgr::GetGroupByDbStoreId(uint32 storageId) const
 {
+    std::lock_guard<std::mutex> guard(_lock);
     if (storageId < GroupDbStore.size())
         return GroupDbStore[storageId];
 
@@ -66,6 +70,7 @@ Group* GroupMgr::GetGroupByDbStoreId(uint32 storageId) const
 
 uint32 GroupMgr::GenerateGroupId()
 {
+    std::lock_guard<std::mutex> guard(_lock);
     if (NextGroupId >= 0xFFFFFFFE)
     {
         SF_LOG_ERROR("misc", "Group guid overflow!! Can't continue, shutting down server. ");
@@ -76,6 +81,7 @@ uint32 GroupMgr::GenerateGroupId()
 
 Group* GroupMgr::GetGroupByGUID(uint32 groupId) const
 {
+    std::lock_guard<std::mutex> guard(_lock);
     GroupContainer::const_iterator itr = GroupStore.find(groupId);
     if (itr != GroupStore.end())
         return itr->second;
@@ -85,11 +91,13 @@ Group* GroupMgr::GetGroupByGUID(uint32 groupId) const
 
 void GroupMgr::AddGroup(Group* group)
 {
+    std::lock_guard<std::mutex> guard(_lock);
     GroupStore[group->GetLowGUID()] = group;
 }
 
 void GroupMgr::RemoveGroup(Group* group)
 {
+    std::lock_guard<std::mutex> guard(_lock);
     GroupStore.erase(group->GetLowGUID());
 }
 

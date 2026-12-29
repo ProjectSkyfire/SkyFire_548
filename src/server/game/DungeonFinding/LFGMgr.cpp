@@ -174,6 +174,8 @@ namespace lfg
 
     void LFGMgr::_LoadFromDB(Field* fields, uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (!fields)
             return;
 
@@ -411,6 +413,8 @@ namespace lfg
 
     void LFGMgr::Update(uint32 diff)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (!isOptionEnabled(LFG_OPTION_ENABLE_DUNGEON_FINDER | LFG_OPTION_ENABLE_RAID_BROWSER))
             return;
 
@@ -529,6 +533,8 @@ namespace lfg
     */
     void LFGMgr::JoinLfg(Player* player, uint8 roles, LfgDungeonSet& dungeons, const std::string& comment)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (!player || !player->GetSession() || dungeons.empty())
             return;
 
@@ -788,6 +794,8 @@ namespace lfg
     */
     void LFGMgr::LeaveLfg(uint64 guid, bool disconnected)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         uint64 gguid = IS_GROUP_GUID(guid) ? guid : GetGroup(guid);
 
         SF_LOG_DEBUG("lfg.leave", "%u left (%s)", GUID_LOPART(guid), guid == gguid ? "group" : "player");
@@ -861,6 +869,8 @@ namespace lfg
 
     void LFGMgr::LeaveSoloLfg(uint64 guid, uint32 queueId, bool disconnected)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         SF_LOG_DEBUG("lfg.leave", "Player: %u left queue.", GUID_LOPART(guid));
 
         LfgState state = GetState(guid);
@@ -934,6 +944,8 @@ namespace lfg
     */
     void LFGMgr::UpdateRoleCheck(uint64 gguid, uint64 guid /* = 0 */, uint8 roles /* = PLAYER_ROLE_NONE */)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (!gguid)
             return;
 
@@ -1392,6 +1404,8 @@ namespace lfg
 
     uint32 LFGMgr::AddProposal(LfgProposal& proposal)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         proposal.id = ++m_lfgProposalId;
         ProposalsStore[m_lfgProposalId] = proposal;
         return m_lfgProposalId;
@@ -1399,6 +1413,8 @@ namespace lfg
 
     uint32 LFGMgr::GetActiveProposalIdForPlayer(uint64 guid) const
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         for (LfgProposalContainer::const_iterator it = ProposalsStore.begin(); it != ProposalsStore.end(); ++it)
         {
             if (it->second.state != LFG_PROPOSAL_INITIATING)
@@ -1413,6 +1429,8 @@ namespace lfg
 
     uint8 LFGMgr::GetRoleCheckRoles(uint64 gguid, uint64 playerGuid) const
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         LfgRoleCheckContainer::const_iterator it = RoleChecksStore.find(gguid);
         if (it == RoleChecksStore.end())
             return PLAYER_ROLE_NONE;
@@ -1433,6 +1451,8 @@ namespace lfg
     */
     void LFGMgr::UpdateProposal(uint32 proposalId, uint64 guid, bool accept)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         // Check if the proposal exists
         LfgProposalContainer::iterator itProposal = ProposalsStore.find(proposalId);
         if (itProposal == ProposalsStore.end())
@@ -1796,6 +1816,8 @@ namespace lfg
     */
     void LFGMgr::InitBoot(uint64 gguid, uint64 kicker, uint64 victim, std::string const& reason)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         LfgGroupDataContainer::const_iterator groupData = GroupsStore.find(gguid);
         if (groupData == GroupsStore.end())
             return;
@@ -1847,6 +1869,8 @@ namespace lfg
     */
     void LFGMgr::UpdateBoot(uint64 guid, bool accept)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         uint64 gguid = GetGroup(guid);
         if (!gguid)
             return;
@@ -1932,6 +1956,8 @@ namespace lfg
 
     void LFGMgr::CancelBootForVictim(uint64 gguid, uint64 victim)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         LfgPlayerBootContainer::iterator itBoot = BootsStore.find(gguid);
         if (itBoot == BootsStore.end() || itBoot->second.victim != victim)
             return;
@@ -1949,6 +1975,8 @@ namespace lfg
     */
     void LFGMgr::TeleportPlayer(Player* player, bool out, bool fromOpcode /*= false*/, bool forceChangeInstance /*= false*/)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         LFGDungeonData const* dungeon = NULL;
         Group* group = player->GetGroup();
 
@@ -2115,6 +2143,8 @@ namespace lfg
 
     void LFGMgr::TeleportDungeonGroupOut(Group* group)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (!group || !group->isLFGGroup())
             return;
 
@@ -2155,6 +2185,8 @@ namespace lfg
     */
     void LFGMgr::FinishDungeon(uint64 gguid, const uint32 dungeonId)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         uint32 gDungeonId = GetDungeon(gguid);
         if (gDungeonId != dungeonId)
         {
@@ -2270,7 +2302,12 @@ namespace lfg
     {
         LFGDungeonData const* dungeon = GetLFGDungeon(randomdungeon);
         uint32 group = dungeon ? dungeon->group : 0;
-        return CachedDungeonMapStore[group];
+        LfgCachedDungeonContainer::const_iterator itr = CachedDungeonMapStore.find(group);
+        if (itr != CachedDungeonMapStore.end())
+            return itr->second;
+
+        static LfgDungeonSet const noDungeons;
+        return noDungeons;
     }
 
     /**
@@ -2322,17 +2359,40 @@ namespace lfg
         return dungeon && IsFlexibleRaidData(*dungeon);
     }
 
+    // Getters must not insert: another thread may be reading the same map.
+    LfgPlayerData const& LFGMgr::FindPlayerData(uint64 guid) const
+    {
+        LfgPlayerDataContainer::const_iterator itr = PlayersStore.find(guid);
+        if (itr != PlayersStore.end())
+            return itr->second;
+
+        static LfgPlayerData const noData;
+        return noData;
+    }
+
+    LfgGroupData const& LFGMgr::FindGroupData(uint64 guid) const
+    {
+        LfgGroupDataContainer::const_iterator itr = GroupsStore.find(guid);
+        if (itr != GroupsStore.end())
+            return itr->second;
+
+        static LfgGroupData const noData;
+        return noData;
+    }
+
     LfgState LFGMgr::GetState(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         LfgState state;
         if (IS_GROUP_GUID(guid))
         {
-            state = GroupsStore[guid].GetState();
+            state = FindGroupData(guid).GetState();
             SF_LOG_TRACE("lfg.data.group.state.get", "Group: %u, State: %u", GUID_LOPART(guid), state);
         }
         else
         {
-            state = PlayersStore[guid].GetState();
+            state = FindPlayerData(guid).GetState();
             SF_LOG_TRACE("lfg.data.player.state.get", "Player: %u, State: %u", GUID_LOPART(guid), state);
         }
         return state;
@@ -2340,15 +2400,17 @@ namespace lfg
 
     LfgState LFGMgr::GetOldState(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         LfgState state;
         if (IS_GROUP_GUID(guid))
         {
-            state = GroupsStore[guid].GetOldState();
+            state = FindGroupData(guid).GetOldState();
             SF_LOG_TRACE("lfg.data.group.oldstate.get", "Group: %u, Old state: %u", GUID_LOPART(guid), state);
         }
         else
         {
-            state = PlayersStore[guid].GetOldState();
+            state = FindPlayerData(guid).GetOldState();
             SF_LOG_TRACE("lfg.data.player.oldstate.get", "Player: %u, Old state: %u", GUID_LOPART(guid), state);
         }
         return state;
@@ -2356,14 +2418,18 @@ namespace lfg
 
     uint32 LFGMgr::GetDungeon(uint64 guid, bool asId /*= true */)
     {
-        uint32 dungeon = GroupsStore[guid].GetDungeon(asId);
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        uint32 dungeon = FindGroupData(guid).GetDungeon(asId);
         SF_LOG_TRACE("lfg.data.group.dungeon.get", "Group: %u, asId: %u, Dungeon: %u", GUID_LOPART(guid), asId, dungeon);
         return dungeon;
     }
 
     uint32 LFGMgr::GetDungeonMapId(uint64 guid)
     {
-        uint32 dungeonId = GroupsStore[guid].GetDungeon(true);
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        uint32 dungeonId = FindGroupData(guid).GetDungeon(true);
         uint32 mapId = 0;
         if (dungeonId)
             if (LFGDungeonData const* dungeon = GetLFGDungeon(dungeonId))
@@ -2375,22 +2441,26 @@ namespace lfg
 
     uint8 LFGMgr::GetRoles(uint64 guid)
     {
-        uint8 roles = PlayersStore[guid].GetRoles();
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        uint8 roles = FindPlayerData(guid).GetRoles();
         SF_LOG_TRACE("lfg.data.player.role.get", "Player: %u, Role: %u", GUID_LOPART(guid), roles);
         return roles;
     }
 
     uint8 LFGMgr::GetActiveQueueId(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         uint8 queueId = 0;
         if (IS_GROUP_GUID(guid))
         {
-            queueId = GroupsStore[guid].GetActiveQueueId();
+            queueId = FindGroupData(guid).GetActiveQueueId();
             SF_LOG_TRACE("lfg.data.group.queue.active.get", "Group: %u, QueueId: %u", GUID_LOPART(guid), queueId);
         }
         else
         {
-            queueId = PlayersStore[guid].GetActiveQueueId();
+            queueId = FindPlayerData(guid).GetActiveQueueId();
             SF_LOG_TRACE("lfg.data.player.queue.active.get", "Player: %u, QueueId: %u", GUID_LOPART(guid), queueId);
         }
 
@@ -2399,7 +2469,9 @@ namespace lfg
 
     bool LFGMgr::IsVoteKickActive(uint64 guid)
     {
-        bool active = GroupsStore[guid].IsVoteKickActive();
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        bool active = FindGroupData(guid).IsVoteKickActive();
         SF_LOG_TRACE("lfg.data.group.votekick.get", "Group: %u, Active: %d", GUID_LOPART(guid), active);
         return active;
     }
@@ -2411,16 +2483,22 @@ namespace lfg
         data.SetVoteKick(active);
     }
 
-    const std::string& LFGMgr::GetComment(uint64 guid)
+    std::string LFGMgr::GetComment(uint64 guid)
     {
-        SF_LOG_TRACE("lfg.data.player.comment.get", "Player: %u, Comment: %s", GUID_LOPART(guid), PlayersStore[guid].GetComment().c_str());
-        return PlayersStore[guid].GetComment();
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        std::string const& comment = FindPlayerData(guid).GetComment();
+        SF_LOG_TRACE("lfg.data.player.comment.get", "Player: %u, Comment: %s", GUID_LOPART(guid), comment.c_str());
+        return comment;
     }
 
-    LfgDungeonSet const& LFGMgr::GetSelectedDungeons(uint64 guid)
+    LfgDungeonSet LFGMgr::GetSelectedDungeons(uint64 guid)
     {
-        SF_LOG_TRACE("lfg.data.player.dungeons.selected.get", "Player: %u, Selected Dungeons: %s", GUID_LOPART(guid), ConcatenateDungeons(PlayersStore[guid].GetSelectedDungeons()).c_str());
-        return PlayersStore[guid].GetSelectedDungeons();
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        LfgDungeonSet const& dungeons = FindPlayerData(guid).GetSelectedDungeons();
+        SF_LOG_TRACE("lfg.data.player.dungeons.selected.get", "Player: %u, Selected Dungeons: %s", GUID_LOPART(guid), ConcatenateDungeons(dungeons).c_str());
+        return dungeons;
     }
 
     LfgLockMap const LFGMgr::GetLockedDungeons(uint64 guid)
@@ -2509,7 +2587,9 @@ namespace lfg
 
     uint8 LFGMgr::GetKicksLeft(uint64 guid)
     {
-        uint8 kicks = GroupsStore[guid].GetKicksLeft();
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        uint8 kicks = FindGroupData(guid).GetKicksLeft();
         SF_LOG_TRACE("lfg.data.group.kickleft.get", "Group: %u, Kicks left: %u", GUID_LOPART(guid), kicks);
         return kicks;
     }
@@ -2623,6 +2703,8 @@ namespace lfg
 
     void LFGMgr::ClearDungeonGroupState(uint64 guid, uint32 dbGuid, char const* debugMsg, bool sendUpdate)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         ClearGroupQueueState(guid, debugMsg, sendUpdate);
 
         if (!dbGuid)
@@ -2649,6 +2731,8 @@ namespace lfg
 
     void LFGMgr::PrepareNewGroupDungeon(uint64 groupGuid, uint32 dungeonEntry, uint8 queueId)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         SetActiveQueueId(groupGuid, queueId);
         SetDungeon(groupGuid, dungeonEntry);
         SetState(groupGuid, LFG_STATE_DUNGEON);
@@ -2662,12 +2746,16 @@ namespace lfg
 
     void LFGMgr::SetRoles(uint64 guid, uint8 roles)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         SF_LOG_TRACE("lfg.data.player.role.set", "Player: %u, Roles: %u", GUID_LOPART(guid), roles);
         PlayersStore[guid].SetRoles(roles);
     }
 
     void LFGMgr::SetComment(uint64 guid, std::string const& comment)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         SF_LOG_TRACE("lfg.data.player.comment.set", "Player: %u, Comment: %s", GUID_LOPART(guid), comment.c_str());
         PlayersStore[guid].SetComment(comment);
     }
@@ -2694,6 +2782,8 @@ namespace lfg
 
     void LFGMgr::RemoveGroupData(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         SF_LOG_TRACE("lfg.data.group.remove", "Group: %u", GUID_LOPART(guid));
         LfgGroupDataContainer::iterator it = GroupsStore.find(guid);
         if (it == GroupsStore.end())
@@ -2758,28 +2848,36 @@ namespace lfg
 
     uint8 LFGMgr::GetTeam(uint64 guid)
     {
-        uint8 team = PlayersStore[guid].GetTeam();
+        uint8 team = FindPlayerData(guid).GetTeam();
         SF_LOG_TRACE("lfg.data.player.team.get", "Player: %u, Team: %u", GUID_LOPART(guid), team);
         return team;
     }
 
     uint8 LFGMgr::RemovePlayerFromGroup(uint64 gguid, uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         return GroupsStore[gguid].RemovePlayer(guid);
     }
 
     void LFGMgr::AddPlayerToGroup(uint64 gguid, uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         GroupsStore[gguid].AddPlayer(guid);
     }
 
     void LFGMgr::SetLeader(uint64 gguid, uint64 leader)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         GroupsStore[gguid].SetLeader(leader);
     }
 
     void LFGMgr::SetTeam(uint64 guid, uint8 team)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (sWorld->GetBoolConfig(WorldBoolConfigs::CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP))
             team = 0;
 
@@ -2788,27 +2886,35 @@ namespace lfg
 
     uint64 LFGMgr::GetGroup(uint64 guid)
     {
-        return PlayersStore[guid].GetGroup();
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        return FindPlayerData(guid).GetGroup();
     }
 
     void LFGMgr::SetGroup(uint64 guid, uint64 group)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         PlayersStore[guid].SetGroup(group);
     }
 
     LfgGuidSet const& LFGMgr::GetPlayers(uint64 guid)
     {
-        return GroupsStore[guid].GetPlayers();
+        return FindGroupData(guid).GetPlayers();
     }
 
     uint8 LFGMgr::GetPlayerCount(uint64 guid)
     {
-        return GroupsStore[guid].GetPlayerCount();
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        return FindGroupData(guid).GetPlayerCount();
     }
 
     uint64 LFGMgr::GetLeader(uint64 guid)
     {
-        return GroupsStore[guid].GetLeader();
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        return FindGroupData(guid).GetLeader();
     }
 
     bool LFGMgr::HasIgnore(uint64 guid1, uint64 guid2)
@@ -2866,14 +2972,18 @@ namespace lfg
 
     bool LFGMgr::IsLfgGroup(uint64 guid)
     {
-        return guid && IS_GROUP_GUID(guid) && GroupsStore[guid].IsLfgGroup();
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
+        return guid && IS_GROUP_GUID(guid) && FindGroupData(guid).IsLfgGroup();
     }
 
     uint8 LFGMgr::GetQueueId(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (IS_GROUP_GUID(guid))
         {
-            LfgGroupData const& groupData = GroupsStore[guid];
+            LfgGroupData const& groupData = FindGroupData(guid);
             if (groupData.GetQueues().find(groupData.GetActiveQueueId()) != groupData.GetQueues().end())
                 return groupData.GetActiveQueueId();
 
@@ -2883,7 +2993,7 @@ namespace lfg
                 return GetQueueId(pguid);
         }
 
-        LfgPlayerData const& playerData = PlayersStore[guid];
+        LfgPlayerData const& playerData = FindPlayerData(guid);
         if (playerData.GetQueues().find(playerData.GetActiveQueueId()) != playerData.GetQueues().end())
             return playerData.GetActiveQueueId();
 
@@ -2898,6 +3008,8 @@ namespace lfg
 
     bool LFGMgr::AllQueued(LfgGuidList const& check)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (check.empty())
             return false;
 
@@ -2916,6 +3028,8 @@ namespace lfg
 
     time_t LFGMgr::GetQueueJoinTime(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         uint8 queueId = GetQueueId(guid);
         LfgQueueContainer::const_iterator itr = QueuesStore.find(queueId);
         uint64 queueGuid = guid;
@@ -2939,6 +3053,8 @@ namespace lfg
 
     void LFGMgr::SetQueueTicketTime(uint64 guid, time_t ticketTime)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (IS_GROUP_GUID(guid))
             GroupsStore[guid].SetTicketTime(ticketTime);
         else
@@ -2947,15 +3063,19 @@ namespace lfg
 
     time_t LFGMgr::GetQueueTicketTime(uint64 guid)
     {
-        if (IS_GROUP_GUID(guid))
-            return GroupsStore[guid].GetTicketTime();
+        std::lock_guard<std::recursive_mutex> guard(_lock);
 
-        return PlayersStore[guid].GetTicketTime();
+        if (IS_GROUP_GUID(guid))
+            return FindGroupData(guid).GetTicketTime();
+
+        return FindPlayerData(guid).GetTicketTime();
     }
 
     // Only for debugging purposes
     void LFGMgr::Clean()
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         SF_LOG_INFO("lfg", "Clearing all Dungeon Finder runtime state: queues=%u players=%u groups=%u roleChecks=%u proposals=%u boots=%u",
             uint32(QueuesStore.size()), uint32(PlayersStore.size()), uint32(GroupsStore.size()),
             uint32(RoleChecksStore.size()), uint32(ProposalsStore.size()), uint32(BootsStore.size()));
@@ -2985,9 +3105,11 @@ namespace lfg
 
     LfgUpdateData LFGMgr::GetLfgStatus(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         RestoreActiveQueue(guid);
 
-        LfgPlayerData& playerData = PlayersStore[guid];
+        LfgPlayerData const& playerData = FindPlayerData(guid);
         if (uint64 gguid = GetGroup(guid))
         {
             if (!sGroupMgr->GetGroupByGUID(GUID_LOPART(gguid)))
@@ -3017,6 +3139,8 @@ namespace lfg
 
     bool LFGMgr::SendActiveProposal(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (!guid)
             return false;
 
@@ -3035,12 +3159,18 @@ namespace lfg
 
     bool LFGMgr::RestoreActiveQueue(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (!guid)
             return false;
 
         if (IS_GROUP_GUID(guid))
         {
-            LfgGroupData& groupData = GroupsStore[guid];
+            LfgGroupDataContainer::iterator itGroup = GroupsStore.find(guid);
+            if (itGroup == GroupsStore.end())
+                return false;
+
+            LfgGroupData& groupData = itGroup->second;
             uint8 activeQueueId = groupData.GetActiveQueueId();
             LfgGroupQueueDataContainer const& queues = groupData.GetQueues();
             LfgGroupQueueDataContainer::const_iterator activeItr = queues.find(activeQueueId);
@@ -3059,7 +3189,11 @@ namespace lfg
             return false;
         }
 
-        LfgPlayerData& playerData = PlayersStore[guid];
+        LfgPlayerDataContainer::iterator itPlayer = PlayersStore.find(guid);
+        if (itPlayer == PlayersStore.end())
+            return false;
+
+        LfgPlayerData& playerData = itPlayer->second;
         uint8 activeQueueId = playerData.GetActiveQueueId();
         LfgPlayerQueueDataContainer const& queues = playerData.GetQueues();
         LfgPlayerQueueDataContainer::const_iterator activeItr = queues.find(activeQueueId);
@@ -3096,6 +3230,8 @@ namespace lfg
 
     std::string LFGMgr::DumpQueueInfo(bool full)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         uint32 size = uint32(QueuesStore.size());
         std::ostringstream o;
 
@@ -3157,6 +3293,8 @@ namespace lfg
 
     std::string LFGMgr::DumpPlayerInfo(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         std::ostringstream o;
         LfgPlayerDataContainer::const_iterator itr = PlayersStore.find(guid);
         if (itr == PlayersStore.end())
@@ -3210,6 +3348,8 @@ namespace lfg
 
     std::string LFGMgr::DumpGroupInfo(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         std::ostringstream o;
         LfgGroupDataContainer::const_iterator itr = GroupsStore.find(guid);
         if (itr == GroupsStore.end())
@@ -3259,6 +3399,8 @@ namespace lfg
 
     void LFGMgr::SetupGroupMember(uint64 guid, uint64 gguid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         // Keep a random or seasonal selection: it is the only record that the player queued
         // randomly at all, and FinishDungeon() reads it back to decide whether a reward is owed.
         // Anything else still collapses to the dungeon the group is in.
@@ -3284,6 +3426,8 @@ namespace lfg
 
     bool LFGMgr::selectedRandomLfgDungeon(uint64 guid)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (GetState(guid) != LFG_STATE_NONE)
         {
             LfgDungeonSet const& dungeons = GetSelectedDungeons(guid);
@@ -3300,6 +3444,8 @@ namespace lfg
 
     bool LFGMgr::inLfgDungeonMap(uint64 guid, uint32 map, DifficultyID difficulty)
     {
+        std::lock_guard<std::recursive_mutex> guard(_lock);
+
         if (IS_GROUP_GUID(guid))
         {
             if (uint32 dungeonId = GetDungeon(guid, true))

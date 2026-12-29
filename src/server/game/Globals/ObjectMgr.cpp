@@ -6321,6 +6321,7 @@ void ObjectMgr::SetHighestGuids()
 
 uint32 ObjectMgr::GenerateAuctionID()
 {
+    std::lock_guard<std::mutex> guard(_idLock);
     if (_auctionId >= 0xFFFFFFFE)
     {
         SF_LOG_ERROR("misc", "Auctions ids overflow!! Can't continue, shutting down server. ");
@@ -6331,6 +6332,7 @@ uint32 ObjectMgr::GenerateAuctionID()
 
 uint64 ObjectMgr::GenerateEquipmentSetGuid()
 {
+    std::lock_guard<std::mutex> guard(_idLock);
     if (_equipmentSetGuid >= uint64(0xFFFFFFFFFFFFFFFELL))
     {
         SF_LOG_ERROR("misc", "EquipmentSet guid overflow!! Can't continue, shutting down server. ");
@@ -6341,6 +6343,7 @@ uint64 ObjectMgr::GenerateEquipmentSetGuid()
 
 uint32 ObjectMgr::GenerateMailID()
 {
+    std::lock_guard<std::mutex> guard(_idLock);
     if (_mailId >= 0xFFFFFFFE)
     {
         SF_LOG_ERROR("misc", "Mail ids overflow!! Can't continue, shutting down server. ");
@@ -6351,6 +6354,7 @@ uint32 ObjectMgr::GenerateMailID()
 
 uint32 ObjectMgr::GenerateLowGuid(HighGuid guidhigh)
 {
+    std::lock_guard<std::mutex> guard(_idLock);
     switch (guidhigh)
     {
         case HIGHGUID_ITEM:
@@ -6794,6 +6798,7 @@ std::string ObjectMgr::GeneratePetName(uint32 entry)
 
 uint32 ObjectMgr::GeneratePetNumber()
 {
+    std::lock_guard<std::mutex> guard(_idLock);
     if (_hiPetNumber >= 0xFFFFFFFE)
     {
         SF_LOG_ERROR("misc", "_hiPetNumber Id overflow!! Can't continue, shutting down server. ");
@@ -6804,6 +6809,7 @@ uint32 ObjectMgr::GeneratePetNumber()
 
 uint64 ObjectMgr::GenerateVoidStorageItemId()
 {
+    std::lock_guard<std::mutex> guard(_idLock);
     if (_voidItemId >= uint64(0xFFFFFFFFFFFFFFFELL))
     {
         SF_LOG_ERROR("misc", "VoidStorageItem Id overflow!! Can't continue, shutting down server. ");
@@ -9554,6 +9560,7 @@ void ObjectMgr::LoadBattlePetItemToSpeciesData()
 
 uint64 ObjectMgr::BattlePetGetNewId()
 {
+    std::lock_guard<std::mutex> guard(_idLock);
     ASSERT(m_battlePetId < 0xFFFFFFFE && "Battle Pet id overflow!");
     return m_battlePetId++;
 }

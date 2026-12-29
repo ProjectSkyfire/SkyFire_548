@@ -138,6 +138,8 @@ private:
     MapMapType i_maps;
     IntervalTimer i_timer;
 
+    // Instances are made and freed from every map update thread.
+    std::mutex _instanceIdLock;
     InstanceIds _instanceIds;
     uint32 _nextInstanceId;
     MapUpdater m_updater;

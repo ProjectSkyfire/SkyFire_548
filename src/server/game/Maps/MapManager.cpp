@@ -406,12 +406,16 @@ void MapManager::InitInstanceIds()
 
 void MapManager::RegisterInstanceId(uint32 instanceId)
 {
+    std::lock_guard<std::mutex> guard(_instanceIdLock);
+
     // Allocation and sizing was done in InitInstanceIds()
     _instanceIds[instanceId] = true;
 }
 
 uint32 MapManager::GenerateInstanceId()
 {
+    std::lock_guard<std::mutex> guard(_instanceIdLock);
+
     uint32 newInstanceId = _nextInstanceId;
 
     // Find the lowest available id starting from the current NextInstanceId (which should be the lowest according to the logic in FreeInstanceId()
@@ -449,9 +453,11 @@ uint32 MapManager::GenerateInstanceId()
 
 void MapManager::FreeInstanceId(uint32 instanceId)
 {
+    std::lock_guard<std::mutex> guard(_instanceIdLock);
+
     // If freed instance id is lower than the next id available for new instances, use the freed one instead
     if (instanceId < _nextInstanceId)
-        SetNextInstanceId(instanceId);
+        _nextInstanceId = instanceId;
 
     _instanceIds[instanceId] = false;
 }

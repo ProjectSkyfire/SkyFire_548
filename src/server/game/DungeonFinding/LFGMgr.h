@@ -14,6 +14,8 @@
 #include "LFGQueue.h"
 #include "Platform/Singleton.h"
 
+#include <mutex>
+
 class Group;
 class Player;
 class Quest;
@@ -319,7 +321,7 @@ namespace lfg
         /// Check if given guid applied for given map and difficulty. Used to know
         bool inLfgDungeonMap(uint64 guid, uint32 map, DifficultyID difficulty);
         /// Get selected dungeons
-        LfgDungeonSet const& GetSelectedDungeons(uint64 guid);
+        LfgDungeonSet GetSelectedDungeons(uint64 guid);
         /// Get current lfg state
         LfgState GetState(uint64 guid);
         /// Get current dungeon
@@ -357,7 +359,7 @@ namespace lfg
         /// Get active LFG queue id
         uint8 GetActiveQueueId(uint64 guid);
         /// Get current player comment (used for LFR)
-        std::string const& GetComment(uint64 gguid);
+        std::string GetComment(uint64 gguid);
         /// Gets current lfg options
         uint32 GetOptions();
         /// Sets new lfg options
@@ -518,6 +520,12 @@ namespace lfg
         void SendLfgUpdateProposal(uint64 guid, LfgProposal const& proposal);
 
         LfgGuidSet const& GetPlayers(uint64 guid);
+        LfgPlayerData const& FindPlayerData(uint64 guid) const;
+        LfgGroupData const& FindGroupData(uint64 guid) const;
+
+        // Map update threads reach the finder through the group hooks and the
+        // instance scripts. Recursive: the hooks and the queue call back in.
+        mutable std::recursive_mutex _lock;
 
         // General variables
         uint32 m_QueueTimer;                               ///< used to check interval of update

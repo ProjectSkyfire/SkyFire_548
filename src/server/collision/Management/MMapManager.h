@@ -14,6 +14,7 @@
 #include <string>
 #include <unordered_map>
 #include <set>
+#include <mutex>
 
 // move map related classes
 namespace MMAP
@@ -101,14 +102,18 @@ namespace MMAP
         uint32 getLoadedTilesCount() const { return loadedTiles; }
         uint32 getLoadedMapsCount() const { return loadedMMaps.size(); }
 
-        void LoadPhaseTiles(uint32 mapId, int32 x, int32 y);
-        void UnloadPhaseTile(uint32 mapId, int32 x, int32 y);
+        // The caller holds the lock (MMapData::GetNavMesh runs inside GetNavMesh).
         PhaseTileContainer GetPhaseTileContainer(uint32 mapId) { return _phaseTiles[mapId]; }
 
     private:
+        void LoadPhaseTiles(uint32 mapId, int32 x, int32 y);
+        void UnloadPhaseTile(uint32 mapId, int32 x, int32 y);
+
         bool loadMapData(uint32 mapId);
         uint32 packTileID(int32 x, int32 y);
 
+        // Map update threads load, unload and swap tiles of the shared navmeshes at the same time.
+        std::mutex _lock;
         MMapDataSet loadedMMaps;
         uint32 loadedTiles;
 

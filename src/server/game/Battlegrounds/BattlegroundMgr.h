@@ -11,6 +11,7 @@
 #include "Common.h"
 #include "DBCEnums.h"
 #include "Platform/Singleton.h"
+#include <mutex>
 
 typedef std::map<uint32, Battleground*> BattlegroundContainer;
 typedef std::set<uint32> BattlegroundClientIdsContainer;
@@ -147,6 +148,7 @@ private:
     typedef std::map<BattlegroundTypeId, uint8> BattlegroundSelectionWeightMap; // TypeId and its selectionWeight
     BattlegroundSelectionWeightMap m_ArenaSelectionWeights;
     BattlegroundSelectionWeightMap m_BGSelectionWeights;
+    std::mutex m_QueueUpdateLock;
     std::vector<ScheduledQueueUpdate> m_QueueUpdateScheduler;
     uint32 m_NextRatedArenaUpdate;
     bool   m_ArenaTesting;

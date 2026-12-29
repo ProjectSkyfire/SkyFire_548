@@ -10,6 +10,7 @@
 #include "Dynamic/UnorderedMap.h"
 #include "Define.h"
 #include <mutex>
+#include <shared_mutex>
 
 //===========================================================
 
@@ -61,6 +62,8 @@ namespace VMAP
             InstanceTreeMap iInstanceMapTrees;
             // Mutex for iLoadedModelFiles
             std::mutex LoadedModelFilesLock;
+            // Map update threads load and unload tiles while others run line of sight and height queries
+            mutable std::shared_mutex iTreeLock;
 
             bool _loadMap(uint32 mapId, const std::string& basePath, uint32 tileX, uint32 tileY);
             /* void _unloadMap(uint32 pMapId, uint32 x, uint32 y); */
