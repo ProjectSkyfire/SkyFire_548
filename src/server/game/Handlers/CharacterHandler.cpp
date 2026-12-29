@@ -2643,8 +2643,58 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
 
     Field* fields = result->Fetch();
     uint32 at_loginFlags = fields[0].GetUInt16();
-    char const* knownTitlesStr = fields[1].GetCString();
+    std::string knownTitlesStr = fields[1].GetString();
     uint32 used_loginFlag = isFactionChange ? AT_LOGIN_CHANGE_FACTION : AT_LOGIN_CHANGE_RACE;
+
+    TeamId oldTeam = TEAM_ALLIANCE;
+    switch (oldRace)
+    {
+        case RACE_ORC:
+        case RACE_TAUREN:
+        case RACE_UNDEAD_PLAYER:
+        case RACE_TROLL:
+        case RACE_BLOODELF:
+        case RACE_GOBLIN:
+        case RACE_PANDAREN_HORDE:
+            oldTeam = TEAM_HORDE;
+            break;
+        default:
+            break;
+    }
+
+    TeamId team = TEAM_ALLIANCE;
+
+    // Search each faction is targeted
+    switch (race)
+    {
+        case RACE_ORC:
+        case RACE_TAUREN:
+        case RACE_UNDEAD_PLAYER:
+        case RACE_TROLL:
+        case RACE_BLOODELF:
+        case RACE_GOBLIN:
+        case RACE_PANDAREN_HORDE:
+            team = TEAM_HORDE;
+            break;
+        default:
+            break;
+    }
+
+    // A neutral Pandaren has not chosen a faction yet, so there is no side to change from
+    if (oldRace == RACE_PANDAREN_NEUTRAL)
+    {
+        WorldPacket data(SMSG_CHAR_FACTION_CHANGE, 1);
+        data << uint8(ResponseCodes::CHAR_CREATE_ERROR);
+        SendPacket(&data);
+        return;
+    }
+
+    // The client always sends the neutral race for any Pandaren, so the faction decides which one is meant
+    if (race == RACE_PANDAREN_NEUTRAL)
+    {
+        team = isFactionChange ? (oldTeam == TEAM_ALLIANCE ? TEAM_HORDE : TEAM_ALLIANCE) : oldTeam;
+        race = team == TEAM_HORDE ? RACE_PANDAREN_HORDE : RACE_PANDAREN_ALLIANCE;
+    }
 
     if (!sObjectMgr->GetPlayerInfo(race, playerClass))
     {
@@ -2732,23 +2782,6 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
 
     if (oldRace != race)
     {
-        TeamId team = TEAM_ALLIANCE;
-
-        // Search each faction is targeted
-        switch (race)
-        {
-            case RACE_ORC:
-            case RACE_TAUREN:
-            case RACE_UNDEAD_PLAYER:
-            case RACE_TROLL:
-            case RACE_BLOODELF:
-            case RACE_GOBLIN:
-                team = TEAM_HORDE;
-                break;
-            default:
-                break;
-        }
-
         // Switch Languages
         // delete all languages first
         stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHAR_SKILL_LANGUAGES);
@@ -2807,6 +2840,12 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
                     break;
                 case RACE_PANDAREN_NEUTRAL:
                     stmt->setUInt16(1, 905);
+                    break;
+                case RACE_PANDAREN_ALLIANCE:
+                    stmt->setUInt16(1, 906);
+                    break;
+                case RACE_PANDAREN_HORDE:
+                    stmt->setUInt16(1, 907);
                     break;
             }
 
@@ -2980,18 +3019,23 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
 
             // Disable all old-faction specific quests
             {
+                uint32 newRaceMask = (team == TEAM_ALLIANCE) ? RACEMASK_ALLIANCE : RACEMASK_HORDE;
+                std::ostringstream disabledQuests;
                 ObjectMgr::QuestMap const& questTemplates = sObjectMgr->GetQuestTemplates();
                 for (ObjectMgr::QuestMap::const_iterator iter = questTemplates.begin(); iter != questTemplates.end(); ++iter)
                 {
                     Quest const* quest = iter->second;
-                    uint32 newRaceMask = (team == TEAM_ALLIANCE) ? RACEMASK_ALLIANCE : RACEMASK_HORDE;
-                    if (!(quest->GetRequiredRaces() & newRaceMask))
-                    {
-                        stmt = CharacterDatabase.GetPreparedStatement(CHAR_UPD_CHAR_QUESTSTATUS_REWARDED_ACTIVE_BY_QUEST);
-                        stmt->setUInt32(0, lowGuid);
-                        stmt->setUInt32(1, quest->GetQuestId());
-                        trans->Append(stmt);
-                    }
+                    if (quest->GetRequiredRaces() && !(quest->GetRequiredRaces() & newRaceMask))
+                        disabledQuests << quest->GetQuestId() << ',';
+                }
+
+                std::string questList = disabledQuests.str();
+                if (!questList.empty())
+                {
+                    questList.pop_back();
+                    std::ostringstream query;
+                    query << "UPDATE character_queststatus_rewarded SET active = 0 WHERE guid = " << lowGuid << " AND quest IN (" << questList << ')';
+                    trans->Append(query.str().c_str());
                 }
             }
 
@@ -3025,17 +3069,13 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
                 stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_CHAR_REP_BY_FACTION);
                 stmt->setUInt32(0, oldReputation);
                 stmt->setUInt32(1, lowGuid);
-                result = CharacterDatabase.Query(stmt);
+                PreparedQueryResult reputationResult = CharacterDatabase.Query(stmt);
 
-                if (!result)
-                {
-                    WorldPacket data(SMSG_CHAR_FACTION_CHANGE, 1);
-                    data << uint8(ResponseCodes::CHAR_CREATE_ERROR);
-                    SendPacket(&data);
-                    return;
-                }
+                // the character has no standing with this faction, nothing to convert
+                if (!reputationResult)
+                    continue;
 
-                fields = result->Fetch();
+                fields = reputationResult->Fetch();
                 int32 oldDBRep = fields[0].GetInt32();
                 FactionEntry const* factionEntry = sFactionStore.LookupEntry(oldReputation);
 
@@ -3063,16 +3103,14 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
             }
 
             // Title conversion
-            if (knownTitlesStr)
+            if (!knownTitlesStr.empty())
             {
                 const uint32 ktcount = KNOWN_TITLES_SIZE * 2;
-                uint32 knownTitles[ktcount];
+                uint32 knownTitles[ktcount] = { };
                 Tokenizer tokens(knownTitlesStr, ' ', ktcount);
 
-                if (tokens.size() != ktcount)
-                    return;
-
-                for (uint32 index = 0; index < ktcount; ++index)
+                // A short or long list is padded or cut; returning here left the change uncommitted and the client waiting
+                for (uint32 index = 0; index < ktcount && index < tokens.size(); ++index)
                     knownTitles[index] = atol(tokens[index]);
 
                 for (std::map<uint32, uint32>::const_iterator it = sObjectMgr->FactionChangeTitles.begin(); it != sObjectMgr->FactionChangeTitles.end(); ++it)
@@ -3082,6 +3120,8 @@ void WorldSession::HandleCharFactionOrRaceChange(WorldPacket& recvData)
 
                     CharTitlesEntry const* atitleInfo = sCharTitlesStore.LookupEntry(title_alliance);
                     CharTitlesEntry const* htitleInfo = sCharTitlesStore.LookupEntry(title_horde);
+                    if (!atitleInfo || !htitleInfo || atitleInfo->bit_index >= ktcount * 32 || htitleInfo->bit_index >= ktcount * 32)
+                        continue;
                     // new team
                     if (team == TEAM_ALLIANCE)
                     {
