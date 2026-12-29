@@ -1082,7 +1082,7 @@ void AuraEffect::UpdatePeriodic(Unit* caster)
 bool AuraEffect::IsPeriodicTickCrit(Unit* target, Unit const* caster) const
 {
     ASSERT(caster);
-    return caster->isSpellCrit(target, m_spellInfo, m_spellInfo->GetSchoolMask());
+    return caster->isSpellCrit(target, m_spellInfo, m_spellInfo->GetSchoolMask(), WeaponAttackType::BASE_ATTACK, true);
 }
 
 bool AuraEffect::IsAffectingSpell(SpellInfo const* spell) const
