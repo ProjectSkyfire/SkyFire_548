@@ -104,7 +104,7 @@ void Spell::EffectResurrect(SpellEffIndex effIndex)
     // check for spells that use different health and mana % on some resurrection
     if (m_spellInfo->AttributesEx8 & SPELL_ATTR8_COMBAT_RESURECTION_LIMIT)
     {
-        health = target->CountPctFromMaxHealth(m_spellInfo->Effects[EFFECT_1].BasePoints);
+        health = target->CountPctFromMaxHealth(CalculateDamage(EFFECT_1, target));
         mana = CalculatePct(target->GetMaxPower(POWER_MANA), m_spellInfo->Effects[EFFECT_0].BasePoints);
     }
     else

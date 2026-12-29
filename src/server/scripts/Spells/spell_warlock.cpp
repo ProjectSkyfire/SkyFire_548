@@ -34,6 +34,7 @@ enum WarlockSpells
 
     SPELL_WARLOCK_FEL_SYNERGY_HEAL                  = 54181,
 
+    SPELL_WARLOCK_GLYPH_OF_LIFE_TAP                 = 63320,
     SPELL_WARLOCK_LIFE_TAP_ENERGIZE                 = 31818,
 
     SPELL_WARLOCK_RAIN_OF_FIRE                      = 42223,
@@ -176,6 +177,8 @@ enum WarlockSpells
     SPELL_WARLOCK_GLYPH_OF_FEAR                     = 56244,
     SPELL_WARLOCK_GLYPH_OF_FEAR_EFFECT              = 130616,
     SPELL_WARLOCK_GLYPH_OF_HEALTHSTONE              = 56224,
+    SPELL_WARLOCK_GLYPH_OF_NIGHTMARES               = 56232,
+    SPELL_WARLOCK_GLYPH_OF_NIGHTMARES_WATER_WALK    = 143314,
     SPELL_WARLOCK_GLYPH_OF_SOUL_CONSUMPTION         = 58068,
     SPELL_WARLOCK_GLYPH_OF_SOULWELL                 = 58094,
     SPELL_WARLOCK_GLYPH_OF_SOULWELL_VISUAL          = 34145,
@@ -619,10 +622,13 @@ public:
             if (Unit* target = GetHitUnit())
             {
                 int32 damage = caster->CountPctFromMaxHealth(GetSpellInfo()->Effects[EFFECT_2].CalcValue());
-                int32 mana = CalculatePct(damage, GetSpellInfo()->Effects[EFFECT_1].CalcValue());
+                // The tooltip gives the mana as the same share of maximum health the spell costs
+                int32 mana = damage;
 
+                // Glyph of Life Tap: the health is not consumed, the spell absorbs healing instead
                 // Shouldn't Appear in Combat Log
-                target->ModifyHealth(-damage);
+                if (!caster->HasAura(SPELL_WARLOCK_GLYPH_OF_LIFE_TAP))
+                    target->ModifyHealth(-damage);
 
                 // Improved Life Tap mod
                 if (AuraEffect const* aurEff = caster->GetDummyAuraEffect(SPELLFAMILY_WARLOCK, WARLOCK_ICON_ID_IMPROVED_LIFE_TAP, 0))
@@ -634,6 +640,9 @@ public:
 
         SpellCastResult CheckCast()
         {
+            if (GetCaster()->HasAura(SPELL_WARLOCK_GLYPH_OF_LIFE_TAP))
+                return SpellCastResult::SPELL_CAST_OK;
+
             if (int32(GetCaster()->GetHealth()) > int32(GetCaster()->CountPctFromMaxHealth(GetSpellInfo()->Effects[EFFECT_2].CalcValue())))
                 return SpellCastResult::SPELL_CAST_OK;
             return SpellCastResult::SPELL_FAILED_FIZZLE;
@@ -939,6 +948,20 @@ public:
             return true;
         }
 
+        // The spell data gives a health cost of 4%, which the core does not read
+        SpellCastResult CheckHealth()
+        {
+            if (GetCaster()->GetHealth() <= GetCaster()->CountPctFromMaxHealth(4))
+                return SpellCastResult::SPELL_FAILED_CASTER_AURASTATE;
+
+            return SpellCastResult::SPELL_CAST_OK;
+        }
+
+        void HandleCast()
+        {
+            GetCaster()->ModifyHealth(-int32(GetCaster()->CountPctFromMaxHealth(4)));
+        }
+
         void HandleDummy(SpellEffIndex /*effIndex*/)
         {
             Unit* caster = GetCaster();
@@ -949,6 +972,8 @@ public:
 
         void Register() OVERRIDE
         {
+            OnCheckCast += SpellCheckCastFn(spell_warl_soulshatter_SpellScript::CheckHealth);
+            OnCast += SpellCastFn(spell_warl_soulshatter_SpellScript::HandleCast);
             OnEffectHitTarget += SpellEffectFn(spell_warl_soulshatter_SpellScript::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
         }
     };
@@ -1477,7 +1502,7 @@ public:
 
         void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
-            GetAura()->SetStackAmount(GetSpellInfo()->StackAmount);
+            GetAura()->SetStackAmount(GetAura()->CalcMaxStackAmount());
         }
 
         void Register() OVERRIDE
@@ -2701,6 +2726,10 @@ public:
         void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
             Unit* pet = GetTarget();
+            // The demon passive can also reach a player who knows a pet skill line; a player keeps the class power.
+            if (pet->GetTypeId() == TypeID::TYPEID_PLAYER)
+                return;
+
             pet->setPowerType(POWER_ENERGY);
             pet->SetPower(POWER_ENERGY, pet->GetCreatePowers(POWER_ENERGY));
         }
@@ -2835,6 +2864,8 @@ public:
     {
         PrepareAuraScript(spell_warl_drain_soul_AuraScript);
 
+        uint32 hitCounter = 0;
+
         // Below 20% health Drain Soul deals double damage and triggers the other damage over time effects
         void CalculateTick(AuraEffect const* /*aurEff*/, int32& damage)
         {
@@ -2844,6 +2875,14 @@ public:
 
         void HandleTick(AuraEffect const* /*aurEff*/)
         {
+            // One Soul Shard for every second damage tick
+            if (++hitCounter == 2)
+            {
+                hitCounter = 0;
+                if (Unit* caster = GetCaster())
+                    caster->CastSpell(caster, SPELL_WARLOCK_SOULSHARD, true);
+            }
+
             if (!GetTarget()->HasAuraState(AURA_STATE_HEALTHLESS_20_PERCENT))
                 return;
 
@@ -2856,7 +2895,8 @@ public:
             if (GetTargetApplication()->GetRemoveMode() != AURA_REMOVE_BY_DEATH)
                 return;
 
-            if (Unit* caster = GetCaster())
+            Unit* caster = GetCaster();
+            if (caster && caster->GetTypeId() == TypeID::TYPEID_PLAYER && caster->ToPlayer()->isHonorOrXPTarget(GetTarget()))
                 caster->CastSpell(caster, SPELL_WARLOCK_SOULSHARD_ENERGIZE, true);
         }
 
@@ -3972,6 +4012,41 @@ public:
     AuraScript* GetAuraScript() const OVERRIDE
     {
         return new spell_warl_glyph_of_soul_consumption_AuraScript();
+    }
+};
+
+// 5784 - Felsteed, 23161 - Dreadsteed, 148970 - Felsteed, 148972 - Dreadsteed
+class spell_warl_glyph_of_nightmares : public SpellScriptLoader
+{
+public:
+    spell_warl_glyph_of_nightmares() : SpellScriptLoader("spell_warl_glyph_of_nightmares") { }
+
+    class spell_warl_glyph_of_nightmares_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_warl_glyph_of_nightmares_AuraScript);
+
+        void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            Unit* target = GetTarget();
+            if (target->HasAura(SPELL_WARLOCK_GLYPH_OF_NIGHTMARES))
+                target->CastSpell(target, SPELL_WARLOCK_GLYPH_OF_NIGHTMARES_WATER_WALK, true);
+        }
+
+        void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
+        {
+            GetTarget()->RemoveAurasDueToSpell(SPELL_WARLOCK_GLYPH_OF_NIGHTMARES_WATER_WALK);
+        }
+
+        void Register() OVERRIDE
+        {
+            AfterEffectApply += AuraEffectApplyFn(spell_warl_glyph_of_nightmares_AuraScript::HandleApply, EFFECT_0, SPELL_AURA_MOUNTED, AURA_EFFECT_HANDLE_REAL);
+            AfterEffectRemove += AuraEffectRemoveFn(spell_warl_glyph_of_nightmares_AuraScript::HandleRemove, EFFECT_0, SPELL_AURA_MOUNTED, AURA_EFFECT_HANDLE_REAL);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_warl_glyph_of_nightmares_AuraScript();
     }
 };
 
@@ -5569,6 +5644,7 @@ void AddSC_warlock_spell_scripts()
     new spell_warl_soulstone();
     new spell_warl_soulstone_resurrect();
     new spell_warl_glyph_of_soul_consumption();
+    new spell_warl_glyph_of_nightmares();
     new spell_warl_t16_2p_bonus();
     new spell_warl_t16_4p_bonus();
     new spell_warl_shadow_shield();
