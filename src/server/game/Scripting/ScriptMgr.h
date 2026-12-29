@@ -1361,6 +1361,10 @@ public:
 };
 #define RegisterGameObjectAI(ai_name) new GenericGameObjectScript<ai_name>(#ai_name)
 
+#define RegisterInstanceScript(instance_script) new instance_script()
+#define RegisterAchievementCriteriaScript(achievement_script) new achievement_script()
+#define RegisterAreaTriggerScript(areatrigger_script) new areatrigger_script()
+
 template <class T>
 struct creature_script : public CreatureScript
 {

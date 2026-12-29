@@ -457,7 +457,11 @@ BossAI::BossAI(Creature* creature, uint32 bossId) : ScriptedAI(creature),
 instance(creature->GetInstanceScript()),
 summons(creature),
 _boundary(instance ? instance->GetBossBoundary(bossId) : NULL),
-_bossId(bossId) { }
+_bossId(bossId)
+{
+    if (instance)
+        SetBoundary(instance->GetBossAreaBoundary(bossId));
+}
 
 void BossAI::_Reset()
 {

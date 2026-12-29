@@ -494,6 +494,8 @@ public:
 
     uint8 getLevelForTarget(WorldObject const* target) const OVERRIDE; // overwrite Unit::getLevelForTarget for boss level support
 
+    void DoImmediateAreaBoundaryCheck() { m_areaBoundaryCheckTime = 0; }
+
     bool IsInEvadeMode() const { return HasUnitState(UNIT_STATE_EVADE); }
 
     void SetCannotReachTarget(bool cannotReach);
@@ -698,6 +700,7 @@ public:
     void ReleaseFocus(Spell const* focusSpell);
 
 protected:
+    uint32 m_areaBoundaryCheckTime = 2500;
     bool CreateFromProto(uint32 guidlow, uint32 Entry, uint32 vehId, uint32 team, const CreatureData* data = NULL);
     bool InitEntry(uint32 entry, uint32 team = ALLIANCE, const CreatureData* data = NULL);
 
