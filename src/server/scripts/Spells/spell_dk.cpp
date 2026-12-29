@@ -30,8 +30,6 @@ enum DeathKnightSpells
     SPELL_DK_BLOOD_GORGED_HEAL = 50454,
     SPELL_DK_BLOOD_PLAGUE = 55078,
     SPELL_DK_BLOOD_PRESENCE = 48263,
-    SPELL_DK_BLOOD_SHIELD_MASTERY = 77513,
-    SPELL_DK_BLOOD_SHIELD_ABSORB = 77535,
     SPELL_DK_BLOOD_TAP = 45529,
     SPELL_DK_BONE_WALL = 144948,
     SPELL_DK_CHAINS_OF_ICE = 45524,
@@ -129,6 +127,7 @@ enum DeathKnightSpellValues
 {
     SCENT_OF_BLOOD_DEATH_STRIKE_BONUS_PCT = 20,
     BLOOD_TAP_CHARGE_COST = 5,
+    CONVERSION_RUNIC_POWER_COST = 50, // runic power is stored in tenths
 };
 
 // Client values missing from SpellCustomErrors
@@ -246,7 +245,7 @@ public:
                     {
                         std::set<uint8> runes;
                         for (uint8 i = 0; i < MAX_RUNES; i++)
-                            if (_player->GetRuneCooldown(i) > 0)
+                            if (IsRuneFullyDepleted(_player, i))
                                 runes.insert(i);
                         if (!runes.empty())
                         {
@@ -620,7 +619,7 @@ public:
             {
                 if (caster->IsFriendlyTo(target))
                 {
-                    int32 bp = int32(damage * 1.5f);
+                    int32 bp = int32(damage * 3.5f);
                     caster->CastCustomSpell(target, SPELL_DK_DEATH_COIL_HEAL, &bp, NULL, NULL, true);
                 }
                 else
@@ -801,9 +800,7 @@ public:
         bool Validate(SpellInfo const* /*spellInfo*/) OVERRIDE
         {
             if (!sSpellMgr->GetSpellInfo(SPELL_DK_DEATH_STRIKE_ENABLER) ||
-                !sSpellMgr->GetSpellInfo(SPELL_DK_DEATH_STRIKE_HEAL) ||
-                !sSpellMgr->GetSpellInfo(SPELL_DK_BLOOD_SHIELD_MASTERY) ||
-                !sSpellMgr->GetSpellInfo(SPELL_DK_BLOOD_SHIELD_ABSORB))
+                !sSpellMgr->GetSpellInfo(SPELL_DK_DEATH_STRIKE_HEAL))
                 return false;
             return true;
         }
@@ -831,12 +828,6 @@ public:
                 heal = std::max(heal, minimumHeal);
                 GetCaster()->CastCustomSpell(SPELL_DK_DEATH_STRIKE_HEAL, SPELLVALUE_BASE_POINT0, heal, GetCaster(), true);
             }
-
-            if (!GetCaster()->HasAura(SPELL_DK_BLOOD_PRESENCE))
-                return;
-
-            if (AuraEffect const* aurEff = GetCaster()->GetAuraEffect(SPELL_DK_BLOOD_SHIELD_MASTERY, EFFECT_0))
-                GetCaster()->CastCustomSpell(SPELL_DK_BLOOD_SHIELD_ABSORB, SPELLVALUE_BASE_POINT0, GetCaster()->CountPctFromMaxHealth(aurEff->GetAmount()), GetCaster());
         }
 
         void Register() OVERRIDE
@@ -1254,7 +1245,7 @@ public:
                 return SpellCastResult::SPELL_FAILED_DONT_REPORT;
 
             for (uint8 i = 0; i < MAX_RUNES; ++i)
-                if (player->GetCurrentRune(i) != RuneType::RUNE_DEATH && player->GetRuneCooldown(i))
+                if (player->GetCurrentRune(i) != RuneType::RUNE_DEATH && IsRuneFullyDepleted(player, i))
                     return SpellCastResult::SPELL_CAST_OK;
 
             return SpellCastResult::SPELL_FAILED_DONT_REPORT;
@@ -1272,7 +1263,7 @@ public:
 
             std::vector<uint8> runes;
             for (uint8 i = 0; i < MAX_RUNES; ++i)
-                if (player->GetRuneCooldown(i) && player->GetCurrentRune(i) != RuneType::RUNE_DEATH)
+                if (IsRuneFullyDepleted(player, i) && player->GetCurrentRune(i) != RuneType::RUNE_DEATH)
                     runes.push_back(i);
 
             if (runes.empty())
@@ -2352,6 +2343,41 @@ public:
     AuraScript* GetAuraScript() const OVERRIDE
     {
         return new spell_dk_purgatory_absorb_AuraScript();
+    }
+};
+
+// 119975 - Conversion
+class spell_dk_conversion : public SpellScriptLoader
+{
+public:
+    spell_dk_conversion() : SpellScriptLoader("spell_dk_conversion") { }
+
+    class spell_dk_conversion_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_dk_conversion_AuraScript);
+
+        void HandleTick(AuraEffect const* /*aurEff*/)
+        {
+            Unit* target = GetTarget();
+            if (target->GetPower(POWER_RUNIC_POWER) < CONVERSION_RUNIC_POWER_COST)
+            {
+                PreventDefaultAction();
+                Remove();
+                return;
+            }
+
+            target->ModifyPower(POWER_RUNIC_POWER, -CONVERSION_RUNIC_POWER_COST);
+        }
+
+        void Register() OVERRIDE
+        {
+            OnEffectPeriodic += AuraEffectPeriodicFn(spell_dk_conversion_AuraScript::HandleTick, EFFECT_0, SPELL_AURA_PERIODIC_TRIGGER_SPELL);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_dk_conversion_AuraScript();
     }
 };
 
@@ -3557,6 +3583,7 @@ void AddSC_deathknight_spell_scripts()
     new spell_dk_plague_leech();
     new spell_dk_purgatory();
     new spell_dk_purgatory_absorb();
+    new spell_dk_conversion();
     new spell_dk_deaths_advance();
     new spell_dk_presence();
     new spell_dk_glyph_of_horn_of_winter();

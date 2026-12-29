@@ -195,7 +195,7 @@ public:
     {
         PrepareSpellScript(spell_mastery_blood_shield_SpellScript);
 
-        void HandleAfterHit()
+        void HandleOnHit()
         {
             if (Player* _plr = GetCaster()->ToPlayer())
             {
@@ -208,7 +208,7 @@ public:
                         {
                             float Mastery = _plr->GetFloatValue(PLAYER_FIELD_MASTERY) * 6.25f / 100.0f;
 
-                            int32 bp = -int32(GetHitDamage() * Mastery);
+                            int32 bp = int32(GetHitHeal() * Mastery);
 
                             if (AuraEffect* bloodShield = target->GetAuraEffect(MASTERY_SPELL_BLOOD_SHIELD, EFFECT_0))
                                 bp += bloodShield->GetAmount();
@@ -224,7 +224,7 @@ public:
 
         void Register() OVERRIDE
         {
-            AfterHit += SpellHitFn(spell_mastery_blood_shield_SpellScript::HandleAfterHit);
+            OnHit += SpellHitFn(spell_mastery_blood_shield_SpellScript::HandleOnHit);
         }
     };
 
