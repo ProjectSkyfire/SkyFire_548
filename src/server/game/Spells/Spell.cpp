@@ -2943,6 +2943,38 @@ SpellMissInfo Spell::DoSpellHitOnUnit(Unit* unit, uint32 effectMask, bool scaleA
     if (!effectMask)
         return returnVal;
 
+    // Area knockbacks between players share one diminishing category, the target is immune for 10 seconds after one
+    if (m_caster != unit && unit->GetCharmerOrOwnerPlayerOrPlayerItself() && m_caster->GetCharmerOrOwnerPlayerOrPlayerItself())
+    {
+        uint32 knockbackMask = 0;
+        for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+        {
+            switch (m_spellInfo->Effects[i].Effect)
+            {
+                case SPELL_EFFECT_KNOCK_BACK:
+                case SPELL_EFFECT_KNOCK_BACK_DEST:
+                case SPELL_EFFECT_PULL_TOWARDS:
+                case SPELL_EFFECT_PULL_TOWARDS_DEST:
+                    if ((effectMask & (1 << i)) && m_spellInfo->Effects[i].IsTargetingArea())
+                        knockbackMask |= 1 << i;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        if (knockbackMask)
+        {
+            if (unit->GetDiminishing(DiminishingGroup::DIMINISHING_KNOCKBACK) != DIMINISHING_LEVEL_1)
+                effectMask &= ~knockbackMask;
+            else
+                unit->IncrDiminishing(DiminishingGroup::DIMINISHING_KNOCKBACK);
+
+            if (!effectMask)
+                return SPELL_MISS_IMMUNE;
+        }
+    }
+
     PrepareScriptHitHandlers();
     CallScriptBeforeHitHandlers();
 
