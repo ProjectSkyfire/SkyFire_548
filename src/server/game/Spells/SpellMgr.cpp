@@ -3430,6 +3430,21 @@ void SpellMgr::LoadSpellInfoCorrections()
             case 69198: // Raging Spirit Visual
                 spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(13); // 50000yd
                 break;
+            case 39338: // Karazhan - Chess, Medivh CHEAT: Hand of Medivh, Target Horde
+            case 39342: // Karazhan - Chess, Medivh CHEAT: Hand of Medivh, Target Alliance
+                spellInfo->MaxAffectedTargets = 1;
+                break;
+            case 39341: // Karazhan - Chess, Medivh CHEAT: Fury of Medivh, Target Horde
+            case 39344: // Karazhan - Chess, Medivh CHEAT: Fury of Medivh, Target Alliance
+                spellInfo->MaxAffectedTargets = 3;
+                break;
+            case 30532: // In Game
+                spellInfo->RangeEntry = sSpellRangeStore.LookupEntry(13); // 50000yd
+                break;
+            case 39331: // Game In Session
+                // the party variant does not reach players when an npc casts it
+                spellInfo->Effects[EFFECT_0].Effect = SPELL_EFFECT_APPLY_AREA_AURA_FRIEND;
+                break;
             case 73654: // Harvest Souls
             case 74295: // Harvest Souls
             case 74296: // Harvest Souls

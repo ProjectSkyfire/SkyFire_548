@@ -951,6 +951,18 @@ void Aura::HandleAuraSpecificMods(AuraApplication const* aurApp, Unit* caster, b
                             }
                         }
                         break;
+                    case 30019: // Control Piece
+                        if (!caster)
+                            break;
+                        caster->RemoveAurasDueToSpell(30532); // In Game
+                        if (target != caster)
+                            caster->RemoveAurasDueToSpell(GetId());
+                        else if (Unit* charm = caster->GetCharm())
+                        {
+                            charm->RemoveAurasDueToSpell(GetId());
+                            caster->CastSpell(caster, 30529, true); // Recently In Game
+                        }
+                        break;
                 }
                 break;
             case SPELLFAMILY_MAGE:
