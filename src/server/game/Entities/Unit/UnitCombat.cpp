@@ -1431,6 +1431,17 @@ void Unit::AttackerStateUpdate(Unit* victim, WeaponAttackType attType, bool extr
         CastSpell(victim, m_overrideAutoattackSpellInfo, false);
     else
     {
+        // Dizzying Haze: a misfiring swing hits the attacker instead
+        for (AuraEffect const* misfire : GetAuraEffectsByType(SPELL_AURA_385))
+        {
+            Unit* caster = misfire->GetCaster();
+            if (caster && roll_chance_i(misfire->GetAmount()))
+            {
+                caster->CastSpell(this, misfire->GetSpellInfo()->Effects[misfire->GetEffIndex()].TriggerSpell, true);
+                return;
+            }
+        }
+
         // attack can be redirected to another target
         victim = GetMeleeHitRedirectTarget(victim);
 

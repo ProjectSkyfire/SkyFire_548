@@ -80,7 +80,9 @@ enum MonkSpells
     SPELL_MONK_KEG_SMASH_ENERGIZE = 127796,
     SPELL_MONK_WEAKENED_BLOWS = 115798,
     SPELL_MONK_DIZZYING_HAZE = 116330,
-    SPELL_MONK_CLASH_CHARGE = 126452,
+    SPELL_MONK_CLASH_CASTER_CHARGE = 122235,
+    SPELL_MONK_CLASH_TARGET_CHARGE = 122252,
+    SPELL_MONK_CLASH_STUN = 122242,
     SPELL_MONK_SPEAR_HAND_STRIKE_SILENCE = 116709,
     SPELL_MONK_CHI_BURST_DAMAGE = 148135,
     SPELL_MONK_CHI_BURST_HEAL = 130654,
@@ -174,6 +176,7 @@ enum MonkSpells
     SPELL_MONK_SERPENTS_ZEAL = 127722,
     SPELL_MONK_EMINENCE_STATUE = 117895,
     SPELL_MONK_TEACHINGS_OF_THE_MONASTERY = 118672,
+    SPELL_MONK_TEACHINGS_OF_THE_MONASTERY_PASSIVE = 116645,
     SPELL_MONK_SPINNING_CRANE_KICK_CHANNEL = 101546,
     SPELL_MONK_SPINNING_CRANE_KICK_HEAL = 117640,
     SPELL_MONK_MANA_TEA_DISPEL = 131561,
@@ -1138,6 +1141,14 @@ class spell_monk_enveloping_mist : public SpellScriptLoader
     {
         PrepareSpellScript(spell_monk_enveloping_mist_SpellScript);
 
+        bool Load()
+        {
+            if (Spell* spell = GetCaster()->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+                if (spell->GetSpellInfo()->Id == SPELL_MONK_SOOTHING_MIST)
+                    AddTriggerFlag(TRIGGERED_CAST_DIRECTLY);
+            return true;
+        }
+
         void HandleAfterCast()
         {
             if (Player* _player = GetCaster()->ToPlayer())
@@ -1173,11 +1184,27 @@ class spell_monk_surging_mist : public SpellScriptLoader
     {
         PrepareSpellScript(spell_monk_surging_mist_SpellScript);
 
+        bool Load()
+        {
+            if (Spell* spell = GetCaster()->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+                if (spell->GetSpellInfo()->Id == SPELL_MONK_SOOTHING_MIST)
+                    AddTriggerFlag(TRIGGERED_CAST_DIRECTLY);
+            return true;
+        }
+
         void HandleAfterCast()
         {
             if (Player* _player = GetCaster()->ToPlayer())
-                if (Unit* target = GetExplTargetUnit())
+            {
+                Unit* target = GetExplTargetUnit();
+                if (Spell* spell = _player->GetCurrentSpell(CURRENT_CHANNELED_SPELL))
+                    if (spell->GetSpellInfo()->Id == SPELL_MONK_SOOTHING_MIST)
+                        if (Unit* channelTarget = ObjectAccessor::GetUnit(*_player, spell->m_targets.GetUnitTargetGUID()))
+                            target = channelTarget;
+
+                if (target)
                     _player->CastSpell(target, SPELL_MONK_SURGING_MIST_HEAL, true);
+            }
         }
 
         void Register()
@@ -1725,7 +1752,9 @@ class spell_monk_diffuse_magic : public SpellScriptLoader
 
 enum BlackOx // tehee
 {
-    SPELL_MONK_GUARD = 115295
+    SPELL_MONK_GUARD = 115295,
+    SPELL_MONK_GLYPHED_GUARD = 123402,
+    SPELL_MONK_POWER_GUARD = 118636
 };
 
 // Guard - 115295
@@ -1739,18 +1768,34 @@ class spell_monk_guard : public SpellScriptLoader
     {
         PrepareAuraScript(spell_monk_guard_AuraScript);
 
-        void CalculateAmount(AuraEffect const* /*aurEff*/, int32 & amount, bool & /*canBeRecalculated*/)
+        void CalculateAmount(AuraEffect const* aurEff, int32 & amount, bool & /*canBeRecalculated*/)
         {
             if (!GetCaster())
                 return;
 
             if (Player* _plr = GetCaster()->ToPlayer())
+            {
                 amount += int32(_plr->GetTotalAttackPowerValue(WeaponAttackType::BASE_ATTACK) * 1.971f);
+
+                // Brewmaster Training: Tiger Palm makes the next Guard stronger, the statue shields leave it alone
+                if (GetId() == SPELL_MONK_GUARD || GetId() == SPELL_MONK_GLYPHED_GUARD)
+                {
+                    if (AuraEffect const* powerGuard = _plr->GetAuraEffect(SPELL_MONK_POWER_GUARD, EFFECT_0))
+                    {
+                        AddPct(amount, powerGuard->GetAmount());
+                        _plr->RemoveAurasDueToSpell(SPELL_MONK_POWER_GUARD);
+                    }
+                }
+            }
             else if (GetCaster()->GetOwner()) // For Black Ox Statue
             {
                 if (Player* _plr = GetCaster()->GetOwner()->ToPlayer())
                     amount += int32(_plr->GetTotalAttackPowerValue(WeaponAttackType::BASE_ATTACK) * 1.971f);
             }
+
+            // Glyph of Guard: the magic only variants absorb 10 percent more
+            if (!(aurEff->GetMiscValue() & SPELL_SCHOOL_MASK_NORMAL))
+                AddPct(amount, 10);
         }
 
         void Register()
@@ -3072,9 +3117,19 @@ class spell_monk_clash : public SpellScriptLoader
                 {
                     if (Unit* target = GetHitUnit())
                     {
-                        int32 basePoint = 2;
-                        _player->CastCustomSpell(target, SPELL_MONK_CLASH_CHARGE, &basePoint, NULL, NULL, true);
-                        target->CastSpell(_player, SPELL_MONK_CLASH_CHARGE, true);
+                        float x = (_player->GetPositionX() + target->GetPositionX()) / 2;
+                        float y = (_player->GetPositionY() + target->GetPositionY()) / 2;
+                        float z = (_player->GetPositionZ() + target->GetPositionZ()) / 2;
+
+                        _player->CastSpell(x, y, z, SPELL_MONK_CLASH_CASTER_CHARGE, true);
+                        target->CastSpell(x, y, z, SPELL_MONK_CLASH_TARGET_CHARGE, true);
+
+                        // The charge has no landing trigger in this core, so the stun is cast when the monk arrives
+                        uint32 delay = uint32(_player->GetDistance(x, y, z) / SPEED_CHARGE * 1000.0f);
+                        _player->m_Events.Schedule(delay, [_player]()
+                        {
+                            _player->CastSpell(_player, SPELL_MONK_CLASH_STUN, true);
+                        });
                     }
                 }
             }
@@ -3280,6 +3335,11 @@ class spell_monk_blackout_kick : public SpellScriptLoader
             {
                 if (Unit* target = GetHitUnit())
                 {
+                    // Teachings of the Monastery: the additional targets take part of the damage
+                    if (AuraEffect const* teachings = caster->GetAuraEffect(SPELL_MONK_TEACHINGS_OF_THE_MONASTERY_PASSIVE, EFFECT_4))
+                        if (target != GetExplTargetUnit())
+                            SetHitDamage(CalculatePct(GetHitDamage(), teachings->GetAmount()));
+
                     // Second effect by spec : Instant heal or DoT
                     if (caster->GetTypeId() == TypeID::TYPEID_PLAYER && caster->ToPlayer()->GetTalentSpecialization(caster->ToPlayer()->GetActiveSpec()) == SPEC_MONK_WINDWALKER
                         && caster->ToPlayer()->HasAura(SPELL_MONK_COMBAT_CONDITIONING))
@@ -5961,12 +6021,19 @@ class spell_monk_glyph_of_fortuitous_spheres : public AuraScript
 
     bool CheckProc(ProcEventInfo& /*eventInfo*/)
     {
-        return GetUnitOwner()->HealthBelowPct(25);
+        Player* monk = GetUnitOwner()->ToPlayer();
+        return monk && monk->HealthBelowPct(25) && !monk->HasSpellCooldown(GetId());
+    }
+
+    void HandleProc(ProcEventInfo& /*eventInfo*/)
+    {
+        GetUnitOwner()->ToPlayer()->AddSpellCooldown(GetId(), 0, time(NULL) + GetSpellInfo()->Effects[EFFECT_1].BasePoints);
     }
 
     void Register() OVERRIDE
     {
         DoCheckProc += AuraCheckProcFn(spell_monk_glyph_of_fortuitous_spheres::CheckProc);
+        OnProc += AuraProcFn(spell_monk_glyph_of_fortuitous_spheres::HandleProc);
     }
 };
 
