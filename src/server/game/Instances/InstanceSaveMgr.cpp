@@ -615,7 +615,9 @@ void InstanceSaveManager::_ResetOrWarnAll(uint32 mapid, DifficultyID difficulty,
     for (mitr = instMaps.begin(); mitr != instMaps.end(); ++mitr)
     {
         Map* map2 = mitr->second;
-        if (!map2->IsInstance())
+        // Normal and heroic copies of a dungeon share the map id; the reset of one difficulty must not invalidate
+        // the instances of another (a normal group was sent to the graveyard at the heroic daily reset).
+        if (!map2->IsInstance() || map2->GetDifficulty() != difficulty)
             continue;
 
         if (warn)

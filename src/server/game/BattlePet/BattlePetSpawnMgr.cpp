@@ -165,7 +165,9 @@ void BattlePetSpawnMgr::Update(uint32 diff)
 
 void BattlePetSpawnMgr::OnCreatureAdded(Creature* creature)
 {
-    if (!creature || creature->m_isTempWorldObject)
+    // A replacement has no spawn guid; capturable database spawns stay pool sources
+    if (!creature || creature->m_isTempWorldObject ||
+        (!creature->GetDBTableGUIDLow() && creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_WILDPET_CAPTURABLE)))
         return;
 
     if (BattlePetWildZonePool* zonePool = GetZonePool(creature))
@@ -176,6 +178,13 @@ void BattlePetSpawnMgr::OnCreatureRemoved(Creature* creature)
 {
     if (!creature || creature->m_isTempWorldObject)
         return;
+
+    if (IsWildBattlePetReplacement(creature))
+    {
+        // A grid evacuation can remove the replacement before the unloader sees it.
+        OnCreatureUnloaded(creature);
+        return;
+    }
 
     if (BattlePetWildZonePool* zonePool = GetZonePool(creature))
         zonePool->OnCreatureRemoved(creature);
@@ -423,8 +432,8 @@ void BattlePetWildZonePool::SpawnReplacement(uint64 originalGuid, BattlePetWildP
         return;
     }
 
+    // Keep replacements in the grid container so grid unload deletes them.
     Creature* replacement = new Creature();
-    replacement->m_isTempWorldObject = true;
     // Create selects the template's movement generator and rejects random movement
     // with a zero radius. Preserve the source's range, with a small fallback for
     // stationary sources; templates configured to idle still remain stationary.
