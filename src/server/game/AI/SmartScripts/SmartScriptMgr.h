@@ -145,7 +145,9 @@ enum SMART_EVENT
     SMART_EVENT_FRIENDLY_HEALTH_PCT = 74,      // minHpPct, maxHpPct, repeatMin, repeatMax
     SMART_EVENT_DISTANCE_CREATURE = 75,      // guid, entry, distance, repeat
 
-    SMART_EVENT_END = 76
+    SMART_EVENT_COUNTER_SET = 77,      // id, value, cooldownMin, cooldownMax
+
+    SMART_EVENT_END = 78
 };
 
 struct SmartEvent
@@ -280,6 +282,14 @@ struct SmartEvent
             uint32 cooldownMin;
             uint32 cooldownMax;
         } dataSet;
+
+        struct
+        {
+            uint32 id;
+            uint32 value;
+            uint32 cooldownMin;
+            uint32 cooldownMax;
+        } counter;
 
         struct
         {
@@ -512,7 +522,11 @@ enum SMART_ACTION
     SMART_ACTION_MOVE_OFFSET = 114,    // target x = right, target y = forward, target z = up (relative to the target's facing)
     SMART_ACTION_RANDOM_SOUND = 115,    // soundId1, soundId2, soundId3, soundId4, soundId5, onlySelf
 
-    SMART_ACTION_END = 116
+    SMART_ACTION_SET_COUNTER = 116,    // id, value, reset (0/1)
+
+    SMART_ACTION_DISABLE_EVADE = 117,    // 0/1 (1 = disabled, 0 = enabled)
+
+    SMART_ACTION_END = 118
 };
 
 struct SmartAction
@@ -818,6 +832,13 @@ struct SmartAction
 
         struct
         {
+            uint32 counterId;
+            uint32 value;
+            uint32 reset;
+        } setCounter;
+
+        struct
+        {
             uint32 id;
             uint32 min;
             uint32 max;
@@ -947,6 +968,11 @@ struct SmartAction
 
         struct
         {
+            uint32 disable;
+        } disableEvade;
+
+        struct
+        {
             uint32 flag;
         } goFlag;
 
@@ -1054,8 +1080,9 @@ enum SMARTAI_TARGETS
     SMART_TARGET_THREAT_LIST = 24,   // All units on creature's threat list
     SMART_TARGET_CLOSEST_ENEMY = 25,   // maxDist, playerOnly
     SMART_TARGET_CLOSEST_FRIENDLY = 26,   // maxDist, playerOnly
+    SMART_TARGET_VEHICLE_PASSENGER = 27,   // seatMask (0 - all seats)
 
-    SMART_TARGET_END = 27
+    SMART_TARGET_END = 28
 };
 
 struct SmartTarget
@@ -1148,6 +1175,11 @@ struct SmartTarget
             uint32 maxDist;
             uint32 playerOnly;
         } closestFriendly;
+
+        struct
+        {
+            uint32 seatMask;
+        } vehicle;
 
         struct
         {
@@ -1289,6 +1321,8 @@ const uint32 SmartAIEventMask[SMART_EVENT_END][2] =
     {SMART_EVENT_ON_SPELLCLICK,             SMART_SCRIPT_TYPE_MASK_CREATURE },
     {SMART_EVENT_FRIENDLY_HEALTH_PCT,       SMART_SCRIPT_TYPE_MASK_CREATURE },
     {SMART_EVENT_DISTANCE_CREATURE,         SMART_SCRIPT_TYPE_MASK_CREATURE + SMART_SCRIPT_TYPE_MASK_GAMEOBJECT },
+    {76,                                    0 },
+    {SMART_EVENT_COUNTER_SET,               SMART_SCRIPT_TYPE_MASK_CREATURE + SMART_SCRIPT_TYPE_MASK_GAMEOBJECT },
 };
 
 enum SmartEventFlags
@@ -1347,7 +1381,8 @@ public:
 typedef UNORDERED_MAP<uint32, WayPoint*> WPPath;
 
 typedef std::list<WorldObject*> ObjectList;
-typedef UNORDERED_MAP<uint32, ObjectList*> ObjectListMap;
+typedef std::list<uint64> StoredTargetGuids;
+typedef UNORDERED_MAP<uint32, StoredTargetGuids> ObjectListMap;
 
 class SmartWaypointMgr
 {

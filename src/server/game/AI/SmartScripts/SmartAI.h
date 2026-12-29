@@ -48,6 +48,7 @@ public:
     void RemoveEscortState(uint32 uiEscortState) { mEscortState &= ~uiEscortState; }
     void SetAutoAttack(bool on) { mCanAutoAttack = on; }
     void SetCombatMove(bool on);
+    void SetEvadeDisabled(bool disable = true) { mEvadeDisabled = disable; }
     bool CanCombatMove() const { return mCanCombatMove; }
     void SetFollow(Unit* target, float dist = 0.0f, float angle = 0.0f, uint32 credit = 0, uint32 end = 0, uint32 creditType = 0);
 
@@ -215,6 +216,7 @@ private:
     bool mRun;
     bool mCanAutoAttack;
     bool mCanCombatMove;
+    bool mEvadeDisabled;
     bool mForcedPaused;
     uint32 mInvincibilityHpLevel;
     bool AssistPlayerInCombat(Unit* who);
