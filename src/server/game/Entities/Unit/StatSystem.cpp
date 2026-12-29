@@ -547,6 +547,9 @@ void Player::UpdateMastery()
     value += GetRatingBonusValue(CombatRating::CR_MASTERY);
     SetFloatValue(PLAYER_FIELD_MASTERY, value);
 
+    if (AuraEffect* enrage = GetAuraEffect(12880, EFFECT_1, GetGUID()))
+        enrage->RecalculateAmount();
+
     // The specialisation's mastery passive reads PLAYER_FIELD_MASTERY when its effect amounts are
     // calculated, and nothing else recalculates them, so the bonus would stay at the value it had
     // when the passive was applied until the player relogs or respecs.

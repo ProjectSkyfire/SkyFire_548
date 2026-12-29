@@ -2882,6 +2882,7 @@ void SpellMgr::LoadSpellInfoCustomAttributes()
             case 72255: // Mark of the Fallen Champion (Deathbringer Saurfang)
             case 1822: // Rake (bleed initial hit ignores armor)
             case 124255: // Stagger (deals back damage that was already mitigated)
+            case 118000: // Dragon Roar
                 spellInfo->AttributesCu |= SPELL_ATTR0_CU_IGNORE_ARMOR;
                 break;
             case 64422: // Sonic Screech (Auriaya)

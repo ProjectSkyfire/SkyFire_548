@@ -3528,6 +3528,8 @@ bool Unit::isSpellCrit(Unit* victim, SpellInfo const* spellProto, SpellSchoolMas
                             crit_chance += (GetUnitCriticalChance(attackType, victim) * 2.0f);
                             break;
                         }
+                        if (spellProto->Id == 7384) // Overpower
+                            crit_chance += spellProto->Effects[EFFECT_2].CalcValue(this);
                         break;
                     }
                     case SPELLFAMILY_DRUID:

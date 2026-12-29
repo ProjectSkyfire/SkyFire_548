@@ -2188,7 +2188,11 @@ bool Unit::HandleProcTriggerSpell(Unit* victim, uint32 damage, AuraEffect* trigg
                 procSpell->SpellIconID == 413))
                 return false;
 
-            CastSpell(this, 131116, true);
+            // Raging Blow! enables a Fury ability; other specs (a Protection warrior's Shield Slam crits) only Enrage,
+            // as the Berserker Rage path already does
+            if (Player* player = ToPlayer())
+                if (player->GetTalentSpecialization(player->GetActiveSpec()) == SPEC_WARRIOR_FURY && player->getLevel() >= 30)
+                    CastSpell(this, 131116, true);
             break;
         }
     }
