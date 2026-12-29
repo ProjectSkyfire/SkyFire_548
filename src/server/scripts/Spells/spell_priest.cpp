@@ -93,6 +93,7 @@ enum PriestSpells
     SPELL_PRIEST_DIVINE_INSIGHT_SHADOW              = 124430,
     SPELL_PRIEST_GLYPH_OF_MIND_SPIKE_PROC           = 81292,
     SPELL_PRIEST_GLYPH_OF_PSYCHIC_SCREAM            = 55676,
+    SPELL_PRIEST_POWER_WORD_SHIELD_DIVINE_INSIGHT   = 123258,
 
     // Discipline
     SPELL_PRIEST_SMITE                              = 585,
@@ -378,7 +379,7 @@ public:
                 eventInfo.GetDamageInfo()->GetSpellInfo()->SpellFamilyFlags[0] & 0x00000080))
                 return;
 
-            GetTarget()->CastCustomSpell(SPELL_PRIEST_EVANGELISM_PROC, SPELLVALUE_BASE_POINT0, aurEff->GetAmount(), eventInfo.GetProcTarget(), true, NULL, aurEff);
+            GetTarget()->CastSpell(eventInfo.GetProcTarget(), SPELL_PRIEST_EVANGELISM_PROC, true, NULL, aurEff);
         }
         void Register() OVERRIDE
         {
@@ -601,9 +602,17 @@ public:
         // Each Lightwell click consumes one proc charge, but the client data only gives the aura a single charge.
         void HandleApply(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
         {
-            uint8 charges = uint8(GetSpellInfo()->StackAmount);
+            int32 charges = GetSpellInfo()->StackAmount;
+            if (Unit* lightwell = GetCaster())
+            {
+                Unit* owner = lightwell->GetOwner();
+                if (!owner && lightwell->IsSummon())
+                    owner = lightwell->ToTempSummon()->GetSummoner();
+                if (Player* priest = owner ? owner->ToPlayer() : NULL)
+                    priest->ApplySpellMod(GetId(), SPELLMOD_CHARGES2, charges);
+            }
             if (GetAura()->GetCharges() < charges)
-                GetAura()->SetCharges(charges);
+                GetAura()->SetCharges(uint8(charges));
         }
 
         void Register() OVERRIDE
@@ -813,8 +822,8 @@ public:
             canBeRecalculated = false;
             if (Unit* caster = GetCaster())
             {
-                // +80.68% from sp bonus
-                float bonus = 0.8068f;
+                // +187.1% from sp bonus
+                float bonus = 1.871f;
 
                 // Borrowed Time
                 if (AuraEffect const* borrowedTime = caster->GetDummyAuraEffect(SPELLFAMILY_PRIEST, PRIEST_ICON_ID_BORROWED_TIME, EFFECT_1))
@@ -855,10 +864,13 @@ public:
 
         void HandleOnEffectApply(AuraEffect const* aurEff, AuraEffectHandleModes /*mode*/)
         {
-            GetTarget()->CastSpell(GetTarget(), SPELL_PRIEST_WEAKENED_SOUL, true);
+            Unit* caster = GetCaster();
+            // The Divine Insight variant does not cause Weakened Soul
+            if (GetId() != SPELL_PRIEST_POWER_WORD_SHIELD_DIVINE_INSIGHT)
+                GetTarget()->CastSpell(GetTarget(), SPELL_PRIEST_WEAKENED_SOUL, true, NULL, NULL,
+                    caster ? caster->GetGUID() : 0);
 
             // body and soul; the caster is not in the world yet when the aura is restored at login
-            Unit* caster = GetCaster();
             if (!caster)
                 return;
 
@@ -2350,7 +2362,7 @@ public:
             if (eventInfo.GetSpellInfo()->Id == SPELL_PRIEST_SMITE && eventInfo.GetActionTarget())
                 if (AuraEffect const* glyph = priest->GetAuraEffect(SPELL_PRIEST_GLYPH_OF_SMITE, EFFECT_0))
                     if (eventInfo.GetActionTarget()->GetAuraEffect(SPELL_AURA_PERIODIC_DAMAGE, SPELLFAMILY_PRIEST, 0x100000, 0, 0, priest->GetGUID()))
-                        ApplyPct(heal, 100 - glyph->GetAmount());
+                        heal = heal * 100 / (100 + glyph->GetAmount());
 
             // Spells triggered from a proc cannot proc themselves, so the heal is cast on the next update.
             priest->m_Events.Schedule(1, [priest, spellId, heal]()
@@ -2691,6 +2703,34 @@ public:
     }
 };
 
+// 20711 - Spirit of Redemption
+class spell_pri_spirit_of_redemption : public SpellScriptLoader
+{
+public:
+    spell_pri_spirit_of_redemption() : SpellScriptLoader("spell_pri_spirit_of_redemption") { }
+
+    class spell_pri_spirit_of_redemption_AuraScript : public AuraScript
+    {
+        PrepareAuraScript(spell_pri_spirit_of_redemption_AuraScript);
+
+        void CalculateAmount(AuraEffect const* /*aurEff*/, int32& amount, bool& /*canBeRecalculated*/)
+        {
+            // The data gives the passive a 10 million absorb, it only marks the talent: absorb nothing
+            amount = -1;
+        }
+
+        void Register() OVERRIDE
+        {
+            DoEffectCalcAmount += AuraEffectCalcAmountFn(spell_pri_spirit_of_redemption_AuraScript::CalculateAmount, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB);
+        }
+    };
+
+    AuraScript* GetAuraScript() const OVERRIDE
+    {
+        return new spell_pri_spirit_of_redemption_AuraScript();
+    }
+};
+
 // 108945 - Angelic Bulwark
 class spell_pri_angelic_bulwark : public SpellScriptLoader
 {
@@ -2806,8 +2846,8 @@ public:
                 return;
 
             int32 heal = int32(eventInfo.GetHealInfo()->GetHeal());
-            // Spread over the two ticks of the heal over time.
-            int32 amount = CalculatePct(heal, aurEff->GetAmount()) / 2;
+            // Spread over the six ticks of the heal over time.
+            int32 amount = CalculatePct(heal, aurEff->GetAmount()) / 6;
             if (amount > 0)
                 GetUnitOwner()->CastCustomSpell(SPELL_PRIEST_ECHO_OF_LIGHT_HEAL, SPELLVALUE_BASE_POINT0, amount, target, true, NULL, aurEff);
         }
@@ -3295,7 +3335,8 @@ public:
 
             int32 heal = target->CountPctFromMaxHealth(5);
             // Limited by the priest's health so it can't heal bosses for huge amounts.
-            heal = std::min<int32>(heal, GetCaster()->CountPctFromCurHealth(10));
+            if (!target->IsControlledByPlayer())
+                heal = std::min<int32>(heal, GetCaster()->CountPctFromCurHealth(10));
 
             GetCaster()->CastCustomSpell(SPELL_PRIEST_GLYPH_OF_PURIFY_HEAL, SPELLVALUE_BASE_POINT0, heal, target, true);
         }
@@ -3394,7 +3435,7 @@ public:
         void HandleCast()
         {
             if (AuraEffect const* glyph = GetCaster()->GetAuraEffect(SPELL_PRIEST_GLYPH_OF_INNER_SANCTUM, EFFECT_0))
-                GetCaster()->CastCustomSpell(SPELL_PRIEST_SPELL_WARDING, SPELLVALUE_BASE_POINT0, glyph->GetAmount(), GetCaster(), true);
+                GetCaster()->CastCustomSpell(SPELL_PRIEST_SPELL_WARDING, SPELLVALUE_BASE_POINT0, -glyph->GetAmount(), GetCaster(), true);
         }
 
         void Register() OVERRIDE
@@ -4608,6 +4649,7 @@ void AddSC_priest_spell_scripts()
     new spell_pri_solace_and_insanity();
     new spell_pri_train_of_thought();
     new spell_pri_guardian_spirit();
+    new spell_pri_spirit_of_redemption();
     new spell_pri_angelic_bulwark();
     new spell_pri_focused_will();
     new spell_pri_phantasm_proc();

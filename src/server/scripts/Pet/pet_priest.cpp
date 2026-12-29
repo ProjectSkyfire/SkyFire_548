@@ -65,6 +65,19 @@ class npc_pet_pri_lightspring : public CreatureScript
                 DoCast(me, SPELL_PRIEST_LIGHTSPRING_CHARGES, true);
             }
 
+            void IsSummonedBy(Unit* summoner) OVERRIDE
+            {
+                // Glyph of Deep Wells: the Lightspring casts the charges on itself, so the priest's modifier is applied here
+                Player* priest = summoner->ToPlayer();
+                Aura* charges = me->GetAura(SPELL_PRIEST_LIGHTSPRING_CHARGES);
+                if (!priest || !charges)
+                    return;
+
+                int32 count = charges->GetCharges();
+                priest->ApplySpellMod(SPELL_PRIEST_LIGHTSPRING_CHARGES, SPELLMOD_CHARGES2, count);
+                charges->SetCharges(count);
+            }
+
             void EnterEvadeMode() OVERRIDE
             {
                 if (!me->IsAlive())

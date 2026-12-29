@@ -119,17 +119,15 @@ public:
         {
             if (Unit* caster = GetCaster())
             {
-                if (caster->HasAura(MASTERY_PRIEST_DISCIPLINE) && caster->getLevel() >= 80)
-                {
-                    float Mastery = 1 + (caster->GetFloatValue(PLAYER_FIELD_MASTERY) * 2.5f / 100.0f);
-                    amount = int32(amount * Mastery);
-                }
+                if (caster->getLevel() >= 80)
+                    if (AuraEffect const* mastery = caster->GetAuraEffect(MASTERY_PRIEST_DISCIPLINE, EFFECT_0))
+                        amount = int32(amount * (1.0f + mastery->GetAmount() / 100.0f));
             }
         }
 
         void Register() OVERRIDE
         {
-            DoEffectCalcAmount += AuraEffectCalcAmountFn(spell_mastery_shield_discipline_AuraScript::CalculateAmount, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB);
+            AfterEffectCalcAmount += AuraEffectCalcAmountFn(spell_mastery_shield_discipline_AuraScript::CalculateAmount, EFFECT_0, SPELL_AURA_SCHOOL_ABSORB);
         }
     };
 
