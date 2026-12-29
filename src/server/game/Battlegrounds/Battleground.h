@@ -103,7 +103,8 @@ enum BattlegroundSpells
     SPELL_AURA_PLAYER_INACTIVE = 43681,                // Inactive
     SPELL_HONORABLE_DEFENDER_25Y = 68652,                // +50% honor when standing at a capture point that you control, 25yards radius (added in 3.2)
     SPELL_HONORABLE_DEFENDER_60Y = 66157,                // +50% honor when standing at a capture point that you control, 60yards radius (added in 3.2), probably for 40+ player battlegrounds
-    SPELL_THE_LAST_STANDING = 26549                 // Arena achievement related
+    SPELL_THE_LAST_STANDING = 26549,                // Arena achievement related
+    SPELL_DAMPENING = 110310                        // Arena healing reduction, one percent per stack
 };
 
 enum BattlegroundTimeIntervals
@@ -120,7 +121,10 @@ enum BattlegroundTimeIntervals
     BUFF_RESPAWN_TIME = 180,                  // secs
     BATTLEGROUND_COUNTDOWN_MAX = 120,                  // secs
     ARENA_COUNTDOWN_MAX = 60,                   // secs
-    PLAYER_POSITION_UPDATE_INTERVAL = 5                     // secs
+    PLAYER_POSITION_UPDATE_INTERVAL = 5,                    // secs
+    ARENA_DAMPENING_START_2V2 = 300000,                     // ms of play
+    ARENA_DAMPENING_START = 600000,                         // ms of play, 3v3 and 5v5
+    ARENA_DAMPENING_INTERVAL = 10000                        // ms
 };
 
 enum BattlegroundStartTimeIntervals
@@ -566,6 +570,8 @@ protected:
     void _ProcessProgress(uint32 diff);
     void _ProcessLeave(uint32 diff);
     void _ProcessJoin(uint32 diff);
+    void _ProcessDampening();
+    void _ApplyDampening(Player* player) const;
     void _CheckSafePositions(uint32 diff);
 
     // Scorekeeping
@@ -598,6 +604,8 @@ private:
     BattlegroundStatus m_Status;
     uint32 m_ClientInstanceID;                          // the instance-id which is sent to the client and without any other internal use
     uint32 m_StartTime;
+    uint32 m_ArenaPlayTime;                             // ms since the arena doors opened
+    uint32 m_DampeningStacks;
     uint32 m_CountdownTimer;
     uint32 m_ResetStatTimer;
     uint32 m_ValidStartPositionTimer;

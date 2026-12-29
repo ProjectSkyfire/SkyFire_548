@@ -748,6 +748,10 @@ void AuraEffect::HandlePeriodicHealAurasTick(Unit* target, Unit* caster) const
         if (maxval)
             AddPct(TakenTotalMod, maxval);
 
+        // Arena dampening, this branch does not go through SpellHealingBonusTaken
+        if (AuraEffect const* dampening = target->GetAuraEffect(SPELL_DAMPENING, EFFECT_0))
+            TakenTotalMod *= 1.0f - dampening->GetAmount() / 100.0f;
+
         TakenTotalMod = std::max(TakenTotalMod, 0.0f);
 
         damage = uint32(target->CountPctFromMaxHealth(damage));

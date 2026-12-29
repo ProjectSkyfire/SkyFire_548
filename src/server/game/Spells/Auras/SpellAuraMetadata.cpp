@@ -448,7 +448,8 @@ namespace Spells
         {
             44413,
             40075,
-            55849
+            55849,
+            110310
         };
 
         uint32 const UnsavableDruidEclipseAuras[] =

@@ -21,10 +21,12 @@
 #include "MapManager.h"
 #include "Object.h"
 #include "ObjectMgr.h"
+#include "Pet.h"
 #include "Player.h"
 #include "ReputationMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
+#include "TemporarySummon.h"
 #include "Util.h"
 #include "World.h"
 #include "WorldPacket.h"
@@ -109,7 +111,7 @@ void Battleground::BroadcastWorker(Do& _do)
 
 Battleground::Battleground() : m_Guid(0), m_TypeID(BattlegroundTypeId::BATTLEGROUND_TYPE_NONE), m_RandomTypeID(BattlegroundTypeId::BATTLEGROUND_TYPE_NONE),
 m_InstanceID(0), m_Status(STATUS_NONE), m_ClientInstanceID(0), m_EndTime(0), m_LastResurrectTime(0), m_BracketId(BattlegroundBracketId::BG_BRACKET_ID_FIRST),
-m_InvitedAlliance(0), m_InvitedHorde(0), m_ArenaType(0), m_IsArena(0), m_Winner(2), m_StartDelayTime(0), m_StartTime(0), m_CountdownTimer(0), m_ResetStatTimer(0),
+m_InvitedAlliance(0), m_InvitedHorde(0), m_ArenaType(0), m_IsArena(0), m_Winner(2), m_StartDelayTime(0), m_StartTime(0), m_ArenaPlayTime(0), m_DampeningStacks(0), m_CountdownTimer(0), m_ResetStatTimer(0),
 m_ValidStartPositionTimer(0), m_Events(0), m_IsRated(false), m_BuffChange(false), m_IsRandom(false), m_Name(""), m_LevelMin(0), m_LevelMax(0), m_InBGFreeSlotQueue(false),
 m_SetDeleteThis(false), m_MaxPlayersPerTeam(0), m_MaxPlayers(0), m_MinPlayersPerTeam(0), m_MinPlayers(0), m_MapId(0), m_Map(NULL), m_StartMaxDist(0.0f), ScriptId(0),
 m_PrematureCountDown(false), m_PrematureCountDownTimer(0), m_HonorMode(BGHonorMode::BG_NORMAL)
@@ -223,6 +225,8 @@ void Battleground::Update(uint32 diff)
             // after 47 minutes without one team losing, the arena closes with no winner and no rating change
             if (isArena())
             {
+                m_ArenaPlayTime += diff;
+                _ProcessDampening();
                 if (GetElapsedTime() >= 47 * MINUTE * IN_MILLISECONDS)
                 {
                     UpdateArenaWorldState();
@@ -258,6 +262,42 @@ void Battleground::Update(uint32 diff)
     }
 
     PostUpdateImpl(diff);
+}
+
+static void ApplyDampening(Unit* unit, uint32 stacks)
+{
+    if (AuraEffect* dampening = unit->GetAuraEffect(SPELL_DAMPENING, EFFECT_0))
+        dampening->ChangeAmount(stacks);
+    else
+        unit->CastCustomSpell(SPELL_DAMPENING, SPELLVALUE_BASE_POINT0, stacks, unit, true);
+}
+
+void Battleground::_ApplyDampening(Player* player) const
+{
+    ApplyDampening(player, m_DampeningStacks);
+
+    if (Pet* pet = player->GetPet())
+        ApplyDampening(pet, m_DampeningStacks);
+
+    for (TempSummon* summon : player->GetSummons())
+        if (summon->IsGuardian())
+            ApplyDampening(summon, m_DampeningStacks);
+}
+
+void Battleground::_ProcessDampening()
+{
+    uint32 startTime = GetArenaType() == ARENA_TYPE_2v2 ? ARENA_DAMPENING_START_2V2 : ARENA_DAMPENING_START;
+    if (m_ArenaPlayTime < startTime)
+        return;
+
+    uint32 stacks = (m_ArenaPlayTime - startTime) / ARENA_DAMPENING_INTERVAL + 1;
+    if (stacks == m_DampeningStacks)
+        return;
+
+    m_DampeningStacks = stacks;
+    for (BattlegroundPlayerMap::const_iterator itr = GetPlayers().begin(); itr != GetPlayers().end(); ++itr)
+        if (Player* player = ObjectAccessor::FindPlayer(itr->first))
+            _ApplyDampening(player);
 }
 
 inline void Battleground::_CheckSafePositions(uint32 diff)
@@ -723,6 +763,20 @@ void Battleground::UpdateWorldStateForPlayer(uint32 field, uint32 value, Player*
     player->SendDirectMessage(&data);
 }
 
+// A draw takes the same points from every member of both teams as it takes from the teams
+static void ArenaMemberDrew(ArenaTeam* arenaTeam, uint64 guid, Player* player)
+{
+    if (!arenaTeam)
+        return;
+
+    if (ArenaTeamMember* member = arenaTeam->GetMember(guid))
+    {
+        member->ModifyPersonalRating(player, ARENA_TIMELIMIT_POINTS_LOSS, arenaTeam->GetType());
+        ++member->WeekGames;
+        ++member->SeasonGames;
+    }
+}
+
 void Battleground::EndBattleground(uint32 winner)
 {
     RemoveFromBGFreeSlotQueue();
@@ -830,7 +884,9 @@ void Battleground::EndBattleground(uint32 winner)
             //if rated arena match - make member lost!
             if (isArena() && isRated() && winnerArenaTeam && loserArenaTeam && winnerArenaTeam != loserArenaTeam)
             {
-                if (team == winner)
+                if (winner == WINNER_NONE)
+                    ArenaMemberDrew(sArenaTeamMgr->GetArenaTeamById(GetArenaTeamIdForTeam(team)), itr->first, NULL);
+                else if (team == winner)
                     winnerArenaTeam->OfflineMemberLost(itr->first, loserMatchmakerRating, winnerMatchmakerChange);
                 else
                     loserArenaTeam->OfflineMemberLost(itr->first, winnerMatchmakerRating, loserMatchmakerChange);
@@ -865,7 +921,9 @@ void Battleground::EndBattleground(uint32 winner)
         // per player calculation
         if (isArena() && isRated() && winnerArenaTeam && loserArenaTeam && winnerArenaTeam != loserArenaTeam)
         {
-            if (team == winner)
+            if (winner == WINNER_NONE)
+                ArenaMemberDrew(sArenaTeamMgr->GetArenaTeamById(GetArenaTeamIdForTeam(team)), player->GetGUID(), player);
+            else if (team == winner)
             {
                 // update achievement BEFORE personal rating update
                 uint32 rating = player->GetArenaPersonalRating(winnerArenaTeam->GetSlot());
@@ -1001,6 +1059,8 @@ void Battleground::RemovePlayerAtLeave(uint64 guid, bool Transport, bool SendPac
         if (player->HasAuraType(SPELL_AURA_SPIRIT_OF_REDEMPTION))
             player->RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT);
 
+        player->RemoveAurasDueToSpell(SPELL_DAMPENING);
+
         if (!player->IsAlive())                              // resurrect on exit
         {
             player->ResurrectPlayer(1.0f);
@@ -1113,6 +1173,8 @@ void Battleground::Reset()
     SetElapsedTime(0);
     SetRemainingTime(0);
     SetLastResurrectTime(0);
+    m_ArenaPlayTime = 0;
+    m_DampeningStacks = 0;
     m_Events = 0;
 
     if (m_InvitedAlliance > 0 || m_InvitedHorde > 0)
@@ -1317,6 +1379,8 @@ void Battleground::EventPlayerLoggedIn(Player* player)
     PlayerAddedToBGCheckIfBGIsRunning(player);
     // if battleground is starting, then add preparation aura
     // we don't have to do that, because preparation aura isn't removed when player logs out
+    if (m_DampeningStacks)
+        _ApplyDampening(player);
 }
 
 // This method should be called when player logs out from running battleground
