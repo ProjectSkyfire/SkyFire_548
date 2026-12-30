@@ -1075,6 +1075,10 @@ add_executable(quest_marker_phase_tests QuestMarkerPhaseTests.cpp)
 target_include_directories(quest_marker_phase_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/game/Quests)
 add_test(NAME quest_marker_phase_tests COMMAND quest_marker_phase_tests)
 
+add_executable(wandering_isle_combat_rules_tests WanderingIsleCombatRulesTests.cpp)
+target_include_directories(wandering_isle_combat_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+add_test(NAME wandering_isle_combat_rules_tests COMMAND wandering_isle_combat_rules_tests)
+
 add_executable(challenger_fire_visibility_tests ChallengerFireVisibilityTests.cpp)
 target_include_directories(challenger_fire_visibility_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
 add_test(NAME challenger_fire_visibility_tests COMMAND challenger_fire_visibility_tests)

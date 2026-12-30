@@ -7,6 +7,10 @@
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 #include "SmartAI.h"
+#include "ObjectAccessor.h"
+#include "Vehicle.h"
+#include "WanderingIsleCombatRules.h"
+#include <set>
 #include "Player.h"
 #include "Spell.h"
 #include "SpellScript.h"
@@ -1315,6 +1319,8 @@ class npc_jaomin_ro : public CreatureScript
             };
  
             EventMap events;
+            bool surrendered = false;
+            std::set<uint64> participants;
  
             void EnterCombat(Unit* /*who*/) OVERRIDE
             {
@@ -1324,58 +1330,68 @@ class npc_jaomin_ro : public CreatureScript
             void Reset() OVERRIDE
             {
                 events.Reset();
+                surrendered = false;
+                participants.clear();
+                me->RestoreFaction();
+                // Relocation only dispatches MoveInLineOfSight to aggressive creatures.
+                me->SetReactState(REACT_AGGRESSIVE);
+                me->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
             }
  
             void MoveInLineOfSight(Unit*  who) OVERRIDE
             {
-                Player * const player = who->ToPlayer();
-                if (!player)
+                Player* const player = who->ToPlayer();
+                if (!player || !player->IsAlive() || player->IsGameMaster() || surrendered ||
+                    me->IsInCombat() || me->HasUnitState(UNIT_STATE_EVADE))
                     return;
  
                 if (player->GetQuestStatus(29409) != QUEST_STATUS_INCOMPLETE)
                     return;
  
-                if (who->GetDistance(me) < 15.f)
+                if (me->IsWithinDistInMap(player, 15.0f) && me->IsWithinLOSInMap(player))
                 {
                     if (me->getStandState() != UNIT_STAND_STATE_STAND)
                     {
                         Talk(0);
                         me->SetStandState(UNIT_STAND_STATE_STAND);
                     }
+                    // The idle faction is friendly; explicitly begin the sparring match.
+                    me->setFaction(14);
+                    AttackStart(player);
                 }
             }
  
+            void JustReachedHome() OVERRIDE
+            {
+                me->SetStandState(UNIT_STAND_STATE_SIT);
+            }
+
             void DamageTaken(Unit* attacker, uint32& damage) OVERRIDE
             {
-                if (HealthBelowPct(10))
-                {
-                    std::list<Player*> playerList;
-                    GetPlayerListInGrid(playerList, me, 10.0f);
-                    for (auto&& player: playerList)
-                        player->KilledMonsterCredit(me->GetEntry(), 0);
- 
-                    me->HandleEmoteCommand(EMOTE_ONESHOT_SALUTE);
-                    Talk(1);
-                    
-                    if (damage > me->GetHealth())
-                        damage = 0;
-                    
-                    events.CancelEvent(EVENT_JAOMIN_JUMP);
-                    events.CancelEvent(EVENT_JAOMIN_JUMP_DAMAGE);
-                    events.CancelEvent(EVENT_FALCON);
-                    events.CancelEvent(EVENT_FALCON_VEHICLE);
-                    events.CancelEvent(EVENT_FALCON_VEHICLE_EXIT);
-                    events.CancelEvent(EVENT_FALCON_STUN);
-                    events.CancelEvent(EVENT_FALCON_STOP);
-
-                    events.ScheduleEvent(EVENT_END_OF_COMBAT, 1000);
-                }
- 
+                if (surrendered) { damage = 0; return; }
+                if (Player* player = attacker ? attacker->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr)
+                    if (player->GetQuestStatus(29409) == QUEST_STATUS_INCOMPLETE)
+                        participants.insert(player->GetGUID());
+                if (!WanderingIsleCombat::ReachesSurrender(me->GetHealth(), me->GetMaxHealth(), damage)) return;
+                surrendered = true;
+                damage = WanderingIsleCombat::SurrenderDamage(me->GetHealth(), me->GetMaxHealth());
+                me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC);
+                for (uint64 guid : participants)
+                    if (Player* player = ObjectAccessor::GetPlayer(*me, guid))
+                        if (player->IsAlive() && player->GetQuestStatus(29409) == QUEST_STATUS_INCOMPLETE &&
+                            me->IsWithinDistInMap(player, 50.0f))
+                            player->RewardPlayerAndGroupAtEvent(me->GetEntry(), me);
+                me->ExitVehicle();
+                me->InterruptNonMeleeSpells(true);
+                me->HandleEmoteCommand(EMOTE_ONESHOT_SALUTE);
+                Talk(1);
+                events.Reset();
+                events.ScheduleEvent(EVENT_END_OF_COMBAT, 1000);
             }
- 
+
             void UpdateAI(uint32 diff) OVERRIDE
             {
-                if (!UpdateVictim())
+                if (!surrendered && !UpdateVictim())
                     return;
                 
                 events.Update(diff);
@@ -1419,7 +1435,7 @@ class npc_jaomin_ro : public CreatureScript
                         }
                         case EVENT_FALCON_VEHICLE:
                         {
-                            if (Creature* hawk = me->FindNearestCreature(57750, 25.0f))
+                            if (Creature* hawk = me->GetVehicleCreatureBase())
                             {
                                 float x, y, z;
                                 me->GetClosePoint(x, y, z, me->GetObjectSize() / 3, 20.0f);
@@ -1456,7 +1472,7 @@ class npc_jaomin_ro : public CreatureScript
                     }
                 }
  
-                DoMeleeAttackIfReady();
+                if (!surrendered) DoMeleeAttackIfReady();
             }
         };
  
