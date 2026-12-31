@@ -3,7 +3,10 @@
 * See LICENSE.md file for Copyright information
 */
 
-#include "PeiWuSailorState.h"
+#include "zone_wandering_isle_south.h"
+#include "Creature.h"
+#include "ThreatManager.h"
+#include "HostileRefManager.h"
 #include "DatabaseEnv.h"
 #include <cstdlib>
 #include <iostream>

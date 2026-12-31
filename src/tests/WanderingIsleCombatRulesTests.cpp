@@ -3,7 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
-#include "WanderingIsleCombatRules.h"
+#include "zone_wandering_isle_north.h"
 #include <iostream>
 #include <limits>
 #define CHECK(condition) do { if (!(condition)) { std::cerr << "Failed at line " << __LINE__ << '\n'; return 1; } } while (false)

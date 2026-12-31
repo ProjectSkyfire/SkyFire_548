@@ -3,9 +3,102 @@
 * See LICENSE.md file for Copyright information
 */
 
-#ifndef SKYFIRE_BALLOON_SCENE_RULES_H
-#define SKYFIRE_BALLOON_SCENE_RULES_H
+#ifndef SKYFIRE_ZONE_WANDERING_ISLE_WEST_H
+#define SKYFIRE_ZONE_WANDERING_ISLE_WEST_H
+
 #include <cstdint>
+
+// ChallengerFireVisibility
+namespace WanderingIsle
+{
+inline std::uint8_t ChallengerFlameMask(bool incomplete, bool complete, bool rewarded,
+    std::uint32_t red, std::uint32_t blue, std::uint32_t violet)
+{
+    if (complete || rewarded)
+        return 7;
+    if (!incomplete)
+        return 0;
+    return (red ? 1 : 0) | (blue ? 2 : 0) | (violet ? 4 : 0);
+}
+}
+
+// FeFengQuestRules
+namespace WanderingIsle
+{
+inline bool FeFengEnemy(std::uint32_t entry)
+{
+    return entry==55632 || entry==55633 || entry==57465 || entry==57466 || entry==55634;
+}
+inline bool JiMayAssist(bool ownerFighting, bool ownerVisible, bool hostile, bool targetAlive,
+    bool targetPlayerControlled, std::uint32_t entry)
+{
+    return ownerFighting && ownerVisible && hostile && targetAlive && !targetPlayerControlled && FeFengEnemy(entry);
+}
+inline bool JiNeeded(bool island, bool alive, bool unfinishedHub)
+{
+    return island && alive && unfinishedHub;
+}
+class RukRocketClock
+{
+    std::uint32_t elapsed = 0;
+    bool launched = false;
+public:
+    void Advance(std::uint32_t diff) { elapsed += diff; }
+    bool Launch()
+    {
+        // Captured spawn 18:39:23.728, first movement 18:39:24.944.
+        if (launched || elapsed<1216) return false;
+        launched=true; return true;
+    }
+    bool Moving() const { return launched; }
+    bool Expired() const { return elapsed>=8000; }
+};
+}
+
+// DafengWindRules
+namespace WanderingIsle
+{
+constexpr std::uint32_t WindHalfCycle=10850;
+inline std::uint32_t WindPhase(std::uint32_t elapsed) { return elapsed%(2*WindHalfCycle); }
+inline bool WindsCalm(std::uint32_t elapsed) { return WindPhase(elapsed)>=WindHalfCycle; }
+inline bool GuideMayCross(std::uint32_t elapsed)
+{
+    auto phase=WindPhase(elapsed);
+    // Both crossings began about 1.2 seconds into the recorded calm window.
+    return phase>=WindHalfCycle+1200 && phase<WindHalfCycle+1700;
+}
+inline bool MayLocateDafeng(bool active,bool alive,bool visible,bool nearby,bool lineOfSight)
+{
+    return active && alive && visible && nearby && lineOfSight;
+}
+}
+
+// SkiesCombatRules
+namespace WanderingIsle
+{
+enum class SkiesPhase : std::uint32_t { Idle,Flying,Landing,Ground,Defeated };
+constexpr std::uint32_t SkiesStunTime=12000,SkiesSweepTime=2500,SkiesLauncherCooldown=30000;
+inline bool SkiesShouldStart(SkiesPhase phase,bool participantPresent)
+{
+    return phase==SkiesPhase::Idle && participantPresent;
+}
+inline bool SkiesLauncherAllowed(bool active,bool alive,bool visible,bool withinReach,bool ready,bool overhead,SkiesPhase phase)
+{
+    return active && alive && visible && withinReach && ready && overhead &&
+        (phase==SkiesPhase::Idle || phase==SkiesPhase::Flying || phase==SkiesPhase::Landing);
+}
+inline bool SkiesLandingDue(std::uint32_t health,std::uint32_t maximum,std::uint32_t landings)
+{
+    return maximum && ((landings==0 && std::uint64_t(health)*100<std::uint64_t(maximum)*80) ||
+        (landings==1 && std::uint64_t(health)*100<std::uint64_t(maximum)*30));
+}
+inline bool SkiesCreditAllowed(bool active,bool alive,bool visible,bool nearby,bool contributor)
+{
+    return active && alive && visible && nearby && contributor;
+}
+}
+
+// BalloonSceneRules
 namespace WanderingIsle
 {
 constexpr std::uint32_t BalloonQuest=29791, BalloonBoardCredit=56378, BalloonPainCredit=55939;
@@ -72,4 +165,5 @@ static BalloonLine const BalloonLines[] = {
     { 203394,56661,27441,false,"We should let Elder Shaopai know and then plan our next move." },
 };
 }
+
 #endif

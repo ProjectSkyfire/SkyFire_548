@@ -32,11 +32,11 @@ add_test(NAME pvp_team_state_tests COMMAND pvp_team_state_tests)
 
 if(TARGET worldserver)
   add_executable(injured_sailor_state_tests InjuredSailorStateTests.cpp)
-  target_include_directories(injured_sailor_state_tests PRIVATE $<TARGET_PROPERTY:game,INCLUDE_DIRECTORIES> ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+  target_include_directories(injured_sailor_state_tests PRIVATE $<TARGET_PROPERTY:game,INCLUDE_DIRECTORIES> ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
   get_target_property(SAILOR_TEST_LIBRARIES worldserver LINK_LIBRARIES)
   target_link_libraries(injured_sailor_state_tests ${SAILOR_TEST_LIBRARIES})
   add_executable(pei_wu_healer_state_tests PeiWuHealerStateTests.cpp)
-  target_include_directories(pei_wu_healer_state_tests PRIVATE $<TARGET_PROPERTY:game,INCLUDE_DIRECTORIES> ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+  target_include_directories(pei_wu_healer_state_tests PRIVATE $<TARGET_PROPERTY:game,INCLUDE_DIRECTORIES> ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
   target_link_libraries(pei_wu_healer_state_tests ${SAILOR_TEST_LIBRARIES})
   add_test(NAME pei_wu_healer_state_tests COMMAND pei_wu_healer_state_tests)
   set_tests_properties(pei_wu_healer_state_tests PROPERTIES WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
@@ -1076,15 +1076,15 @@ target_include_directories(quest_marker_phase_tests PRIVATE ${CMAKE_SOURCE_DIR}/
 add_test(NAME quest_marker_phase_tests COMMAND quest_marker_phase_tests)
 
 add_executable(wandering_isle_combat_rules_tests WanderingIsleCombatRulesTests.cpp)
-target_include_directories(wandering_isle_combat_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(wandering_isle_combat_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME wandering_isle_combat_rules_tests COMMAND wandering_isle_combat_rules_tests)
 
 add_executable(challenger_fire_visibility_tests ChallengerFireVisibilityTests.cpp)
-target_include_directories(challenger_fire_visibility_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(challenger_fire_visibility_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME challenger_fire_visibility_tests COMMAND challenger_fire_visibility_tests)
 
 add_executable(tushui_meditation_tests TushuiMeditationTests.cpp)
-target_include_directories(tushui_meditation_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(tushui_meditation_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME tushui_meditation_tests COMMAND tushui_meditation_tests)
 
 add_executable(random_movement_eligibility_tests RandomMovementEligibilityTests.cpp)
@@ -1092,23 +1092,23 @@ target_include_directories(random_movement_eligibility_tests PRIVATE ${CMAKE_SOU
 add_test(NAME random_movement_eligibility_tests COMMAND random_movement_eligibility_tests)
 
 add_executable(huo_temple_arrival_tests HuoTempleArrivalTests.cpp)
-target_include_directories(huo_temple_arrival_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(huo_temple_arrival_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME huo_temple_arrival_tests COMMAND huo_temple_arrival_tests)
 
 add_executable(huo_temple_scene_tests HuoTempleSceneTests.cpp)
-target_include_directories(huo_temple_scene_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(huo_temple_scene_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME huo_temple_scene_tests COMMAND huo_temple_scene_tests)
 
 add_executable(temple_story_phases_tests TempleStoryPhasesTests.cpp)
-target_include_directories(temple_story_phases_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria ${CMAKE_SOURCE_DIR}/src/server/game/Quests)
+target_include_directories(temple_story_phases_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle ${CMAKE_SOURCE_DIR}/src/server/game/Quests)
 add_test(NAME temple_story_phases_tests COMMAND temple_story_phases_tests)
 
 add_executable(singing_pool_curses_tests SingingPoolCursesTests.cpp)
-target_include_directories(singing_pool_curses_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(singing_pool_curses_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME singing_pool_curses_tests COMMAND singing_pool_curses_tests)
 
 add_executable(jojo_reed_scene_tests JojoReedSceneTests.cpp)
-target_include_directories(jojo_reed_scene_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(jojo_reed_scene_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME jojo_reed_scene_tests COMMAND jojo_reed_scene_tests)
 
 add_executable(water_wander_bounds_tests WaterWanderBoundsTests.cpp)
@@ -1120,41 +1120,41 @@ target_include_directories(shu_rock_jump_route_tests PRIVATE ${CMAKE_SOURCE_DIR}
 add_test(NAME shu_rock_jump_route_tests COMMAND shu_rock_jump_route_tests)
 
 add_executable(singing_pool_story_tests SingingPoolStoryTests.cpp)
-target_include_directories(singing_pool_story_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(singing_pool_story_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME singing_pool_story_tests COMMAND singing_pool_story_tests)
 
 add_executable(shu_water_game_tests ShuWaterGameTests.cpp)
-target_include_directories(shu_water_game_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(shu_water_game_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME shu_water_game_tests COMMAND shu_water_game_tests)
 
 add_executable(singing_pools_cart_tests SingingPoolsCartTests.cpp)
-target_include_directories(singing_pools_cart_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(singing_pools_cart_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME singing_pools_cart_tests COMMAND singing_pools_cart_tests)
 
 add_executable(wugou_wake_scene_tests WugouWakeSceneTests.cpp)
-target_include_directories(wugou_wake_scene_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(wugou_wake_scene_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME wugou_wake_scene_tests COMMAND wugou_wake_scene_tests)
 
 add_executable(fe_feng_quest_rules_tests FeFengQuestRulesTests.cpp)
-target_include_directories(fe_feng_quest_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(fe_feng_quest_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME fe_feng_quest_rules_tests COMMAND fe_feng_quest_rules_tests)
 
 add_executable(dafeng_wind_rules_tests DafengWindRulesTests.cpp)
-target_include_directories(dafeng_wind_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(dafeng_wind_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME dafeng_wind_rules_tests COMMAND dafeng_wind_rules_tests)
 
 add_executable(skies_combat_rules_tests SkiesCombatRulesTests.cpp)
-target_include_directories(skies_combat_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(skies_combat_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME skies_combat_rules_tests COMMAND skies_combat_rules_tests)
 
 add_executable(balloon_scene_rules_tests BalloonSceneRulesTests.cpp)
-target_include_directories(balloon_scene_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(balloon_scene_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME balloon_scene_rules_tests COMMAND balloon_scene_rules_tests)
 
 add_executable(bidden_gate_rules_tests BiddenGateRulesTests.cpp)
-target_include_directories(bidden_gate_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(bidden_gate_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME bidden_gate_rules_tests COMMAND bidden_gate_rules_tests)
 
 add_executable(pei_wu_event_rules_tests PeiWuEventRulesTests.cpp)
-target_include_directories(pei_wu_event_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria)
+target_include_directories(pei_wu_event_rules_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/server/scripts/Pandaria/WanderingIsle)
 add_test(NAME pei_wu_event_rules_tests COMMAND pei_wu_event_rules_tests)

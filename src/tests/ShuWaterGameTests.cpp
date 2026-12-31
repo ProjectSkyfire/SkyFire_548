@@ -3,7 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
-#include "ShuWaterGame.h"
+#include "zone_wandering_isle_east.h"
 #include <cmath>
 #include <iostream>
 #define CHECK(c) do { if (!(c)) { std::cerr << "Failed at line " << __LINE__ << '\n'; return 1; } } while(false)

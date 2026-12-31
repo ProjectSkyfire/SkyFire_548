@@ -3,7 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
-#include "ChallengerFireVisibility.h"
+#include "zone_wandering_isle_west.h"
 #include <iostream>
 #define CHECK(condition) do { if (!(condition)) { std::cerr << "Failed at line " << __LINE__ << '\n'; return 1; } } while (false)
 int main()

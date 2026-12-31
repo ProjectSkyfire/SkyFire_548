@@ -3,7 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
-#include "BalloonSceneRules.h"
+#include "zone_wandering_isle_west.h"
 #include <iostream>
 #define CHECK(x) do { if (!(x)) { std::cerr<<"Failed line "<<__LINE__<<'\n';return 1; } } while(false)
 int main()

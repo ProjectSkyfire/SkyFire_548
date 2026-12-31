@@ -3,7 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
-#include "TempleStoryPhases.h"
+#include "zone_wandering_isle_north.h"
 #include "ServerPhaseGroups.h"
 #include "QuestMarkerPhase.h"
 #include <iostream>

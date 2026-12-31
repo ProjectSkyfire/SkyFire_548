@@ -3,7 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
-#include "JojoReedScene.h"
+#include "zone_wandering_isle_east.h"
 #include <iostream>
 #include <vector>
 #define CHECK(c) do { if (!(c)) { std::cerr << "Failed at line " << __LINE__ << '\n'; return 1; } } while(false)

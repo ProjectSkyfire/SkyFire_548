@@ -3,7 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
-#include "HuoTempleScene.h"
+#include "zone_wandering_isle_north.h"
 #include <iostream>
 #define CHECK(c) do { if (!(c)) { std::cerr << "Failed at line " << __LINE__ << '\n'; return 1; } } while (false)
 int main()
