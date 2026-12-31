@@ -10,6 +10,14 @@
 #include "QuestDef.h"
 #include "ObjectAccessor.h"
 #include "MotionMaster.h"
+#include "ScriptedGossip.h"
+#include "WorldSession.h"
+#include "TemporarySummon.h"
+#include "ReputationMgr.h"
+#include "DatabaseEnv.h"
+#include "ConditionMgr.h"
+#include "GameObject.h"
+#include "MoveSplineInit.h"
 #include <map>
 
 namespace
@@ -183,8 +191,449 @@ public:
     SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
 };
 
+namespace Brawlpub
+{
+constexpr uint32 Faction = 1419;
+constexpr uint32 QuestBestAround = 32380;
+constexpr uint32 QuestCatchSpy = 32381;
+constexpr uint32 QuestStirred = 32426;
+constexpr uint32 BoomRoomPass = 92978;
+constexpr uint32 Professor = 68531;
+constexpr uint32 Connelly = 68552;
+Position const ProfessorPosition = { -149.53f, 2546.14f, -29.42f, 0.3f };
+Position const OutsideBoomRoom = { -74.4f, 2525.4f, -43.05f, 3.14f };
+
+struct Drink
+{
+    uint32 item, patron, credit, objective;
+    char const* clue;
+};
+Drink const Drinks[] =
+{
+    { 92975, 68537, 68527, 269739, "The first guest hides his eyes behind dark glasses." },
+    { 92976, 68540, 68528, 269740, "Look for a guest wearing a rose in her hair." },
+    { 92977, 68539, 68529, 269741, "The final guest wears a chef's hat. Mind her temper." }
+};
+
+bool Active(Player const* player, uint32 quest)
+{
+    QuestStatus status = player->GetQuestStatus(quest);
+    return status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE;
+}
+
+bool CanInteract(Player* player, Creature* creature)
+{
+    return player && player->IsAlive() && creature->IsAlive() && player->GetMapId() == 369
+        && player->IsWithinDistInMap(creature, 8.0f) && player->IsWithinLOSInMap(creature);
+}
+
+bool Member(Player const* player)
+{
+    return player && (player->HasAchieved(7947) || player->HasAchieved(7948)
+        || player->GetReputation(Faction) > 0);
+}
+
+bool Vip(Player const* player)
+{
+    return player && (player->GetReputation(Faction) >= 7000 || player->HasItemCount(BoomRoomPass, 1));
+}
+
+uint32 NextDrink(Player const* player)
+{
+    for (uint32 i = 0; i < 3; ++i)
+        if (!player->GetQuestObjectiveCounter(Drinks[i].objective))
+            return i;
+    return 3;
+}
+
+void EnsureProfessor(Player* player)
+{
+    if (player->GetMapId() != 369 || !Active(player, QuestStirred))
+        return;
+    for (TempSummon* summon : player->GetSummons())
+        if (summon && summon->GetEntry() == Professor && summon->IsInWorld())
+            return;
+    player->SummonCreature(Professor, ProfessorPosition, TempSummonType::TEMPSUMMON_MANUAL_DESPAWN);
+}
+
+class npc_brawlpub_townsley : public CreatureScript
+{
+public:
+    npc_brawlpub_townsley() : CreatureScript("npc_brawlpub_townsley") { }
+
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        if (!CanInteract(player, creature))
+            return true;
+        if (player->GetQuestStatus(QuestBestAround) == QUEST_STATUS_INCOMPLETE)
+            player->KilledMonsterCredit(68524);
+        player->PrepareQuestMenu(creature->GetGUID());
+        if (player->GetQuestStatus(QuestCatchSpy) == QUEST_STATUS_INCOMPLETE && NextDrink(player) < 3)
+            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I am ready for the next delivery.", GOSSIP_SENDER_MAIN, 1001);
+        if (Active(player, QuestStirred) && !player->HasItemCount(BoomRoomPass, 1))
+            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I need another Boom Room invitation.", GOSSIP_SENDER_MAIN, 1002);
+        player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
+    {
+        player->PlayerTalkClass->ClearMenus();
+        player->CLOSE_GOSSIP_MENU();
+        if (sender != GOSSIP_SENDER_MAIN || !CanInteract(player, creature) || player->IsInCombat())
+            return true;
+        if (action == 1001 && player->GetQuestStatus(QuestCatchSpy) == QUEST_STATUS_INCOMPLETE)
+        {
+            uint32 stage = NextDrink(player);
+            if (stage < 3 && (player->HasItemCount(Drinks[stage].item, 1) || player->AddItem(Drinks[stage].item, 1)))
+                creature->MonsterWhisper(Drinks[stage].clue, player);
+        }
+        else if (action == 1002 && Active(player, QuestStirred))
+        {
+            if (!player->HasItemCount(BoomRoomPass, 1))
+                player->AddItem(BoomRoomPass, 1);
+            EnsureProfessor(player);
+        }
+        return true;
+    }
+
+    bool OnQuestAccept(Player* player, Creature* /*creature*/, Quest const* quest) OVERRIDE
+    {
+        if (quest->GetQuestId() == QuestStirred)
+        {
+            if (!player->HasItemCount(BoomRoomPass, 1))
+                player->AddItem(BoomRoomPass, 1);
+            EnsureProfessor(player);
+        }
+        return true;
+    }
+};
+
+class npc_brawlpub_spy_patron : public CreatureScript
+{
+public:
+    npc_brawlpub_spy_patron() : CreatureScript("npc_brawlpub_spy_patron") { }
+
+    struct AI : ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            owner = summoner ? summoner->GetGUID() : 0;
+            me->RemoveFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_GOSSIP | UNIT_NPC_FLAG_QUESTGIVER);
+            me->setFaction(14);
+            me->SetReactState(REACT_AGGRESSIVE);
+            me->UpdateObjectVisibility();
+            if (summoner)
+                AttackStart(summoner);
+        }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return !owner || owner == player->GetGUID(); }
+        void DamageTaken(Unit* attacker, uint32& damage) OVERRIDE
+        {
+            if (owner && (!attacker || !attacker->GetCharmerOrOwnerPlayerOrPlayerItself()
+                || attacker->GetCharmerOrOwnerPlayerOrPlayerItself()->GetGUID() != owner))
+                damage = 0;
+        }
+        void UpdateAI(uint32 /*diff*/) OVERRIDE
+        {
+            if (owner && UpdateVictim())
+                DoMeleeAttackIfReady();
+        }
+    };
+
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        if (!CanInteract(player, creature) || creature->IsSummon())
+            return true;
+        if (player->GetQuestStatus(QuestCatchSpy) == QUEST_STATUS_INCOMPLETE)
+            for (uint32 i = 0; i < 3; ++i)
+                if (player->HasItemCount(Drinks[i].item, 1) && !player->GetQuestObjectiveCounter(Drinks[i].objective))
+                    player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I have a drink for you.", GOSSIP_SENDER_MAIN, 1100 + i);
+        player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
+    {
+        player->PlayerTalkClass->ClearMenus();
+        player->CLOSE_GOSSIP_MENU();
+        if (sender != GOSSIP_SENDER_MAIN || action < 1100 || action >= 1103 || !CanInteract(player, creature)
+            || creature->IsSummon() || player->GetQuestStatus(QuestCatchSpy) != QUEST_STATUS_INCOMPLETE)
+            return true;
+        uint32 stage = action - 1100;
+        Drink const& drink = Drinks[stage];
+        if (stage != NextDrink(player) || !player->HasItemCount(drink.item, 1)
+            || player->GetQuestObjectiveCounter(drink.objective))
+            return true;
+        player->DestroyItemCount(drink.item, 1, true);
+        if (creature->GetEntry() == drink.patron)
+        {
+            player->KilledMonsterCredit(drink.credit);
+            creature->MonsterWhisper("That's my order. Thank you.", player);
+        }
+        else
+        {
+            creature->MonsterWhisper("That's not what I ordered!", player);
+            player->SummonCreature(creature->GetEntry(), *creature, TempSummonType::TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 20000);
+        }
+        return true;
+    }
+
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_brawlpub_professor : public CreatureScript
+{
+public:
+    npc_brawlpub_professor() : CreatureScript("npc_brawlpub_professor") { }
+
+    struct AI : ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        uint64 owner = 0;
+        uint32 check = 1000, age = 0;
+        void IsSummonedBy(Unit* summoner) OVERRIDE
+        {
+            owner = summoner ? summoner->GetGUID() : 0;
+            me->SetReactState(REACT_PASSIVE);
+            me->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_IMMUNE_TO_NPC);
+            me->UpdateObjectVisibility();
+        }
+        bool CanBeSeenBy(Player const* player) const OVERRIDE { return owner && owner == player->GetGUID(); }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            age += diff;
+            if (check > diff) { check -= diff; return; }
+            check = 1000;
+            Player* player = ObjectAccessor::GetPlayer(*me, owner);
+            if (!player || player->GetMapId() != 369 || (me->GetEntry() == Professor && !Active(player, QuestStirred)))
+            { me->DespawnOrUnsummon(); return; }
+            if (me->GetEntry() == Connelly && age >= 12000)
+                me->DespawnOrUnsummon();
+        }
+    };
+
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        if (CanInteract(player, creature) && creature->AI()->CanBeSeenBy(player) && Active(player, QuestStirred))
+        {
+            player->KilledMonsterCredit(68530);
+            player->PrepareQuestMenu(creature->GetGUID());
+            player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+        }
+        return true;
+    }
+
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class npc_brawlpub_card_trader : public CreatureScript
+{
+public:
+    npc_brawlpub_card_trader() : CreatureScript("npc_brawlpub_card_trader") { }
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        if (!CanInteract(player, creature))
+            return true;
+        player->PrepareQuestMenu(creature->GetGUID());
+        if (Member(player))
+            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_VENDOR, "Show me your challenge cards.", GOSSIP_SENDER_MAIN, 1201);
+        player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+        return true;
+    }
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
+    {
+        player->PlayerTalkClass->ClearMenus();
+        if (sender == GOSSIP_SENDER_MAIN && action == 1201 && Member(player) && CanInteract(player, creature))
+            player->GetSession()->SendListInventory(creature->GetGUID());
+        return true;
+    }
+};
+
+class player_brawlpub_story : public PlayerScript
+{
+public:
+    player_brawlpub_story() : PlayerScript("player_brawlpub_story") { }
+    std::map<uint64, uint32> checks;
+    void OnMapChanged(Player* player) OVERRIDE { EnsureProfessor(player); }
+    void OnLogin(Player* player, bool /*firstLogin*/) OVERRIDE
+    {
+        if (player->getLevel() >= 90 && !Member(player) && player->GetTeam() == ALLIANCE)
+        {
+            if (CharacterDatabase.PQuery("SELECT 1 FROM character_achievement a INNER JOIN characters c ON c.guid=a.guid WHERE c.account=%u AND a.achievement IN (7947,7948) LIMIT 1", player->GetSession()->GetAccountId()))
+                if (AchievementEntry const* achievement = sAchievementStore.LookupEntry(7947))
+                    player->CompletedAchievement(achievement);
+        }
+        EnsureProfessor(player);
+    }
+    void OnLogout(Player* player) OVERRIDE { checks.erase(player->GetGUID()); }
+    void OnUpdate(Player* player, uint32 diff) OVERRIDE
+    {
+        if (player->GetMapId() != 369)
+            return;
+        uint32& timer = checks[player->GetGUID()];
+        if (timer > diff) { timer -= diff; return; }
+        timer = 2000;
+        EnsureProfessor(player);
+        if (!player->IsGameMaster() && !Vip(player) && player->IsAlive()
+            && player->GetPositionY() > 2537 && player->GetPositionY() < 2560
+            && player->GetPositionX() > -158 && player->GetPositionX() < -92
+            && player->GetPositionZ() > -34 && player->GetPositionZ() < -20)
+        {
+            player->NearTeleportTo(OutsideBoomRoom.GetPositionX(), OutsideBoomRoom.GetPositionY(),
+                OutsideBoomRoom.GetPositionZ(), OutsideBoomRoom.GetOrientation());
+            player->GetSession()->SendNotification("The Boom Room requires an invitation or Brawler's Guild rank 8.");
+        }
+    }
+};
+
+class spell_brawlpub_invitation : public SpellScriptLoader
+{
+public:
+    spell_brawlpub_invitation() : SpellScriptLoader("spell_brawlpub_invitation") { }
+    class Script : public SpellScript
+    {
+        PrepareSpellScript(Script);
+        SpellCastResult Check()
+        {
+            Player* player = GetCaster()->ToPlayer();
+            return player && player->getLevel() >= 90 && (player->GetTeam() == ALLIANCE || player->GetTeam() == HORDE)
+                ? SpellCastResult::SPELL_CAST_OK : SpellCastResult::SPELL_FAILED_BAD_TARGETS;
+        }
+        void Invite(SpellEffIndex /*effect*/)
+        {
+            Player* player = GetCaster()->ToPlayer();
+            if (!player)
+                return;
+            if (AchievementEntry const* achievement = sAchievementStore.LookupEntry(player->GetTeam() == ALLIANCE ? 7947 : 7948))
+                player->CompletedAchievement(achievement);
+            if (FactionEntry const* faction = sFactionStore.LookupEntry(player->GetTeam() == ALLIANCE ? Faction : 1374))
+                player->GetReputationMgr().SetVisible(faction);
+        }
+        void Register() OVERRIDE
+        {
+            OnCheckCast += SpellCheckCastFn(Script::Check);
+            OnEffectHitTarget += SpellEffectFn(Script::Invite, EFFECT_0, SPELL_EFFECT_DUMMY);
+        }
+    };
+    SpellScript* GetSpellScript() const OVERRIDE { return new Script(); }
+};
+
+class condition_brawlpub_vendor : public ConditionScript
+{
+public:
+    condition_brawlpub_vendor() : ConditionScript("condition_brawlpub_vendor") { }
+    bool OnConditionCheck(Condition* condition, ConditionSourceInfo& info) OVERRIDE
+    {
+        Player* player = info.mConditionTargets[0] ? info.mConditionTargets[0]->ToPlayer() : nullptr;
+        if (!player || player->GetTeam() != ALLIANCE)
+            return false;
+        if (condition->SourceGroup == 70719)
+            return Vip(player);
+        if (!Member(player))
+            return false;
+        int32 reputation = player->GetReputation(Faction);
+        if (condition->SourceGroup == 68363)
+        {
+            switch (condition->SourceEntry)
+            {
+                case 93025: case 95051: return reputation >= 3000;
+                case 92948: case 93858: return reputation >= 7000;
+                case 98405: return reputation >= 9000;
+                default: return true;
+            }
+        }
+        if (condition->SourceGroup == 70752)
+        {
+            static uint32 const cards[] = { 93823,93824,94160,94161,94162,94163,94164,94165,
+                94166,94167,94168,94169,94170,94171,94172,94173,94174,94175,94176,94177,
+                94183,94184,94185,94186,94178,94179,94180,94181 };
+            for (uint32 i = 0; i < sizeof(cards) / sizeof(cards[0]); ++i)
+                if (condition->SourceEntry == int32(cards[i]))
+                    return reputation >= int32((i + 1) * 250);
+            return reputation >= 7000;
+        }
+        return true;
+    }
+};
+
+class npc_brawlpub_entrance : public CreatureScript
+{
+public:
+    npc_brawlpub_entrance() : CreatureScript("npc_brawlpub_entrance") { }
+    struct AI : ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        void MoveInLineOfSight(Unit* unit) OVERRIDE
+        {
+            Player* player = unit ? unit->ToPlayer() : nullptr;
+            if (player && player->GetQuestStatus(QuestBestAround) == QUEST_STATUS_INCOMPLETE
+                && me->IsWithinDistInMap(player, 12.0f) && me->IsWithinLOSInMap(player))
+                player->KilledMonsterCredit(68952);
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+
+class go_brawlpub_viewing_console : public GameObjectScript
+{
+public:
+    go_brawlpub_viewing_console() : GameObjectScript("go_brawlpub_viewing_console") { }
+    bool OnGossipHello(Player* player, GameObject* object) OVERRIDE
+    {
+        if (player->IsAlive() && player->GetMapId() == 369 && player->IsWithinDistInMap(object, 5.0f))
+            player->CastSpell(-115.10f, 2500.35f, -44.10f, 141130, false);
+        return true;
+    }
+};
+
+class npc_brawlpub_bizmo : public CreatureScript
+{
+public:
+    npc_brawlpub_bizmo() : CreatureScript("npc_brawlpub_bizmo") { }
+    struct AI : ScriptedAI
+    {
+        AI(Creature* creature) : ScriptedAI(creature) { }
+        uint32 start = 2000;
+        bool flying = false;
+        void Reset() OVERRIDE { start = 2000; flying = false; }
+        void UpdateAI(uint32 diff) OVERRIDE
+        {
+            if (flying)
+                return;
+            if (start > diff) { start -= diff; return; }
+            flying = true;
+            me->SetDisableGravity(true);
+            Movement::MoveSplineInit movement(me);
+            // Captured cyclic Catmull-Rom spline: packet 25877, build 18019.
+            movement.Path().push_back(G3D::Vector3(-140.61342f, 2487.0383f, -38.272133f));
+            movement.Path().push_back(G3D::Vector3(-140.16939f, 2514.9565f, -38.272133f));
+            movement.Path().push_back(G3D::Vector3(-104.81118f, 2514.6177f, -38.272133f));
+            movement.Path().push_back(G3D::Vector3(-104.70634f, 2486.4688f, -38.272133f));
+            movement.SetFly();
+            movement.SetSmooth();
+            movement.SetCyclic();
+            movement.SetVelocity(20.0f);
+            movement.Launch();
+        }
+    };
+    CreatureAI* GetAI(Creature* creature) const OVERRIDE { return new AI(creature); }
+};
+}
+
 void AddSC_deeprun_tram()
 {
+    new Brawlpub::npc_brawlpub_townsley();
+    new Brawlpub::npc_brawlpub_spy_patron();
+    new Brawlpub::npc_brawlpub_professor();
+    new Brawlpub::npc_brawlpub_card_trader();
+    new Brawlpub::player_brawlpub_story();
+    new Brawlpub::spell_brawlpub_invitation();
+    new Brawlpub::condition_brawlpub_vendor();
+    new Brawlpub::npc_brawlpub_entrance();
+    new Brawlpub::go_brawlpub_viewing_console();
+    new Brawlpub::npc_brawlpub_bizmo();
     new npc_deeprun_rat();
     new npc_deeprun_monty();
     new spell_deeprun_monty_bashes_rats();

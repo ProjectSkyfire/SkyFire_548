@@ -17819,6 +17819,16 @@ bool Player::BuyItemFromVendorSlot(uint64 vendorguid, uint32 vendorslot, uint32 
         return false;
     }
 
+    // Enforce the same conditions used by the vendor list when buying an item.
+    // A stale list or a manually supplied slot must not bypass unlock requirements.
+    ConditionList conditions = sConditionMgr->GetConditionsForNpcVendorEvent(creature->GetEntry(), item);
+    if (!sConditionMgr->IsObjectMeetToConditions(this, creature, conditions))
+    {
+        SendBuyFailed(BuyResult::BUY_ERR_CANT_FIND_ITEM, vendorguid, item);
+        return false;
+    }
+
+
     if (VendorRequirements::BrewMonthForItem(item))
     {
         time_t now = time(nullptr);
