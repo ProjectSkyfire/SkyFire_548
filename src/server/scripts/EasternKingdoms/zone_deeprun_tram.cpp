@@ -4,6 +4,7 @@
 */
 
 #include "ScriptMgr.h"
+#include "AccountMgr.h"
 #include "ScriptedCreature.h"
 #include "SpellScript.h"
 #include "Player.h"
@@ -235,7 +236,8 @@ bool Member(Player const* player)
 
 bool Vip(Player const* player)
 {
-    return player && (player->GetReputation(Faction) >= 7000 || player->HasItemCount(BoomRoomPass, 1));
+    return player && ((player->GetSession() && AccountMgr::IsAdminAccount(player->GetSession()->GetSecurity()))
+        || player->GetReputation(Faction) >= 7000 || player->HasItemCount(BoomRoomPass, 1));
 }
 
 uint32 NextDrink(Player const* player)
