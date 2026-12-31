@@ -265,7 +265,9 @@ struct ThreatenedMinAI : ScriptedAI
     uint32 visibilityTimer = 500;
     void Reset() OVERRIDE
     {
-        me->SetReactState(REACT_PASSIVE);
+        // The core only dispatches proximity callbacks to aggressive creatures.
+        // His friendly faction and immunity flags still prevent an actual fight.
+        me->SetReactState(REACT_AGGRESSIVE);
         me->SetUInt32Value(UNIT_FIELD_NPC_EMOTESTATE, 512); // Captured threatened pose.
     }
     bool CanBeSeenBy(Player const* player) const OVERRIDE
