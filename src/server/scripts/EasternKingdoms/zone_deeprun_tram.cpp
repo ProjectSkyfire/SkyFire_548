@@ -258,6 +258,50 @@ void EnsureProfessor(Player* player)
     player->SummonCreature(Professor, ProfessorPosition, TempSummonType::TEMPSUMMON_MANUAL_DESPAWN);
 }
 
+
+enum GossipReplies
+{
+    GossipAgentIdentified = 60017,
+    GossipProfessorIdentified = 60018,
+    GossipFirstClue = 60019,
+    GossipCardsHelp = 60022,
+    GossipProfessorDirections = 60024
+};
+
+void BeginGossip(Player* player, Creature* creature)
+{
+    player->PlayerTalkClass->ClearMenus();
+    player->PlayerTalkClass->GetGossipMenu().SetMenuId(player->GetDefaultGossipMenuForSource(creature));
+    if (creature->IsQuestGiver())
+        player->PrepareQuestMenu(creature->GetGUID());
+}
+
+void AddGossipOption(Player* player, Creature* creature, uint32 option, uint32 action)
+{
+    player->ADD_GOSSIP_ITEM_DB(player->GetDefaultGossipMenuForSource(creature), option, GOSSIP_SENDER_MAIN, action);
+}
+
+void SendGossip(Player* player, Creature* creature, uint32 menu = 0)
+{
+    if (!menu)
+        menu = player->GetDefaultGossipMenuForSource(creature);
+    player->PlayerTalkClass->GetGossipMenu().SetMenuId(menu);
+    player->SEND_GOSSIP_MENU(player->GetGossipTextId(menu, creature), creature->GetGUID());
+}
+
+void TownsleyReply(Player* player, Creature* creature, uint32 menu)
+{
+    BeginGossip(player, creature);
+    player->ADD_GOSSIP_ITEM_DB(menu, 0, GOSSIP_SENDER_MAIN, 1004);
+    SendGossip(player, creature, menu);
+}
+
+bool IsTownsleyReply(uint32 menu)
+{
+    return menu == GossipAgentIdentified || menu == GossipProfessorDirections
+        || (menu >= GossipFirstClue && menu < GossipFirstClue + 3);
+}
+
 class npc_brawlpub_townsley : public CreatureScript
 {
 public:
@@ -267,36 +311,79 @@ public:
     {
         if (!CanInteract(player, creature))
             return true;
-        if (player->GetQuestStatus(QuestBestAround) == QUEST_STATUS_INCOMPLETE)
-            player->KilledMonsterCredit(68524);
-        player->PrepareQuestMenu(creature->GetGUID());
-        if (player->GetQuestStatus(QuestCatchSpy) == QUEST_STATUS_INCOMPLETE && NextDrink(player) < 3)
-            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I am ready for the next delivery.", GOSSIP_SENDER_MAIN, 1001);
-        if (Active(player, QuestStirred) && !player->HasItemCount(BoomRoomPass, 1))
-            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I need another Boom Room invitation.", GOSSIP_SENDER_MAIN, 1002);
-        player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+        BeginGossip(player, creature);
+        if (player->GetQuestStatus(QuestBestAround) == QUEST_STATUS_INCOMPLETE
+            && !player->GetQuestObjectiveCounter(269736))
+            AddGossipOption(player, creature, 0, 1000);
+        if (player->GetQuestStatus(QuestCatchSpy) == QUEST_STATUS_INCOMPLETE)
+        {
+            uint32 stage = NextDrink(player);
+            if (stage < 3)
+                AddGossipOption(player, creature, player->HasItemCount(Drinks[stage].item, 1) ? 3 : 1,
+                    player->HasItemCount(Drinks[stage].item, 1) ? 1003 : 1001);
+        }
+        if (Active(player, QuestStirred))
+        {
+            if (!player->HasItemCount(BoomRoomPass, 1))
+                AddGossipOption(player, creature, 2, 1002);
+            AddGossipOption(player, creature, 4, 1005);
+        }
+        SendGossip(player, creature);
         return true;
     }
 
     bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
     {
+        uint32 menu = player->PlayerTalkClass->GetGossipMenu().GetMenuId();
         player->PlayerTalkClass->ClearMenus();
-        player->CLOSE_GOSSIP_MENU();
         if (sender != GOSSIP_SENDER_MAIN || !CanInteract(player, creature) || player->IsInCombat())
+        {
+            player->CLOSE_GOSSIP_MENU();
             return true;
-        if (action == 1001 && player->GetQuestStatus(QuestCatchSpy) == QUEST_STATUS_INCOMPLETE)
+        }
+        if (action == 1004 && IsTownsleyReply(menu))
+            return OnGossipHello(player, creature);
+        if (menu != player->GetDefaultGossipMenuForSource(creature))
+        {
+            player->CLOSE_GOSSIP_MENU();
+            return true;
+        }
+        if (action == 1000 && player->GetQuestStatus(QuestBestAround) == QUEST_STATUS_INCOMPLETE
+            && !player->GetQuestObjectiveCounter(269736))
+        {
+            player->KilledMonsterCredit(68524);
+            TownsleyReply(player, creature, GossipAgentIdentified);
+            return true;
+        }
+        if ((action == 1001 || action == 1003) && player->GetQuestStatus(QuestCatchSpy) == QUEST_STATUS_INCOMPLETE)
         {
             uint32 stage = NextDrink(player);
-            if (stage < 3 && (player->HasItemCount(Drinks[stage].item, 1) || player->AddItem(Drinks[stage].item, 1)))
-                creature->MonsterWhisper(Drinks[stage].clue, player);
+            if (stage < 3)
+            {
+                bool hasDrink = player->HasItemCount(Drinks[stage].item, 1);
+                if ((action == 1001 && (hasDrink || player->AddItem(Drinks[stage].item, 1)))
+                    || (action == 1003 && hasDrink))
+                {
+                    TownsleyReply(player, creature, GossipFirstClue + stage);
+                    return true;
+                }
+            }
         }
-        else if (action == 1002 && Active(player, QuestStirred))
+        if (action == 1002 && Active(player, QuestStirred))
         {
-            if (!player->HasItemCount(BoomRoomPass, 1))
-                player->AddItem(BoomRoomPass, 1);
-            EnsureProfessor(player);
+            if (player->HasItemCount(BoomRoomPass, 1) || player->AddItem(BoomRoomPass, 1))
+            {
+                EnsureProfessor(player);
+                TownsleyReply(player, creature, GossipProfessorDirections);
+                return true;
+            }
         }
-        return true;
+        if (action == 1005 && Active(player, QuestStirred))
+        {
+            TownsleyReply(player, creature, GossipProfessorDirections);
+            return true;
+        }
+        return OnGossipHello(player, creature);
     }
 
     bool OnQuestAccept(Player* player, Creature* /*creature*/, Quest const* quest) OVERRIDE
@@ -348,19 +435,21 @@ public:
     {
         if (!CanInteract(player, creature) || creature->IsSummon())
             return true;
-        if (player->GetQuestStatus(QuestCatchSpy) == QUEST_STATUS_INCOMPLETE)
-            for (uint32 i = 0; i < 3; ++i)
-                if (player->HasItemCount(Drinks[i].item, 1) && !player->GetQuestObjectiveCounter(Drinks[i].objective))
-                    player->ADD_GOSSIP_ITEM(GOSSIP_ICON_CHAT, "I have a drink for you.", GOSSIP_SENDER_MAIN, 1100 + i);
-        player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+        BeginGossip(player, creature);
+        uint32 stage = NextDrink(player);
+        if (player->GetQuestStatus(QuestCatchSpy) == QUEST_STATUS_INCOMPLETE && stage < 3
+            && player->HasItemCount(Drinks[stage].item, 1))
+            AddGossipOption(player, creature, stage, 1100 + stage);
+        SendGossip(player, creature);
         return true;
     }
 
     bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
     {
+        uint32 menu = player->PlayerTalkClass->GetGossipMenu().GetMenuId();
         player->PlayerTalkClass->ClearMenus();
         player->CLOSE_GOSSIP_MENU();
-        if (sender != GOSSIP_SENDER_MAIN || action < 1100 || action >= 1103 || !CanInteract(player, creature)
+        if (menu != player->GetDefaultGossipMenuForSource(creature) || sender != GOSSIP_SENDER_MAIN || action < 1100 || action >= 1103 || !CanInteract(player, creature)
             || creature->IsSummon() || player->GetQuestStatus(QuestCatchSpy) != QUEST_STATUS_INCOMPLETE)
             return true;
         uint32 stage = action - 1100;
@@ -418,12 +507,34 @@ public:
 
     bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
     {
-        if (CanInteract(player, creature) && creature->AI()->CanBeSeenBy(player) && Active(player, QuestStirred))
+        if (!CanInteract(player, creature) || !creature->AI()->CanBeSeenBy(player) || !Active(player, QuestStirred))
+            return true;
+        BeginGossip(player, creature);
+        if (!player->GetQuestObjectiveCounter(269749))
         {
-            player->KilledMonsterCredit(68530);
-            player->PrepareQuestMenu(creature->GetGUID());
-            player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+            AddGossipOption(player, creature, 0, 1300);
+            SendGossip(player, creature);
         }
+        else
+            SendGossip(player, creature, GossipProfessorIdentified);
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
+    {
+        uint32 menu = player->PlayerTalkClass->GetGossipMenu().GetMenuId();
+        player->PlayerTalkClass->ClearMenus();
+        if (menu != player->GetDefaultGossipMenuForSource(creature) || sender != GOSSIP_SENDER_MAIN || action != 1300
+            || !CanInteract(player, creature) || !creature->AI()->CanBeSeenBy(player)
+            || player->GetQuestStatus(QuestStirred) != QUEST_STATUS_INCOMPLETE
+            || player->GetQuestObjectiveCounter(269749))
+        {
+            player->CLOSE_GOSSIP_MENU();
+            return true;
+        }
+        player->KilledMonsterCredit(68530);
+        BeginGossip(player, creature);
+        SendGossip(player, creature, GossipProfessorIdentified);
         return true;
     }
 
@@ -438,17 +549,41 @@ public:
     {
         if (!CanInteract(player, creature))
             return true;
-        player->PrepareQuestMenu(creature->GetGUID());
+        BeginGossip(player, creature);
         if (Member(player))
-            player->ADD_GOSSIP_ITEM(GOSSIP_ICON_VENDOR, "Show me your challenge cards.", GOSSIP_SENDER_MAIN, 1201);
-        player->SEND_GOSSIP_MENU(DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
+            AddGossipOption(player, creature, 0, 1201);
+        AddGossipOption(player, creature, 1, 1202);
+        SendGossip(player, creature);
         return true;
     }
     bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) OVERRIDE
     {
+        uint32 menu = player->PlayerTalkClass->GetGossipMenu().GetMenuId();
         player->PlayerTalkClass->ClearMenus();
-        if (sender == GOSSIP_SENDER_MAIN && action == 1201 && Member(player) && CanInteract(player, creature))
-            player->GetSession()->SendListInventory(creature->GetGUID());
+        if (sender != GOSSIP_SENDER_MAIN || !CanInteract(player, creature))
+        {
+            player->CLOSE_GOSSIP_MENU();
+            return true;
+        }
+        if (action == 1203 && menu == GossipCardsHelp)
+            return OnGossipHello(player, creature);
+        if (menu == player->GetDefaultGossipMenuForSource(creature))
+        {
+            if (action == 1201 && Member(player))
+            {
+                player->CLOSE_GOSSIP_MENU();
+                player->GetSession()->SendListInventory(creature->GetGUID());
+                return true;
+            }
+            if (action == 1202)
+            {
+                BeginGossip(player, creature);
+                player->ADD_GOSSIP_ITEM_DB(GossipCardsHelp, 0, GOSSIP_SENDER_MAIN, 1203);
+                SendGossip(player, creature, GossipCardsHelp);
+                return true;
+            }
+        }
+        player->CLOSE_GOSSIP_MENU();
         return true;
     }
 };
@@ -590,6 +725,43 @@ public:
     }
 };
 
+
+class npc_brawlpub_patron_gossip : public CreatureScript
+{
+public:
+    npc_brawlpub_patron_gossip() : CreatureScript("npc_brawlpub_patron_gossip") { }
+    bool OnGossipHello(Player* player, Creature* creature) OVERRIDE
+    {
+        if (!CanInteract(player, creature))
+            return true;
+        BeginGossip(player, creature);
+        uint32 text = player->GetGossipTextId(creature);
+        // Separate text IDs work with the client's cached NPC-text replies.
+        switch (creature->GetEntry())
+        {
+            case 68796:
+            {
+                uint32 variant = urand(0, 2);
+                if (variant)
+                    text = 60024 + variant;
+                break;
+            }
+            case 68797:
+                if (urand(0, 1))
+                    text = 60027;
+                break;
+            case 68799:
+                if (urand(0, 1))
+                    text = 60028;
+                break;
+            default:
+                break;
+        }
+        player->SEND_GOSSIP_MENU(text, creature->GetGUID());
+        return true;
+    }
+};
+
 class npc_brawlpub_bizmo : public CreatureScript
 {
 public:
@@ -635,6 +807,7 @@ void AddSC_deeprun_tram()
     new Brawlpub::condition_brawlpub_vendor();
     new Brawlpub::npc_brawlpub_entrance();
     new Brawlpub::go_brawlpub_viewing_console();
+    new Brawlpub::npc_brawlpub_patron_gossip();
     new Brawlpub::npc_brawlpub_bizmo();
     new npc_deeprun_rat();
     new npc_deeprun_monty();
