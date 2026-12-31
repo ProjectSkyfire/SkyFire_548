@@ -237,6 +237,7 @@ void AddSC_instance_the_stockade();          //The Stockade
 void AddSC_arathi_highlands();
 void AddSC_blasted_lands();
 void AddSC_dun_morogh();
+void AddSC_deeprun_tram();
 void AddSC_duskwood();
 void AddSC_eastern_plaguelands();
 void AddSC_elwynn_forest();
@@ -938,6 +939,7 @@ void AddEasternKingdomsScripts()
     AddSC_arathi_highlands();
     AddSC_blasted_lands();
     AddSC_dun_morogh();
+    AddSC_deeprun_tram();
     AddSC_duskwood();
     AddSC_undercity();
     AddSC_eastern_plaguelands();
