@@ -3,6 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
+#include "AreaBoundary.h"
 #include "Creature.h"
 #include "CreatureAI.h"
 #include "CreatureAIImpl.h"
@@ -251,4 +252,37 @@ Creature* CreatureAI::DoSummonFlyer(uint32 entry, WorldObject* obj, float flight
     obj->GetRandomNearPosition(pos, radius);
     pos.m_positionZ += flightZ;
     return me->SummonCreature(entry, pos, summonType, despawnTime);
+}
+
+bool CreatureAI::IsInBounds(CreatureBoundary const& boundary, Position const* pos)
+{
+    for (CreatureBoundary::const_iterator itr = boundary.begin(); itr != boundary.end(); ++itr)
+        if (!(*itr)->IsWithinBoundary(pos))
+            return false;
+
+    return true;
+}
+
+bool CreatureAI::IsInBoundary(Position const* who) const
+{
+    if (!_areaBoundary)
+        return true;
+
+    if (!who)
+        who = me;
+
+    return IsInBounds(*_areaBoundary, who) != _negateAreaBoundary;
+}
+
+void CreatureAI::CheckAreaBoundary()
+{
+    if (!IsInBoundary())
+        EnterEvadeMode();
+}
+
+void CreatureAI::SetBoundary(CreatureBoundary const* boundary, bool negateBoundaries)
+{
+    _areaBoundary = boundary;
+    _negateAreaBoundary = negateBoundaries;
+    me->DoImmediateAreaBoundaryCheck();
 }
