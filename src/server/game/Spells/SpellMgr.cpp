@@ -3592,6 +3592,14 @@ void SpellMgr::LoadSpellInfoCorrections()
                 break;
                 // ENDOF ISLE OF CONQUEST SPELLS
                 //
+                // GRIM BATOL SPELLS
+                //
+            case 43671: // Ride Vehicle
+                // Drahga boards Valiona from a ledge far above her, with no line of sight
+                spellInfo->AttributesEx2 |= SPELL_ATTR2_CAN_TARGET_NOT_IN_LOS;
+                break;
+                // ENDOF GRIM BATOL SPELLS
+                //
             case 108055: // Remove Weapon
                 spellInfo->Effects[EFFECT_1].TargetA = SpellImplicitTargetInfo(TARGET_UNIT_CASTER);
                 break;
